@@ -1,15 +1,26 @@
 #pragma once
 
+#include "timeline_preview.hpp"
+
 // Timeline operations exposed by UAPMD in C++ but missing from its JS API.
 static const char* timeline_api(const char* request, bool sessionOpen) {
     static thread_local std::string result;
     try {
         const auto args = choc::json::parse(request);
         const auto api = args["api"].get<std::string>();
-        if (api != "timeline.setLoop" && api != "timeline.clearLoop" && api != "timeline.addAudioClip") return nullptr;
+        const bool previewApi = api == "timeline.trackMix" || api == "timeline.copyPreviewMidi"
+            || api == "timeline.updatePreviewMidi" || api == "timeline.copyPreviewTrack"
+            || api == "timeline.removePreviewTrack" || api == "timeline.commitPreviewTrack"
+            || api == "timeline.removePreviewClip" || api == "timeline.commitMidiCopy";
+        if (!previewApi && api != "timeline.setLoop" && api != "timeline.clearLoop" && api != "timeline.addAudioClip") return nullptr;
         if (!sessionOpen) throw std::runtime_error("No session");
         auto& model = uapmd_app::AppModel::instance();
         auto& engine = *model.sequencer().engine();
+        if (previewApi) {
+            result = choc::json::toString(choc::value::createObject(
+                "", "ok", true, "value", timeline_preview_operation(engine, api, args)));
+            return result.c_str();
+        }
         if (api == "timeline.addAudioClip") {
             const auto trackId = args["trackId"].get<std::string>();
             const auto track = engine.document().view().getTrack(trackId);

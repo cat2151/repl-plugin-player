@@ -242,11 +242,13 @@ impl eframe::App for Editor {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         crate::frame_monitor::beat();
         let ctx = ui.ctx().clone();
-        self.script_editor.tab_to_editor(&ctx);
-        self.settings.shortcut(&ctx);
-        self.help.shortcut(&ctx, self.script_editor.snippets_open());
-        self.run_key_scripts(&ctx);
-        self.run_queued(&ctx);
+        if !crate::script_ui::choices::active() {
+            self.script_editor.tab_to_editor(&ctx);
+            self.settings.shortcut(&ctx);
+            self.help.shortcut(&ctx, self.script_editor.snippets_open());
+            self.run_key_scripts(&ctx);
+            self.run_queued(&ctx);
+        }
         self.player_download.update();
         // Present the overlay before synchronous native initialization begins.
         // Keep all native calls on the UI/control thread.
@@ -295,7 +297,9 @@ impl eframe::App for Editor {
                 self.snippet_execution.queue(request);
             }
         }
-        let preparing = self.startup.is_preparing() || self.snippet_execution.is_pending();
+        let preparing = self.startup.is_preparing()
+            || self.snippet_execution.is_pending()
+            || crate::script_ui::choices::active();
         self.dock(ui, preparing);
         recording_monitor::show(&ctx);
         self.startup.show_overlay(&ctx);
@@ -308,6 +312,7 @@ impl eframe::App for Editor {
         }
         self.help.show(&ctx);
         self.player_download.show(&ctx);
+        crate::script_ui::choices::show(&ctx);
         self.run_exit_handlers_on_close(&ctx);
         self.dialogs.show(&ctx);
         ctx.request_repaint_after(Duration::from_millis(16));

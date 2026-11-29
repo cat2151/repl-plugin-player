@@ -320,6 +320,12 @@ repl.patchBrowser = {
 repl.ui = {
     show: function(definition) { return __replCall('ui.show', {definition:definition}); },
     close: function(id) { return __replCall('ui.close', {id:id}); },
+    // One central modal. Poll returns selected option indices and an apply/cancel action.
+    choices: {
+        open: function(fields) { return __replCall('ui.choices.open', {fields}); },
+        poll: function() { return __replCall('ui.choices.poll', {}); },
+        close: function() { return __replCall('ui.choices.close', {}); }
+    },
     // A viewport of colored hit regions and an optional {title, checkbox, checked} header.
     // Poll returns {open, events} and, with a header, checked;
     // Primary capture emits down/move/up; right presses and vertical mouse wheel events

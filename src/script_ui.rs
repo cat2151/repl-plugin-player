@@ -8,6 +8,7 @@ use std::{
 
 mod view;
 pub use view::Renderer;
+pub(crate) mod choices;
 pub mod regression;
 pub mod surface;
 
@@ -43,6 +44,7 @@ struct Registry {
     revision: u64,
     windows: BTreeMap<String, Window>,
     dialogs: VecDeque<Dialog>,
+    choices: Option<choices::Choices>,
 }
 thread_local! { static REGISTRY: RefCell<Registry> = RefCell::default(); }
 
@@ -56,6 +58,7 @@ pub fn enable(enabled: bool) {
         registry.recording_monitor = false;
         registry.windows.clear();
         registry.dialogs.clear();
+        registry.choices = None;
     });
 }
 
@@ -164,6 +167,9 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                     text: string(input, "text")?,
                 });
                 Ok(Value::Null)
+            }
+            api if api.starts_with("ui.choices.") => {
+                choices::dispatch(&mut registry.choices, api, input)
             }
             _ => Err(t("ui_type").into()),
         }

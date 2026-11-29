@@ -1,0 +1,20 @@
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(mutation_job_input "${REPL_PROJECT_ROOT}/target/shim/script-api/UapmdJSRuntime.cpp")
+set(mutation_job_output "${REPL_PROJECT_ROOT}/target/shim/mutation-job-json/UapmdJSRuntime.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/generate.py")
+get_target_property(mutation_job_sources uapmd-app-model SOURCES)
+list(FIND mutation_job_sources "${mutation_job_input}" mutation_job_position)
+if(mutation_job_position EQUAL -1)
+    execute_process(COMMAND git -C "${UAPMD_DIR}" rev-parse HEAD
+        OUTPUT_VARIABLE mutation_job_revision OUTPUT_STRIP_TRAILING_WHITESPACE)
+    message(FATAL_ERROR "mutation-job-json: ${mutation_job_input}: script-api source entry missing; upstream ${mutation_job_revision}; see ${CMAKE_CURRENT_LIST_DIR}/README.md")
+endif()
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/generate.py"
+    "${mutation_job_input}" "${mutation_job_output}" "${UAPMD_DIR}"
+    RESULT_VARIABLE mutation_job_status ERROR_VARIABLE mutation_job_error)
+if(NOT mutation_job_status EQUAL 0)
+    message(FATAL_ERROR "${mutation_job_error}")
+endif()
+list(REMOVE_AT mutation_job_sources ${mutation_job_position})
+list(INSERT mutation_job_sources ${mutation_job_position} "${mutation_job_output}")
+set_property(TARGET uapmd-app-model PROPERTY SOURCES "${mutation_job_sources}")

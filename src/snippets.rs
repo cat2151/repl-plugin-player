@@ -39,6 +39,7 @@ const BUILTIN_ORDER: &[&str] = &[
     "try-change-patch",
     "try-change-effect",
     "try-performance-pads",
+    "try-scale-snap",
     "play",
     "play-loop",
     "stop-playback",
