@@ -56,11 +56,12 @@ impl Editor {
         if preparing {
             ui.disable();
         }
+        let mask = crate::screen_text::mask;
         for error in &self.config_errors {
-            ui.colored_label(egui::Color32::LIGHT_RED, error);
+            ui.colored_label(egui::Color32::LIGHT_RED, &*mask(error));
         }
         if let Some(file) = self.layout_file.as_ref().filter(|f| !f.error.is_empty()) {
-            ui.colored_label(egui::Color32::LIGHT_RED, &file.error);
+            ui.colored_label(egui::Color32::LIGHT_RED, &*mask(&file.error));
         }
         let missing = self.control.as_ref().is_some_and(|c| c.missing_surge);
         if self.installer.show(ui, missing) {
@@ -72,7 +73,7 @@ impl Editor {
             }
         }
         if !self.error.is_empty() {
-            ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
+            ui.colored_label(egui::Color32::LIGHT_RED, &*mask(&self.error));
         }
         egui::ScrollArea::horizontal()
             .id_salt("execution_meters")
@@ -87,7 +88,10 @@ impl Editor {
         if !self.timeline_error.is_empty() {
             ui.colored_label(
                 egui::Color32::LIGHT_RED,
-                crate::i18n::render("f003", &[("arg0", self.timeline_error.to_string())]),
+                &*mask(&crate::i18n::render(
+                    "f003",
+                    &[("arg0", self.timeline_error.to_string())],
+                )),
             );
         } else if let Some(projected) = projected {
             timeline::show(ui, projected);

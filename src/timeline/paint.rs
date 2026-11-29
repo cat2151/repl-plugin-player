@@ -375,7 +375,9 @@ fn draw_clips(
         }
     }
     if let Some(text) = hover {
-        response.clone().on_hover_text(text);
+        response
+            .clone()
+            .on_hover_text(&*crate::screen_text::mask(&text));
     }
 }
 

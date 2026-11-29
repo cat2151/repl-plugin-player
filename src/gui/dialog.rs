@@ -38,8 +38,8 @@ impl Dialogs {
         };
         let mut ok = false;
         let response = egui::Modal::new(egui::Id::unique("script_dialog")).show(ctx, |ui| {
-            ui.heading(&dialog.title);
-            ui.label(&dialog.text);
+            ui.heading(&*crate::screen_text::mask(&dialog.title));
+            ui.label(&*crate::screen_text::mask(&dialog.text));
             let button = ui.button(t("dialog_ok"));
             if self.returning_focus.is_none() {
                 self.returning_focus = Some(ui.memory(|m| m.focused()));

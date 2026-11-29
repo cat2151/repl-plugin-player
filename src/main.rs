@@ -44,6 +44,7 @@ mod scope_stream;
 mod scope_trigger;
 mod scope_ui;
 mod scope_waveform;
+mod screen_text;
 mod script_api;
 mod script_editor;
 mod script_ui;

@@ -12,7 +12,7 @@ impl Pane {
     /// extension's names the input it reads, by pane in `labels`.
     pub(super) fn title(&self, windows: &[Window], labels: &Labels) -> String {
         match self {
-            Pane::Surface(id) => return id.clone(),
+            Pane::Surface(id) => return crate::screen_text::mask(id).into_owned(),
             Pane::Editor => "JavaScript",
             Pane::Main => crate::i18n::t("m001"),
             Pane::Console => "Console",
@@ -29,11 +29,9 @@ impl Pane {
             Pane::Log => crate::i18n::t("m008"),
             Pane::Reference => crate::i18n::t("pane_reference"),
             Pane::Script(id) => {
-                return windows
-                    .iter()
-                    .find(|window| &window.id == id)
-                    .map_or(id, |window| &window.title)
-                    .clone()
+                let title = (windows.iter().find(|window| &window.id == id))
+                    .map_or(id, |window| &window.title);
+                return crate::screen_text::mask(title).into_owned();
             }
         }
         .into()

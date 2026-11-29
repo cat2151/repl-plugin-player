@@ -184,7 +184,8 @@ impl Surface {
                         gain_meter::draw(ui, header.checked, header.pad_gain_instance);
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.add(egui::Label::new(&header.title).truncate());
+                        let title = crate::screen_text::mask(&header.title);
+                        ui.add(egui::Label::new(&*title).truncate());
                     });
                 });
             });

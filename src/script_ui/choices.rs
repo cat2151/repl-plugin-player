@@ -133,6 +133,7 @@ pub(crate) fn show(ctx: &egui::Context) {
         if first_frame {
             choices.focus = Some(ctx.memory(|memory| memory.focused()));
         }
+        let mask = crate::screen_text::mask;
         let modal = egui::Modal::new(egui::Id::unique("script_choices")).show(ctx, |ui| {
             ui.set_min_width(340.0);
             ui.add_enabled_ui(choices.action.is_none(), |ui| {
@@ -141,15 +142,19 @@ pub(crate) fn show(ctx: &egui::Context) {
                         if field.segmented {
                             ui.add(egui::Separator::default().vertical());
                             for (value, option) in field.options.iter().enumerate() {
-                                ui.selectable_value(&mut field.value, value, option);
+                                ui.selectable_value(&mut field.value, value, &*mask(option));
                             }
                         } else {
-                            ui.label(&field.label);
+                            ui.label(&*mask(&field.label));
                             let combo = egui::ComboBox::from_id_salt(index)
-                                .selected_text(&field.options[field.value])
+                                .selected_text(&*mask(&field.options[field.value]))
                                 .show_ui(ui, |ui| {
                                     for (value, option) in field.options.iter().enumerate() {
-                                        ui.selectable_value(&mut field.value, value, option);
+                                        ui.selectable_value(
+                                            &mut field.value,
+                                            value,
+                                            &*mask(option),
+                                        );
                                     }
                                 });
                             if combo.inner.is_none() {

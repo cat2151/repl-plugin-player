@@ -52,9 +52,12 @@ fn layout(results: &[RunResult], font: FontId) -> LayoutJob {
             put(&mut job, "\n\n", FOREGROUND);
         }
         let header = if result.error { ERROR } else { COMMENT };
-        put(&mut job, &result.header, header);
+        put(&mut job, &crate::screen_text::mask(&result.header), header);
         put(&mut job, " ", FOREGROUND);
-        for (index, line) in result.body.split('\n').enumerate() {
+        for (index, line) in crate::screen_text::mask(&result.body)
+            .split('\n')
+            .enumerate()
+        {
             if index > 0 {
                 put(&mut job, "\n", FOREGROUND);
             }
@@ -156,6 +159,18 @@ mod tests {
         ] {
             assert_eq!(color_of(&job, token), color, "{token}");
         }
+    }
+
+    #[test]
+    fn a_loaded_project_path_shows_from_the_user_directory() {
+        let user = crate::resources::user_directory().unwrap();
+        let results = [RunResult {
+            error: false,
+            header: "cell · line 3 · Result:".into(),
+            body: format!("{}/untitled.uapmdz", user.join("projects").display()),
+        }];
+        let job = layout(&results, FontId::monospace(14.0));
+        assert_eq!(job.text, "cell · line 3 · Result: projects/untitled.uapmdz");
     }
 
     #[test]

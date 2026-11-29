@@ -46,7 +46,10 @@ impl Offer {
                 return;
             }
             if let State::Failed(error) = state {
-                ui.colored_label(ui.visuals().error_fg_color, error);
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    &*crate::screen_text::mask(error),
+                );
             }
             start = ui.button(t("player_download")).clicked();
         });

@@ -134,7 +134,10 @@ impl Extensions {
             },
             Err(error) => error.to_owned(),
         };
-        ui.colored_label(ui.visuals().error_fg_color, error);
+        ui.colored_label(
+            ui.visuals().error_fg_color,
+            &*crate::screen_text::mask(&error),
+        );
     }
 }
 

@@ -41,7 +41,7 @@ impl Chooser {
                     }
                 }
                 Err(error) => {
-                    ui.colored_label(egui::Color32::LIGHT_RED, error);
+                    ui.colored_label(egui::Color32::LIGHT_RED, &*crate::screen_text::mask(error));
                 }
             }
         }

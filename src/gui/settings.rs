@@ -150,7 +150,10 @@ impl Settings {
                 self.save_extensions();
             }
             if !self.error.is_empty() {
-                ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
+                ui.colored_label(
+                    egui::Color32::LIGHT_RED,
+                    &*crate::screen_text::mask(&self.error),
+                );
             }
             close
         });

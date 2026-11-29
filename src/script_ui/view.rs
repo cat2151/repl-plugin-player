@@ -23,21 +23,22 @@ impl Renderer {
     ) {
         for widget in &window.widgets {
             ui.push_id(&widget.id, |ui| {
+                let mask = crate::screen_text::mask;
                 if widget.kind == "label" {
-                    ui.label(&widget.label);
+                    ui.label(&*mask(&widget.label));
                     return;
                 }
                 let result = self.read(window, widget, parameters);
                 match result {
                     Err(error) => {
-                        ui.add_enabled(false, egui::Label::new(&widget.label));
-                        ui.colored_label(ui.visuals().error_fg_color, error);
+                        ui.add_enabled(false, egui::Label::new(&*mask(&widget.label)));
+                        ui.colored_label(ui.visuals().error_fg_color, &*mask(&error));
                     }
                     Ok(parameter) => {
                         let mut value = parameter.value;
                         let response = if widget.kind == "checkbox" {
                             let mut checked = value == parameter.max;
-                            let response = ui.checkbox(&mut checked, &widget.label);
+                            let response = ui.checkbox(&mut checked, &*mask(&widget.label));
                             value = if checked {
                                 parameter.max
                             } else {
@@ -47,7 +48,7 @@ impl Renderer {
                         } else {
                             let slider =
                                 egui::Slider::new(&mut value, parameter.min..=parameter.max)
-                                    .text(&widget.label);
+                                    .text(&*mask(&widget.label));
                             let slider = if parameter.discrete {
                                 slider.integer()
                             } else {
@@ -60,7 +61,7 @@ impl Renderer {
                             if let Err(error) =
                                 self.write(window, widget, parameters, &parameter, value)
                             {
-                                ui.colored_label(ui.visuals().error_fg_color, error);
+                                ui.colored_label(ui.visuals().error_fg_color, &*mask(&error));
                             }
                         }
                     }

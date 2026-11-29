@@ -76,7 +76,10 @@ impl SnippetsPanel {
             self.focus_filter = true;
         }
         if !self.error.is_empty() && !self.open {
-            ui.colored_label(ui.visuals().error_fg_color, &self.error);
+            ui.colored_label(
+                ui.visuals().error_fg_color,
+                &*crate::screen_text::mask(&self.error),
+            );
         }
         if self.open && Self::take_close(ui.ctx()) {
             self.open = false;
@@ -216,24 +219,25 @@ impl SnippetsPanel {
                 }
             }
         });
+        let mask = crate::screen_text::mask;
         if !self.error.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, &self.error);
+            ui.colored_label(ui.visuals().error_fg_color, &*mask(&self.error));
         }
         if !self.notice.is_empty() {
-            ui.label(&self.notice);
+            ui.label(&*mask(&self.notice));
         }
         egui::CollapsingHeader::new(crate::i18n::t("m030"))
             .id_salt("m030")
             .show(ui, |ui| {
-                ui.label(crate::i18n::render(
+                ui.label(&*mask(&crate::i18n::render(
                     "f013",
                     &[("arg0", format!("{}", self.library.builtin.display()))],
-                ));
+                )));
                 if let Some(path) = &self.library.user {
-                    ui.label(crate::i18n::render(
+                    ui.label(&*mask(&crate::i18n::render(
                         "f014",
                         &[("arg0", format!("{}", path.display()))],
-                    ));
+                    )));
                 }
                 ui.label(crate::i18n::t("m031"));
                 ui.label(crate::i18n::t("m032"));

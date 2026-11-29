@@ -163,7 +163,7 @@ impl Installer {
                         },
                     );
                     if let Failure::Exit(detail) = error {
-                        ui.label(detail);
+                        ui.label(&*crate::screen_text::mask(detail));
                     }
                 }
                 ui.label(t("install_body"));
