@@ -62,7 +62,7 @@ impl Chooser {
 
     fn checkbox(&mut self, ui: &mut egui::Ui, name: &str, color: Option<egui::Color32>) -> bool {
         let mut on = self.chosen.iter().any(|chosen| chosen == name);
-        let mut text = egui::RichText::new(name);
+        let mut text = egui::RichText::new(crate::extension::settings_label(name));
         if let Some(color) = color {
             text = text.color(color);
         }

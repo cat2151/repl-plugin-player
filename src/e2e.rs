@@ -27,6 +27,8 @@ fn rust_case(case: &str) -> bool {
         "scope",
         "scope-master",
         "scope-load",
+        "scope-panes",
+        "scope-delay",
         "partial-run",
         "snippets",
         "tutorials",
@@ -90,14 +92,20 @@ pub fn run(case: &str) -> Result<(), String> {
             "patch-browse" => crate::patch_browse_e2e::run(app, &script),
             "browser-change" => crate::browser_change_e2e::run(app, &script),
             "script-ui" => crate::script_ui::regression::run(app, &script),
-            "dock" | "dock-script-ui" | "keys" => Ok(()), // Need the engine by value; run below.
+            "dock" | "dock-script-ui" | "keys" | "scope-panes" | "scope-delay" => Ok(()), // Run below with the engine by value.
             _ => Err(format!("Unhandled E2E case: {case}")),
         }
     })();
-    if matches!(case, "dock" | "dock-script-ui" | "keys") && result.is_ok() {
+    if matches!(
+        case,
+        "dock" | "dock-script-ui" | "keys" | "scope-panes" | "scope-delay"
+    ) && result.is_ok()
+    {
         let regression = match case {
             "dock" => crate::gui::dock_regression,
             "keys" => crate::gui::keys_regression,
+            "scope-panes" => crate::gui::scope_panes_regression,
+            "scope-delay" => crate::gui::scope_delay_regression,
             _ => crate::gui::dock_script_ui_regression,
         };
         let (returned, dock) = regression(app, &script);

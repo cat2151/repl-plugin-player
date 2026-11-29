@@ -6,6 +6,7 @@ use eframe::egui;
 use egui_tiles::{Container, SimplificationOptions, Tile, TileId, Tiles, Tree, UiResponse};
 use std::collections::HashMap;
 
+mod extensions;
 mod file;
 mod float;
 mod harness;
@@ -14,6 +15,7 @@ mod monitor;
 mod owner;
 pub(super) mod persist;
 pub(crate) mod regression;
+pub(crate) mod scope_regression;
 mod script;
 pub(crate) mod script_regression;
 
@@ -22,8 +24,12 @@ pub(super) enum Pane {
     Editor,
     Main,
     Console,
-    /// An extension enabled in `config.toml`, by its `<dll>/<pane>` name.
+    /// An extension enabled in settings, by its `<dll>/<pane>` name.
     Extension(String),
+    ExtensionInstance {
+        name: String,
+        id: String,
+    },
     Scope,
     Log,
     Reference,
@@ -42,6 +48,9 @@ impl Pane {
             Pane::Main => crate::i18n::t("m001"),
             Pane::Console => "Console",
             Pane::Extension(name) => crate::extension::title(name),
+            Pane::ExtensionInstance { name, id } => {
+                return format!("{} · {id}", crate::extension::title(name))
+            }
             Pane::Scope => crate::i18n::t("pane_scope"),
             Pane::Log => crate::i18n::t("m008"),
             Pane::Reference => crate::i18n::t("pane_reference"),
@@ -282,7 +291,7 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
     }
 
     fn is_tab_closable(&self, tiles: &Tiles<Pane>, tile: TileId) -> bool {
-        matches!(tiles.get(tile), Some(Tile::Pane(pane)) if pane.is_script())
+        matches!(tiles.get(tile), Some(Tile::Pane(pane)) if pane.is_script() || matches!(pane, Pane::ExtensionInstance { .. }))
     }
 
     fn on_tab_close(&mut self, tiles: &mut Tiles<Pane>, tile: TileId) -> bool {
@@ -351,13 +360,15 @@ impl Panes<'_> {
 
     fn section(&mut self, ui: &mut egui::Ui, pane: &Pane) {
         match pane {
-            Pane::Extension(name) => {
-                let frame = repl_extension_api::Frame {
-                    active_notes: &self.notes,
-                    range: self.projected.as_ref().and_then(View::pitch_range),
-                    language: crate::i18n::language(),
-                };
-                self.editor.extensions.show(name, ui, &frame);
+            Pane::Extension(_) | Pane::ExtensionInstance { .. } => {
+                let (name, id) = pane.extension().unwrap();
+                self.editor.extension_pane(
+                    ui,
+                    name,
+                    id,
+                    &self.notes,
+                    self.projected.as_ref().and_then(View::pitch_range),
+                );
             }
             Pane::Scope => self.editor.scope_pane(ui),
             Pane::Log => self.editor.log_pane(ui),
@@ -389,6 +400,7 @@ impl Editor {
         self.script_ui.retain(&windows);
         let mut layout = std::mem::take(&mut self.layout);
         layout.sync(&windows);
+        self.prepare_scope_displays();
         let mut panes = Panes {
             editor: self,
             preparing,
@@ -424,6 +436,9 @@ impl Editor {
         if let Some(file) = &mut self.layout_file {
             file.poll(&mut layout);
         }
+        self.scope_panes
+            .apply_requests(layout.open_requested_extensions());
+        self.sync_scope_panes(&layout);
         self.layout = layout;
     }
 }

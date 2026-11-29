@@ -18,9 +18,19 @@ pub fn split(name: &str) -> Option<(&str, &str)> {
     (!dll.is_empty() && !pane.is_empty() && !pane.contains('/')).then_some((dll, pane))
 }
 
-/// The pane's title: the part after `/`.
+/// The pane's title, defaulting to the part after `/`.
 pub fn title(name: &str) -> &str {
-    split(name).map_or(name, |(_, pane)| pane)
+    match name {
+        "builtin/scope" => crate::i18n::t("pane_scope"),
+        _ => split(name).map_or(name, |(_, pane)| pane),
+    }
+}
+
+pub fn settings_label(name: &str) -> &str {
+    match name {
+        "builtin/scope" => title(name),
+        _ => name,
+    }
 }
 
 fn load(dll: &str) -> Result<&'static [Extension], String> {
@@ -72,6 +82,17 @@ impl Extensions {
         loaded.as_ref().map(|list| *list).map_err(String::as_str)
     }
 
+    pub fn uses_audio(&mut self, name: &str) -> bool {
+        let Some((dll, pane)) = split(name) else {
+            return false;
+        };
+        self.list(dll).is_ok_and(|entries| {
+            entries
+                .iter()
+                .any(|extension| extension.name == pane && extension.audio)
+        })
+    }
+
     /// Draws pane `name` (`<dll>/<pane>`). When it cannot be drawn, the reason takes its
     /// place: the DLL's path and load error, or the panes the DLL does have.
     pub fn show(&mut self, name: &str, ui: &mut egui::Ui, frame: &Frame) {
@@ -81,7 +102,10 @@ impl Extensions {
             Ok(list) => match list.iter().find(|extension| extension.name == pane) {
                 Some(extension) => return (extension.show)(ui, frame),
                 None => {
-                    let names: Vec<_> = list.iter().map(|extension| extension.name).collect();
+                    let names: Vec<_> = list
+                        .iter()
+                        .map(|extension| title(&format!("{dll}/{}", extension.name)).to_owned())
+                        .collect();
                     crate::i18n::render(
                         "extension_missing",
                         &[

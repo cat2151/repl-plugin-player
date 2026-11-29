@@ -132,8 +132,8 @@ impl Editor {
             }
         });
         if let (Some(command), Some(control)) = (cycle, &mut self.control) {
-            if let Err(error) = control.eval(command, "Scope track") {
-                self.error("Scope track", error);
+            if let Err(error) = control.eval(command, "Oscilloscope track") {
+                self.error("Oscilloscope track", error);
             }
             self.refresh_timeline();
         }

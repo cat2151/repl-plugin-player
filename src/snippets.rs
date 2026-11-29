@@ -40,11 +40,13 @@ const BUILTIN_ORDER: &[&str] = &[
     "try-change-effect",
     "try-performance-pads",
     "try-scale-snap",
+    "try-dual-scope",
     "play",
     "play-loop",
     "stop-playback",
     "show-instrument-ui",
     "show-effect-ui",
+    "add-scope",
     "list-scope-targets",
     "set-scope-target",
     "show-scope-target",
@@ -65,6 +67,7 @@ const BUILTIN_ORDER: &[&str] = &[
     "set-buffer-multiplier",
     "set-min-processor-state",
     "reload-patch-catalog",
+    "reload",
 ];
 
 #[derive(Clone, Debug)]

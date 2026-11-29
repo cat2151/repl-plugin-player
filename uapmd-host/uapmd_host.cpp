@@ -20,6 +20,7 @@
 #include "piano_roll_api.hpp"
 #include "project_api.hpp"
 #include "scope_capture.hpp"
+#include "graph_scope.hpp"
 #include "freeze_transport.hpp"
 #include "live_sequence_api.hpp"
 #include "evolve_api.hpp"
@@ -176,6 +177,7 @@ struct Session {
     std::unique_ptr<uapmd_app::UapmdJSRuntime> runtime;
     std::array<std::unique_ptr<LiveSequence>, 8> sequences;
     std::unique_ptr<Evolve> evolve;
+    std::unique_ptr<GraphScopeMonitor> graph_scope;
     PluginWindows windows;
     Session(const std::string& data) {
         previous = remidy::getEventLoop();
@@ -189,6 +191,12 @@ struct Session {
         runtime = std::make_unique<uapmd_app::UapmdJSRuntime>();
         runtime->ensureApiBootstrapped();
         auto& model = uapmd_app::AppModel::instance();
+        model.trackLayoutChanged.push_back([this](const auto&) {
+            if (graph_scope) graph_scope->tracksChanged();
+        });
+        model.projectLoaded.push_back([this] {
+            if (graph_scope) graph_scope->tracksChanged();
+        });
         timeline_view.captureInitial(*model.sequencer().engine());
         windows.attach();
         // Runs on the scan worker, before scanning_done lets scripts read the catalog.
@@ -271,6 +279,8 @@ struct Session {
             }
             remidy::EventLoop::processQueuedTasks();
             windows.closeAll();
+            auto scope_monitor = std::move(graph_scope);
+            if (scope_monitor) scope_monitor->detach();
             evolve.reset();
             for (auto& sequence : sequences) sequence.reset();
             if (runtime) {
@@ -288,6 +298,22 @@ std::unique_ptr<Session> session;
 std::string reply;
 }
 static bool session_open() { return session != nullptr; }
+
+extern "C" __declspec(dllexport) bool repl_bind_graph_scope_midi(
+        const GraphScopeBinding* bindings, size_t size, const GraphScopeCallbacks* callbacks) noexcept {
+    try {
+        if (!session) return false;
+        if (!session->graph_scope && size == 0) return true;
+        if (!session->graph_scope) {
+            auto& engine = *uapmd_app::AppModel::instance().sequencer().engine();
+            session->graph_scope = std::make_unique<GraphScopeMonitor>(engine);
+        }
+        session->graph_scope->bind(bindings, size, *callbacks);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
 
 static const char* transcription_api(const char* request) {
     static thread_local std::string reply;

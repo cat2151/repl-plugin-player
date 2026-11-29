@@ -3,7 +3,10 @@
 use std::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
 
-const CAPACITY: usize = 16_384;
+pub const UNPITCHED: u8 = 129;
+pub const GRAPH_OUTPUT: u8 = 130;
+
+pub(crate) const CAPACITY: usize = 16_384;
 
 #[derive(Clone, Copy)]
 pub struct Sample {
@@ -98,65 +101,72 @@ impl Capture {
         }
     }
 
+    pub fn new_graph(queue: Arc<Queue>) -> Self {
+        Self {
+            note: GRAPH_OUTPUT,
+            ..Self::new(queue)
+        }
+    }
+
     pub fn reset(&mut self) {
         self.epoch = self.epoch.wrapping_add(1);
     }
 
     #[cfg(test)]
     pub fn record(&mut self, audio: &[f32], channels: usize, events: &[u32]) {
-        self.record_samples(audio.len() / channels, events, |frame| {
-            let i = frame * channels;
-            [audio[i], audio[i + usize::from(channels > 1)]]
-        });
+        self.record_samples(
+            audio
+                .chunks_exact(channels)
+                .map(|frame| [frame[0], frame[usize::from(channels > 1)]]),
+            events,
+        );
     }
 
-    // UAPMD JR timestamps are absolute offsets within the current audio block.
-    fn record_samples(
-        &mut self,
-        frames: usize,
-        events: &[u32],
-        mut audio: impl FnMut(usize) -> [f32; 2],
-    ) {
-        const LENGTHS: [usize; 16] = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4];
-        let mut event = 0;
-        let mut at = 0;
-        for frame in 0..frames {
-            while event < events.len() {
-                let word = events[event];
-                let length = LENGTHS[(word >> 28) as usize];
-                if length > events.len() - event {
-                    break;
-                }
-                if word & 0xFFFF_0000 == 0x0020_0000 {
-                    at = (word & 0xFFFF) as usize;
-                    event += 1;
-                    continue;
-                }
-                if at > frame {
-                    break;
-                }
-                let kind = word >> 28;
-                let velocity = if kind == 4 {
-                    events[event + 1] >> 16
-                } else {
-                    word & 127
-                };
-                if (kind == 2 || kind == 4) && (word >> 20) & 15 == 9 && velocity != 0 {
-                    self.note = ((word >> 8) & 127) as u8;
-                    self.reset();
-                }
-                event += length;
+    fn record_samples(&mut self, audio: impl Iterator<Item = [f32; 2]>, events: &[u32]) {
+        let mut notes = note_ons(events).peekable();
+        for (frame, stereo) in audio.enumerate() {
+            while let Some((_, note)) = notes.next_if(|&(at, _)| at <= frame) {
+                self.note = note;
+                self.reset();
             }
-            let clean = |v: f32| if v.is_finite() { v } else { 0.0 };
-            self.queue.push(Sample {
-                stereo: audio(frame).map(clean),
-                note: self.note,
-                epoch: self.epoch,
-                serial: self.serial,
-            });
-            self.serial = self.serial.wrapping_add(1);
+            self.push(stereo);
         }
     }
+
+    fn push(&mut self, stereo: [f32; 2]) {
+        self.queue.push(Sample {
+            stereo: stereo.map(|v| if v.is_finite() { v } else { 0.0 }),
+            note: self.note,
+            epoch: self.epoch,
+            serial: self.serial,
+        });
+        self.serial = self.serial.wrapping_add(1);
+    }
+}
+
+// UAPMD JR timestamps are absolute offsets within the current audio block.
+pub(crate) fn note_ons(mut events: &[u32]) -> impl Iterator<Item = (usize, u8)> + '_ {
+    const LENGTHS: [usize; 16] = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4];
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        while let Some(&word) = events.first() {
+            let kind = (word >> 28) as usize;
+            let (message, rest) = events.split_at_checked(LENGTHS[kind])?;
+            events = rest;
+            if word & 0xFFFF_0000 == 0x0020_0000 {
+                at = (word & 0xFFFF) as usize;
+            }
+            let velocity = if kind == 4 {
+                message[1] >> 16
+            } else {
+                word & 127
+            };
+            if matches!(kind, 2 | 4) && (word >> 20) & 15 == 9 && velocity != 0 {
+                return Some((at, ((word >> 8) & 127) as u8));
+            }
+        }
+        None
+    })
 }
 
 // Called only by the selected plugin, or the final realtime master tap. Native close waits for
@@ -182,19 +192,32 @@ pub unsafe extern "C" fn record_native(
     events: *const u32,
     words: usize,
 ) {
-    let events = if words == 0 {
-        &[]
-    } else {
-        unsafe { std::slice::from_raw_parts(events, words) }
-    };
+    let events = unsafe { event_words(events, words) };
     let capture = unsafe { &mut *capture };
-    let note = if doubles & 2 != 0 { 129 } else { 128 };
-    if (capture.note == 129) != (note == 129) {
+    let note = if doubles & 2 != 0 { UNPITCHED } else { 128 };
+    if (capture.note == UNPITCHED) != (note == UNPITCHED) {
         capture.reset();
         capture.note = note;
     }
-    capture.record_samples(frames, events, |i| unsafe {
-        if doubles & 1 != 0 {
+    unsafe { capture.record_planar(left, right, frames, doubles & 1 != 0, events) };
+}
+
+pub(crate) unsafe fn event_words<'a>(events: *const u32, words: usize) -> &'a [u32] {
+    if words == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(events, words) }
+    }
+}
+
+pub(crate) unsafe fn planar_samples(
+    left: *const std::ffi::c_void,
+    right: *const std::ffi::c_void,
+    frames: usize,
+    doubles: bool,
+) -> impl ExactSizeIterator<Item = [f32; 2]> {
+    (0..frames).map(move |i| unsafe {
+        if doubles {
             [
                 *left.cast::<f64>().add(i) as f32,
                 *right.cast::<f64>().add(i) as f32,
@@ -202,7 +225,44 @@ pub unsafe extern "C" fn record_native(
         } else {
             [*left.cast::<f32>().add(i), *right.cast::<f32>().add(i)]
         }
-    });
+    })
+}
+
+impl Capture {
+    pub fn record_graph(
+        &mut self,
+        audio: impl Iterator<Item = [f32; 2]>,
+        notes: &[u8],
+        first_sample: u64,
+    ) {
+        self.serial = first_sample;
+        let mut notes = notes.iter().copied();
+        for stereo in audio {
+            if let Some(note) = notes.next() {
+                self.update_graph_note(note);
+            }
+            self.push(stereo);
+        }
+    }
+
+    pub fn update_graph_note(&mut self, note: u8) {
+        if note != 128 && note != self.note {
+            self.note = note;
+            self.reset();
+        }
+    }
+
+    unsafe fn record_planar(
+        &mut self,
+        left: *const std::ffi::c_void,
+        right: *const std::ffi::c_void,
+        frames: usize,
+        doubles: bool,
+        events: &[u32],
+    ) {
+        let audio = unsafe { planar_samples(left, right, frames, doubles) };
+        self.record_samples(audio, events);
+    }
 }
 
 #[cfg(test)]

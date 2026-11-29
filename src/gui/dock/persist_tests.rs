@@ -159,3 +159,50 @@ fn the_config_layout_reads_with_keyboard_off() {
     assert!(layout.tree.tiles.find_pane(&keyboard()).is_none());
     std::fs::remove_dir_all(&directory).unwrap();
 }
+
+#[test]
+fn named_extension_is_saved_only_in_the_manual_layout() {
+    let directory = directory("layout-open-extension");
+    std::fs::create_dir_all(&directory).unwrap();
+    let config = directory.join("config.toml");
+    let text = "[[layout.window]]\nview = \"builtin/keyboard\"\n";
+    std::fs::write(&config, text).unwrap();
+    let enabled = with_keyboard();
+    let (mut file, mut layout) = LayoutFile::open(&directory, false, &enabled);
+    crate::script_ui::set_enabled_extensions(&enabled);
+    crate::script_ui::enable(true);
+    let open = || {
+        crate::script_ui::dispatch(
+            "ui.openExtension",
+            &serde_json::json!({"view":"builtin/keyboard", "instance":"second"}),
+        )
+        .unwrap();
+    };
+    let instance = Pane::ExtensionInstance {
+        name: "builtin/keyboard".into(),
+        id: "second".into(),
+    };
+
+    open();
+    assert!(layout.open_requested_extensions().is_empty());
+    assert_eq!(layout.floating_panes(), [keyboard(), instance.clone()]);
+    poll(&mut file, &mut layout);
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), text);
+    assert!(!directory.join("layout-auto.toml").exists());
+
+    file.switch(&mut layout);
+    assert!(layout.tree.tiles.find_pane(&instance).is_none());
+    open();
+    open();
+    assert!(layout.open_requested_extensions().is_empty());
+    assert!(layout.tree.tiles.find_pane(&instance).is_some());
+    poll(&mut file, &mut layout);
+    file.switch(&mut layout);
+    assert_eq!(layout.floating_panes(), [keyboard()]);
+    let (file, restored) = LayoutFile::open(&directory, true, &enabled);
+    assert!(file.error.is_empty(), "{}", file.error);
+    assert!(restored.tree.tiles.find_pane(&keyboard()).is_some());
+    assert!(restored.tree.tiles.find_pane(&instance).is_some());
+    crate::script_ui::enable(false);
+    std::fs::remove_dir_all(&directory).unwrap();
+}

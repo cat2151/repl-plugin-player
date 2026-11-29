@@ -9,7 +9,7 @@
 //!    (`[lib]` with `test = false` and `doctest = false`), and depend on
 //!    `eframe.workspace = true` and `repl-extension-api = { path = "../../extension-api" }`.
 //!    The path counts from the junction (`extensions/<dll>/`), not from the repo's real place.
-//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions() -> &'static [Extension]`,
+//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v2() -> &'static [Extension]`,
 //!    one [`Extension`] per pane. Panes of one DLL can share its statics.
 //! 4. Turn each pane `<dll>/<pane>` on in the settings (`Ctrl+,`), then restart the app.
 //! 5. Build and test in this repo without `-p` (`cargo build --release`, `cargo test --release`).
@@ -23,6 +23,7 @@
 //! 8. Remove the junction with `rmdir extensions\<dll>`. A delete that removes contents
 //!    can delete the extension repo's files through the junction.
 use eframe::egui;
+pub mod audio;
 pub mod sequence;
 
 /// What the app knows when it draws an extension's pane.
@@ -33,6 +34,7 @@ pub struct Frame<'a> {
     pub range: Option<(u8, u8)>,
     /// The app's language, such as `"ja"` or `"en"`.
     pub language: &'a str,
+    pub audio: Option<audio::AudioPane<'a>>,
 }
 
 /// Draws a pane into `ui`.
@@ -42,13 +44,15 @@ pub type Show = fn(&mut egui::Ui, &Frame);
 pub struct Extension {
     pub name: &'static str,
     pub show: Show,
+    /// Provide input selection and audio samples from the project's graph.
+    pub audio: bool,
 }
 
 /// The function every extension DLL exports as [`LIST`]: its panes.
 pub type List = fn() -> &'static [Extension];
 
 /// The symbol name of the [`List`] function.
-pub const LIST: &[u8] = b"repl_extensions\0";
+pub const LIST: &[u8] = b"repl_extensions_v2\0";
 
 /// The `TypeId` of `egui::Context` in the build that links this crate. Every DLL exports
 /// it through this crate, so the app can compare it with its own before calling the DLL.

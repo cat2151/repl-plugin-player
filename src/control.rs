@@ -172,6 +172,9 @@ impl Control {
     pub fn scope(&self) -> Option<&crate::scope::Scope> {
         self.host.scope()
     }
+    pub fn graph_scopes(&mut self) -> Option<&mut crate::graph_scopes::GraphScopes> {
+        self.host.graph_scopes()
+    }
     pub fn poll(&mut self) -> Result<(), String> {
         let state = self.host.call(json!({"command":"poll"}))?;
         self.observe_refresh(&state)?;

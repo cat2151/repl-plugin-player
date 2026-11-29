@@ -204,7 +204,9 @@ repl.power = {setMinProcessorState: function(percent) {
         if (fn === null) handlers.delete(name);
         else if (typeof fn === 'function') handlers.set(name, fn);
         else throw new Error('repl.app.onExit: fn must be a function or null');
-    }};
+    },
+    // Close normally, including onExit handlers and dialogs, then relaunch the GUI.
+    restart: function() { return __replCall('app.restart', {}); }};
     // The host calls this when the app is ending; a second call finds nothing to run.
     globalThis.__replRunExitHandlers = function() {
         const pending = [...handlers.values()];
@@ -251,14 +253,14 @@ repl.track = {
         return __replCall('track.setVolume', {trackIndex:trackIndex, volume:volume});
     }
 };
-// The instance whose output the player's scope shows; -1 for none.
+// The instance whose output the player's Oscilloscope shows; -1 for none.
 repl.scope = {
     target: function() { return __replCall('scope.target', {}); },
     setTarget: function(instanceId) { return __replCall('scope.setTarget', {instanceId:instanceId}); }
 };
 // Native observations for test scripts. observe(): the master output's latest
 // 256 samples as {finite, peak, rms} with {blocks, engineEnabled, dispatcherPlaying}.
-// notes(): pitches the scope target's plugin input holds now.
+// notes(): pitches the Oscilloscope target's plugin input holds now.
 // loopTrace(start): {events:[{frame, note, on, instance}], overflow, programChanges, timing}
 // of plugin input since the last loopTrace(true); start needs a stopped device.
 // pluginState(instanceId): the instance's whole state as a hex string, within five seconds.
@@ -320,6 +322,14 @@ repl.patchBrowser = {
 repl.ui = {
     show: function(definition) { return __replCall('ui.show', {definition:definition}); },
     close: function(id) { return __replCall('ui.close', {id:id}); },
+    // True if the view is already active. Otherwise save it for next startup and show the notice after saving.
+    enableExtension: function(view, notice) { return __replCall('ui.enableExtension', {view, notice}); },
+    // Open a named instance of an enabled DLL view in the current layout.
+    // The same view and instance keep their existing pane. Auto layout saves the pane.
+    // For builtin/scope, input can select {trackId, nodeId, direction:'input'|'output', bus}.
+    // builtin/scope input: {trackId, nodeId, direction, bus, midiNodeId?}.
+    // midiNodeId reads the last Note On from that node's MIDI input on the same track.
+    openExtension: function(view, instance, input) { return __replCall('ui.openExtension', {view, instance, input}); },
     // One central modal. Poll returns selected option indices and an apply/cancel action.
     choices: {
         open: function(fields) { return __replCall('ui.choices.open', {fields}); },

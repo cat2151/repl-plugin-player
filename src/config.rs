@@ -46,6 +46,10 @@ pub const TEMPLATE: &str = "\
 # top_percent = 0
 # width_percent = 100
 # height_percent = 100
+
+## Oscilloscope add-in: enable Oscilloscope in Settings. In a layout row or column use
+## { view = \"builtin/scope\", instance = \"left\" } and
+## { view = \"builtin/scope\", instance = \"right\" } for separate Oscilloscope panes.
 ";
 
 pub fn path() -> Result<PathBuf, String> {

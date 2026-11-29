@@ -113,7 +113,7 @@ fn dragging_the_border_changes_the_split() {
 fn keyboard_goes_to_its_own_window_and_back_into_the_clicked_tabs() {
     let mut harness = Harness::new();
     harness.settle(DEFAULT);
-    let scope = harness.text("Scope").expect("scope tab");
+    let scope = harness.text("Oscilloscope").expect("oscilloscope tab");
     harness.click(scope.center(), PointerButton::Primary);
     harness.float(&keyboard()).unwrap();
     assert!(!harness.in_tree(&keyboard()));

@@ -216,6 +216,7 @@ fn panes_of_the_builtin_dll_are_listed() {
     let mut harness = Harness::new();
     harness.settle(ctrl_comma());
     assert!(harness.text_rect("builtin/keyboard").is_some());
+    assert!(harness.text_rect("Oscilloscope").is_some());
     assert!(harness
         .text_rect(crate::i18n::t("settings_extensions_restart"))
         .is_none());

@@ -13,15 +13,20 @@ mod console;
 mod dock;
 pub(crate) use dock::key_regression::run as keys_regression;
 pub(crate) use dock::regression::run as dock_regression;
+pub(crate) use dock::scope_regression::run as scope_panes_regression;
+pub(crate) use dock::scope_regression::run_delay as scope_delay_regression;
 pub(crate) use dock::script_regression::run as dock_script_ui_regression;
 mod dialog;
 mod help;
+#[cfg(test)]
+mod lifecycle_tests;
 mod logs;
 mod panes;
 mod patch;
 mod performance;
 mod player_download;
 mod recording_monitor;
+mod scope_panes;
 mod settings;
 mod snippet_execution;
 mod startup;
@@ -70,7 +75,15 @@ pub fn run() -> Result<(), String> {
             )))
         }),
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if crate::script_ui::take_restart_request() {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let mut command = std::process::Command::new(exe);
+        command.args(std::env::args_os().skip(1));
+        crate::surge_home::restore_for_child(&mut command);
+        command.spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 struct Editor {
     control: Option<Control>,
@@ -100,6 +113,7 @@ struct Editor {
     /// Set once the first close request has run the script's exit handlers.
     exit_handlers_ran: bool,
     extensions: crate::extension::Extensions,
+    scope_panes: scope_panes::ScopePanes,
     frames: Option<crate::frame_monitor::Monitor>,
 }
 impl Editor {
@@ -110,6 +124,7 @@ impl Editor {
         layout_file: Option<dock::persist::LayoutFile>,
         layout: dock::Layout,
     ) -> Self {
+        crate::script_ui::set_enabled_extensions(&layout.extensions);
         let mut script_editor = crate::script_editor::ScriptEditor::default();
         let code = script_editor.initial_code(settings.easy);
         let startup_run = settings
@@ -139,6 +154,7 @@ impl Editor {
             dialogs: dialog::Dialogs::default(),
             exit_handlers_ran: false,
             extensions: crate::extension::Extensions::default(),
+            scope_panes: scope_panes::ScopePanes::default(),
             frames: None,
         }
     }
@@ -168,6 +184,7 @@ impl Editor {
                     self.timeline_error = error;
                 }
             }
+            self.scope_panes.update_sources(self.timeline.as_ref());
         }
     }
     fn error(&mut self, stage: &str, error: String) {
@@ -188,18 +205,30 @@ impl Editor {
     /// The first close request is held so that the dialogs the exit handlers
     /// show are read before the window closes.
     fn run_exit_handlers_on_close(&mut self, ctx: &egui::Context) {
-        if self.exit_handlers_ran || !ctx.input(|i| i.viewport().close_requested()) {
+        let close_requested = ctx.input(|i| i.viewport().close_requested());
+        if self.exit_handlers_ran || (!close_requested && !crate::script_ui::restart_requested()) {
             return;
         }
         self.exit_handlers_ran = true;
-        let Some(control) = self.control.as_mut().filter(|control| control.ready) else {
+        if let Some(control) = self.control.as_mut().filter(|control| control.ready) {
+            if close_requested {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+            if let Err(error) = control.run_exit_handlers() {
+                self.error(crate::i18n::t("stage_script"), error);
+            }
+        } else if close_requested {
             return;
-        };
-        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-        if let Err(error) = control.run_exit_handlers() {
-            self.error(crate::i18n::t("stage_script"), error);
         }
         self.dialogs.close_after();
+    }
+    fn apply_extension_enables(&mut self) {
+        for request in crate::script_ui::take_extension_enables() {
+            match self.settings.enable_extension(request.view) {
+                Ok(()) => crate::script_ui::queue_dialog(request.notice),
+                Err(error) => self.error(crate::i18n::t("stage_script"), error),
+            }
+        }
     }
     fn execute(&mut self, request: crate::execution::Request) -> Result<(), String> {
         self.error.clear();
@@ -314,6 +343,7 @@ impl eframe::App for Editor {
         self.player_download.show(&ctx);
         crate::script_ui::choices::show(&ctx);
         self.run_exit_handlers_on_close(&ctx);
+        self.apply_extension_enables();
         self.dialogs.show(&ctx);
         ctx.request_repaint_after(Duration::from_millis(16));
     }

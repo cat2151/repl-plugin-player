@@ -19,6 +19,8 @@ use std::{
 
 pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     app.enable_gui();
+    crate::script_ui::set_enabled_extensions(&["builtin/scope".into()]);
+    let ctx = eframe::egui::Context::default();
     crate::patch_browse::start_with(|| Link::start(Path::new("stand-in"), launch));
     let entries = Library::default().load()?;
     let tutorials: Vec<_> = entries
@@ -47,6 +49,14 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
             };
             if let Some(job) = result.get("presetJobId").and_then(Value::as_u64) {
                 wait_job(app, script, job).map_err(|e| format!("{}: {e}", snippet.name))?;
+            }
+            if crate::script_ui::choices::active() {
+                // Close the modal and draw the frame that retires it before the script is repeated.
+                crate::script_ui::dispatch("ui.choices.close", &Value::Null)?;
+                ctx.run_ui(Default::default(), |ui| {
+                    crate::script_ui::choices::show(ui.ctx())
+                })
+                .drop_without_applying_deltas();
             }
             let until = Instant::now() + Duration::from_millis(300);
             while Instant::now() < until {

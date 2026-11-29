@@ -14,6 +14,7 @@ pub struct UapmdHost {
     request: unsafe extern "C" fn(*const std::ffi::c_char) -> *const std::ffi::c_char,
     capture: Option<Box<crate::scope_capture::Capture>>,
     scope: Option<crate::scope::Scope>,
+    graph_scopes: Option<crate::graph_scopes::GraphScopes>,
 }
 
 impl UapmdHost {
@@ -30,10 +31,15 @@ impl UapmdHost {
                 request,
                 capture: None,
                 scope: None,
+                graph_scopes: None,
             })
         }
     }
     pub fn enable_scope(&mut self, sample_rate: u32) -> Result<(), String> {
+        self.graph_scopes = Some(crate::graph_scopes::GraphScopes::new(
+            &self.library,
+            sample_rate,
+        )?);
         let (capture, scope) = crate::scope::Scope::start(sample_rate)?;
         self.capture = Some(Box::new(capture));
         self.scope = Some(scope);
@@ -56,6 +62,9 @@ impl UapmdHost {
     }
     pub fn scope(&self) -> Option<&crate::scope::Scope> {
         self.scope.as_ref()
+    }
+    pub fn graph_scopes(&mut self) -> Option<&mut crate::graph_scopes::GraphScopes> {
+        self.graph_scopes.as_mut()
     }
     pub fn call(&self, args: Value) -> Result<Value, String> {
         let text = CString::new(args.to_string()).map_err(|e| e.to_string())?;

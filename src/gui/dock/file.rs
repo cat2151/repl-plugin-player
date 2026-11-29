@@ -8,6 +8,9 @@ use super::{Float, Layout, Pane};
 use eframe::egui;
 use egui_tiles::{Container, LinearDir, Tile, TileId, Tiles, Tree};
 
+mod write;
+pub(super) use write::write;
+
 /// The panes every layout has; an extension's view is its `<dll>/<pane>` name.
 const VIEWS: [(&str, Pane); 6] = [
     ("editor", Pane::Editor),
@@ -17,142 +20,6 @@ const VIEWS: [(&str, Pane); 6] = [
     ("log", Pane::Log),
     ("reference", Pane::Reference),
 ];
-
-fn name(pane: &Pane) -> Option<&str> {
-    match pane {
-        Pane::Extension(name) => Some(name),
-        _ => VIEWS.iter().find(|(_, p)| p == pane).map(|(name, _)| *name),
-    }
-}
-
-/// The layout as the file's text; `[main]` is the main window, which only
-/// `layout-auto.toml` has (`config.toml` has it in `[window]`).
-pub(super) fn write(layout: &Layout) -> String {
-    let fixed = VIEWS.iter().map(|(name, _)| *name);
-    let views: Vec<_> = fixed
-        .chain(layout.extensions.iter().map(String::as_str))
-        .collect();
-    let mut text = format!("# view: {}\n", views.join(", "));
-    let main = layout
-        .seen
-        .get(&egui::ViewportId::ROOT)
-        .copied()
-        .or_else(|| {
-            let [x, y] = layout.main.position?;
-            let [width, height] = layout.main.size;
-            Some(egui::Rect::from_min_size(
-                egui::pos2(x, y),
-                egui::vec2(width, height),
-            ))
-        });
-    if let Some(rect) = main {
-        text += &format!("\n[main]\n{}", place(rect));
-    }
-    let tiles = &layout.tree.tiles;
-    if let Some(root) = layout.tree.root.and_then(|root| node(tiles, root)) {
-        text += &format!(
-            "
-[root]
-{root}
-"
-        );
-    }
-    for float in &layout.floating {
-        let tiles = &float.tree.tiles;
-        let Some(body) = float.tree.root.and_then(|root| node(tiles, root)) else {
-            continue;
-        };
-        text += &format!(
-            "
-[[window]]
-{body}
-"
-        );
-        if let Some(placement) = layout.monitor.get(&float.id) {
-            text += &placement.write();
-        } else if let Some(rect) = layout.seen.get(&float.id).or(layout.placed.get(&float.id)) {
-            text += &place(*rect);
-        }
-    }
-    text
-}
-
-fn place(rect: egui::Rect) -> String {
-    format!(
-        "x = {}
-y = {}
-width = {}
-height = {}
-",
-        rect.min.x.round(),
-        rect.min.y.round(),
-        rect.width().round(),
-        rect.height().round()
-    )
-}
-
-/// One tile as the keys of a table (`view = ...`, `row = [...]`); tabs of one pane are
-/// written as the pane.
-fn node(tiles: &Tiles<Pane>, id: TileId) -> Option<String> {
-    let entry = |child: TileId, extra: String| {
-        node(tiles, child).map(|body| format!("{{ {extra}{body} }}"))
-    };
-    Some(match tiles.get(id)? {
-        Tile::Pane(pane) => format!("view = \"{}\"", name(pane)?),
-        Tile::Container(Container::Tabs(tabs)) => {
-            let shown: Vec<_> = (tabs.children.iter())
-                .filter(|&&child| node(tiles, child).is_some())
-                .copied()
-                .collect();
-            if let [only] = shown[..] {
-                return node(tiles, only);
-            }
-            let children: Vec<_> = (shown.iter())
-                .filter_map(|&child| {
-                    let active = tabs.active == Some(child);
-                    entry(child, if active { "active = true, " } else { "" }.into())
-                })
-                .collect();
-            if children.is_empty() {
-                return None;
-            }
-            format!("tabs = {}", list(&children))
-        }
-        Tile::Container(Container::Linear(linear)) => {
-            let (key, share) = match linear.dir {
-                LinearDir::Horizontal => ("row", "width"),
-                LinearDir::Vertical => ("column", "height"),
-            };
-            let children: Vec<_> = (linear.children.iter())
-                .filter_map(|&child| {
-                    let value = (linear.shares[child] * 100.0).round() / 100.0;
-                    entry(child, format!("{share} = {value}, "))
-                })
-                .collect();
-            if children.is_empty() {
-                return None;
-            }
-            format!("{key} = {}", list(&children))
-        }
-        Tile::Container(Container::Grid(grid)) => {
-            let children: Vec<_> = (grid.children())
-                .filter_map(|&child| entry(child, String::new()))
-                .collect();
-            if children.is_empty() {
-                return None;
-            }
-            format!("grid = {}", list(&children))
-        }
-    })
-}
-
-fn list(children: &[String]) -> String {
-    let lines: Vec<_> = children
-        .iter()
-        .map(|child| format!("  {},\n", child.replace('\n', "\n  ")))
-        .collect();
-    format!("[\n{}]", lines.concat())
-}
 
 /// The layout the text describes with the enabled `extensions`, script panes aside.
 pub(super) fn read(text: &str, extensions: &[String]) -> Result<Layout, String> {
@@ -242,7 +109,15 @@ pub(super) fn read_table(root: &toml::Table, extensions: &[String]) -> Result<La
     };
     let chosen = active(&layout);
     let fixed = VIEWS.into_iter().map(|(_, pane)| pane);
-    let enabled = extensions.iter().map(|name| Pane::Extension(name.clone()));
+    let enabled = extensions
+        .iter()
+        .filter(|name| {
+            !seen
+                .panes
+                .iter()
+                .any(|pane| pane.extension().is_some_and(|(id, _)| id == *name))
+        })
+        .map(|name| Pane::Extension(name.clone()));
     for pane in fixed.chain(enabled) {
         if !seen.panes.contains(&pane) {
             layout.dock(pane);
@@ -263,13 +138,31 @@ struct Seen<'a> {
 }
 
 /// The pane of view `name`; `None` for an extension that is not enabled.
-fn view(name: &str, seen: &mut Seen) -> Result<Option<Pane>, String> {
+fn view(
+    name: &str,
+    instance: Option<&toml::Value>,
+    seen: &mut Seen,
+) -> Result<Option<Pane>, String> {
     let fixed = VIEWS.iter().find(|(view, _)| *view == name);
+    let instance = match instance {
+        Some(toml::Value::String(id)) if fixed.is_none() && !id.trim().is_empty() => Some(id),
+        Some(_) => {
+            return Err(crate::i18n::render(
+                "layout_key",
+                &[("key", "instance".into())],
+            ))
+        }
+        None => None,
+    };
     let pane = match fixed {
         Some((_, pane)) => pane.clone(),
-        None if seen.extensions.iter().any(|enabled| enabled == name) => {
-            Pane::Extension(name.into())
-        }
+        None if seen.extensions.iter().any(|enabled| enabled == name) => match instance {
+            Some(id) => Pane::ExtensionInstance {
+                name: name.into(),
+                id: id.clone(),
+            },
+            None => Pane::Extension(name.into()),
+        },
         None if crate::extension::split(name).is_some_and(|(dll, _)| {
             crate::resources::extension_names()
                 .iter()
@@ -283,7 +176,10 @@ fn view(name: &str, seen: &mut Seen) -> Result<Option<Pane>, String> {
     if seen.panes.contains(&pane) {
         return Err(crate::i18n::render(
             "layout_twice",
-            &[("view", name.into())],
+            &[(
+                "view",
+                instance.map_or_else(|| name.to_owned(), |id| format!("{name} · {id}")),
+            )],
         ));
     }
     seen.panes.push(pane.clone());
@@ -333,7 +229,10 @@ fn build(
 ) -> Result<Option<TileId>, String> {
     let kinds = ["view", "row", "column", "tabs", "grid"];
     for key in table.keys() {
-        if !kinds.contains(&key.as_str()) && !allowed.contains(&key.as_str()) {
+        if !kinds.contains(&key.as_str())
+            && !allowed.contains(&key.as_str())
+            && !(key == "instance" && table.contains_key("view"))
+        {
             return Err(crate::i18n::render("layout_key", &[("key", key.clone())]));
         }
     }
@@ -344,7 +243,7 @@ fn build(
         return Err(crate::i18n::t("layout_node").into());
     };
     if kind == "view" {
-        let Some(pane) = view(value.as_str().unwrap_or(""), seen)? else {
+        let Some(pane) = view(value.as_str().unwrap_or(""), table.get("instance"), seen)? else {
             return Ok(None);
         };
         let pane = tiles.insert_pane(pane);

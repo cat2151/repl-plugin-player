@@ -76,16 +76,17 @@ fn keyboard<'a>(
             active_notes: &active,
             range,
             language: &language,
+            audio: None,
         };
         extensions.show("builtin/keyboard", ui, &frame);
     }
 }
 
 #[test]
-fn builtin_dll_lists_keyboard() {
+fn builtin_dll_lists_keyboard_and_scope() {
     let list = super::load("builtin").unwrap();
     let names: Vec<_> = list.iter().map(|extension| extension.name).collect();
-    assert_eq!(names, ["keyboard"]);
+    assert_eq!(names, ["keyboard", "scope"]);
 }
 
 #[test]
@@ -247,6 +248,7 @@ fn every_extension_in_the_workspace_loads_and_draws() {
                 active_notes: &[60],
                 range: Some((60, 60)),
                 language: "en",
+                audio: None,
             };
             let shapes = frame(&ctx, 0.0, vec![], |ui| {
                 extensions.show(&name, ui, &frame_data);
@@ -266,6 +268,7 @@ fn missing_pane_names_the_panes_the_dll_has() {
         active_notes: &[],
         range: None,
         language: "en",
+        audio: None,
     };
     let shapes = frame(&ctx, 0.0, vec![], |ui| {
         extensions.show("builtin/nothing", ui, &frame_data);

@@ -85,6 +85,10 @@ impl Harness {
 
     /// The topmost drawn text equal to `needle`.
     pub fn text(&self, needle: &str) -> Option<Rect> {
+        self.text_rects(needle).into_iter().next()
+    }
+
+    pub fn text_rects(&self, needle: &str) -> Vec<Rect> {
         fn find(shape: &Shape, needle: &str, found: &mut Vec<Rect>) {
             match shape {
                 Shape::Text(text) if text.galley.text() == needle => {
@@ -98,7 +102,12 @@ impl Harness {
         for shape in &self.shapes {
             find(&shape.shape, needle, &mut found);
         }
-        found.into_iter().min_by(|a, b| a.top().total_cmp(&b.top()))
+        found.sort_by(|a, b| a.top().total_cmp(&b.top()));
+        found
+    }
+
+    pub fn shapes(&self) -> &[egui::epaint::ClippedShape] {
+        &self.shapes
     }
 
     pub fn click(&mut self, at: Pos2, button: PointerButton) {

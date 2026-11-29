@@ -1,5 +1,9 @@
 //! Host callbacks only register data. The normal egui frame accesses parameters.
-use crate::i18n::{render, t};
+use crate::{
+    graph_scopes::Input as ScopeInput,
+    i18n::{render, t},
+};
+use repl_extension_api::audio::{Direction, Endpoint};
 use serde_json::Value;
 use std::{
     cell::RefCell,
@@ -37,9 +41,25 @@ pub struct Dialog {
     pub title: String,
     pub text: String,
 }
+
+pub struct ExtensionRequest {
+    pub view: String,
+    pub instance: String,
+    pub input: Option<ScopeInput>,
+}
+
+pub struct EnableExtension {
+    pub view: String,
+    pub notice: Dialog,
+}
+
 #[derive(Default)]
 struct Registry {
     enabled: bool,
+    enabled_extensions: Vec<String>,
+    extension_requests: Vec<ExtensionRequest>,
+    extension_enables: BTreeMap<String, Dialog>,
+    restart_requested: bool,
     recording_monitor: bool,
     revision: u64,
     windows: BTreeMap<String, Window>,
@@ -52,6 +72,8 @@ pub fn enable(enabled: bool) {
     surface::clear();
     REGISTRY.with_borrow_mut(|registry| {
         registry.enabled = enabled;
+        registry.extension_requests.clear();
+        registry.extension_enables.clear();
         if registry.recording_monitor {
             crate::recording::close_monitor();
         }
@@ -60,6 +82,34 @@ pub fn enable(enabled: bool) {
         registry.dialogs.clear();
         registry.choices = None;
     });
+}
+
+pub fn set_enabled_extensions(extensions: &[String]) {
+    REGISTRY.with_borrow_mut(|registry| registry.enabled_extensions = extensions.to_vec());
+}
+
+pub fn take_extension_requests() -> Vec<ExtensionRequest> {
+    REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.extension_requests))
+}
+
+pub fn take_extension_enables() -> impl Iterator<Item = EnableExtension> {
+    REGISTRY
+        .with_borrow_mut(|registry| std::mem::take(&mut registry.extension_enables))
+        .into_iter()
+        .map(|(view, notice)| EnableExtension { view, notice })
+}
+
+pub fn restart_requested() -> bool {
+    REGISTRY.with_borrow(|registry| registry.restart_requested)
+}
+
+// Keep this request through Control::close; the new process starts after eframe exits.
+pub fn take_restart_request() -> bool {
+    REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.restart_requested))
+}
+
+pub fn queue_dialog(dialog: Dialog) {
+    REGISTRY.with_borrow_mut(|registry| registry.dialogs.push_back(dialog));
 }
 
 fn string(input: &Value, key: &str) -> Result<String, String> {
@@ -76,6 +126,32 @@ fn identifier(input: &Value, key: &str) -> Result<i32, String> {
         .filter(|n| (0..=i64::from(i32::MAX)).contains(n))
         .map(|n| n as i32)
         .ok_or_else(|| render("ui_integer", &[("key", key.into())]))
+}
+
+fn scope_input(view: &str, input: &Value) -> Result<Option<ScopeInput>, String> {
+    if input.is_null() {
+        return Ok(None);
+    }
+    if view != "builtin/scope" {
+        return Err(t("ui_scope_input").into());
+    }
+    let direction = match input["direction"].as_str() {
+        Some("input") => Direction::Input,
+        Some("output") => Direction::Output,
+        _ => return Err(t("ui_scope_direction").into()),
+    };
+    Ok(Some(ScopeInput {
+        endpoint: Endpoint {
+            track_id: string(input, "trackId")?,
+            node_id: Some(string(input, "nodeId")?),
+            direction,
+            bus: identifier(input, "bus")? as u32,
+        },
+        midi_node_id: input
+            .get("midiNodeId")
+            .map(|_| string(input, "midiNodeId"))
+            .transpose()?,
+    }))
 }
 
 fn definition(input: &Value) -> Result<Window, String> {
@@ -125,9 +201,51 @@ fn definition(input: &Value) -> Result<Window, String> {
 pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
     REGISTRY.with_borrow_mut(|registry| {
         if !registry.enabled {
-            return Err(t("ui_gui_only").into());
+            let key = if api == "app.restart" {
+                "app_restart_gui_only"
+            } else {
+                "ui_gui_only"
+            };
+            return Err(t(key).into());
         }
         match api {
+            "app.restart" => {
+                registry.restart_requested = true;
+                Ok(Value::Null)
+            }
+            "ui.enableExtension" => {
+                let view = string(input, "view")?;
+                if crate::extension::split(&view).is_none() {
+                    return Err(t("ui_extension_name").into());
+                }
+                let active = registry.enabled_extensions.contains(&view);
+                if !active {
+                    let notice = Dialog {
+                        title: string(&input["notice"], "title")?,
+                        text: string(&input["notice"], "text")?,
+                    };
+                    registry.extension_enables.insert(view, notice);
+                }
+                Ok(Value::Bool(active))
+            }
+            "ui.openExtension" => {
+                let view = string(input, "view")?;
+                let instance = string(input, "instance")?;
+                if instance.trim().is_empty() {
+                    return Err(render("ui_string", &[("key", "instance".into())]));
+                }
+                if !registry.enabled_extensions.contains(&view) {
+                    let label = crate::extension::settings_label(&view);
+                    return Err(render("ui_extension_disabled", &[("view", label.into())]));
+                }
+                let input = scope_input(&view, &input["input"])?;
+                registry.extension_requests.push(ExtensionRequest {
+                    view,
+                    instance,
+                    input,
+                });
+                Ok(Value::Null)
+            }
             "ui.recordingMonitor.show" => {
                 if !registry.recording_monitor {
                     crate::recording::open_monitor()?;

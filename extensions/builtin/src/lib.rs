@@ -4,15 +4,24 @@ use eframe::egui;
 use repl_extension_api::{Extension, List};
 
 mod keyboard;
+mod scope;
 
-const _: List = repl_extensions;
+const _: List = repl_extensions_v2;
 
 #[no_mangle]
-pub fn repl_extensions() -> &'static [Extension] {
-    &[Extension {
-        name: "keyboard",
-        show: keyboard::show,
-    }]
+pub fn repl_extensions_v2() -> &'static [Extension] {
+    &[
+        Extension {
+            name: "keyboard",
+            show: keyboard::show,
+            audio: false,
+        },
+        Extension {
+            name: "scope",
+            show: scope::show,
+            audio: true,
+        },
+    ]
 }
 
 /// A tall list in a `ScrollArea` with the id salt `"repl_keyboard_probe"`. Only the app's

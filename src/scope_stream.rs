@@ -1,12 +1,14 @@
 //! Consume every source sample and publish consecutive complete scope windows.
 use crate::scope::Display;
 use crate::scope_boundary::Boundary;
-use crate::scope_capture::Sample;
+use crate::scope_capture::{Sample, GRAPH_OUTPUT, UNPITCHED};
 use crate::scope_drift::Drift;
 use crate::scope_trigger;
 
 pub struct Stream {
     rate: u32,
+    graph: bool,
+    graph_locked: bool,
     key: Option<(u64, u8)>,
     serial: Option<u64>,
     samples: Vec<[f32; 2]>,
@@ -15,9 +17,11 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub fn new(rate: u32) -> Self {
+    pub fn new(rate: u32, graph: bool) -> Self {
         Self {
             rate,
+            graph,
+            graph_locked: false,
             key: None,
             serial: None,
             samples: Vec::new(),
@@ -35,49 +39,70 @@ impl Stream {
             self.samples.clear();
             self.boundary.reset();
             self.drift.reset();
+            self.graph_locked = false;
             self.key = None;
         }
         self.serial = Some(sample.serial);
         if sample.note == 128 {
             return None;
         }
-        let key = (sample.epoch, sample.note);
+        let note = sample.note;
+        let key = (sample.epoch, note);
         if self.key != Some(key) {
             self.samples.clear();
             self.key = Some(key);
+            if self.graph {
+                self.boundary.reset();
+                self.drift.reset();
+                self.graph_locked = false;
+            }
         }
-        // Master mixes have no single reference pitch: show 20 ms without
-        // running the pitched similarity/drift analysis.
-        let master = sample.note == 129;
-        let width = if master {
+        let unpitched = matches!(note, UNPITCHED | GRAPH_OUTPUT);
+        let width = if unpitched {
             (self.rate as usize / 50).max(2)
         } else {
-            scope_trigger::width(self.rate, sample.note)
+            scope_trigger::width(self.rate, note)
         };
+        // Align all graph taps to one sample clock, even when subscriptions start
+        // at different times or one tap drops a block.
+        if self.graph && self.samples.is_empty() && !sample.serial.is_multiple_of(width as u64) {
+            return None;
+        }
         self.samples.push(sample.stereo);
         if self.samples.len() < width {
             return None;
         }
-        if master {
+        let first_sample = sample.serial.wrapping_sub(width as u64 - 1);
+        if unpitched {
             return Some(Display {
                 samples: std::mem::take(&mut self.samples),
-                note: sample.note,
+                note,
                 sample_rate: self.rate,
                 shift_samples: 0.0,
+                first_sample,
             });
         }
         let record = self.boundary.observe(
             sample.epoch,
-            sample.note,
+            note,
             sample.serial + 1,
             &self.samples[..width],
         );
+        // A graph tap can start before the first audible note. Acquire its phase
+        // reference from the first reliable window, including stereo selection.
+        if self.graph && !self.graph_locked {
+            self.graph_locked = record.measured.phase.is_some();
+            if !self.graph_locked {
+                self.boundary.reset();
+            }
+        }
         let shift = self.drift.observe(&record, self.rate);
         let result = Display {
             samples: self.samples[..width].to_vec(),
-            note: sample.note,
+            note,
             sample_rate: self.rate,
             shift_samples: shift * width as f64 / 4.0,
+            first_sample,
         };
         self.samples.clear();
         Some(result)

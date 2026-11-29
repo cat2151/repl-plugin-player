@@ -85,6 +85,20 @@ impl Settings {
         &self.extensions.running
     }
 
+    pub fn enable_extension(&mut self, view: String) -> Result<(), String> {
+        let path = self.status.as_ref().map_err(Clone::clone)?;
+        let (mut chosen, error) = crate::status::extensions(path);
+        if let Some(error) = error {
+            return Err(error);
+        }
+        if !chosen.contains(&view) {
+            chosen.push(view);
+            crate::status::save_extensions(path, &chosen)?;
+        }
+        self.extensions.chosen = chosen;
+        Ok(())
+    }
+
     pub fn show(&mut self, ctx: &egui::Context, extensions: &mut crate::extension::Extensions) {
         if !self.open {
             return;

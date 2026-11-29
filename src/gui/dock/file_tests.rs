@@ -99,6 +99,46 @@ fn wrong_text_is_refused() {
 }
 
 #[test]
+fn named_extension_instances_round_trip_without_an_extra_default_pane() {
+    let enabled = ["builtin/scope".to_owned()];
+    let text = r#"
+[root]
+row = [
+  { view = "builtin/scope", instance = "first" },
+  { view = "builtin/scope", instance = "second" },
+]
+
+[[window]]
+view = "builtin/scope"
+instance = "outside"
+"#;
+    let layout = super::read(text, &enabled).unwrap();
+    let instances = layout.extension_instances();
+    assert_eq!(
+        instances,
+        [
+            ("builtin/scope", Some("first")),
+            ("builtin/scope", Some("second")),
+            ("builtin/scope", Some("outside"))
+        ]
+        .into()
+    );
+    let persisted = write(&layout);
+    assert!(persisted.contains("view = \"builtin/scope\"\ninstance = \"outside\""));
+    assert_eq!(
+        super::read(&persisted, &enabled)
+            .unwrap()
+            .extension_instances(),
+        instances,
+    );
+    assert!(super::read(&text.replace("second", "first"), &enabled).is_err());
+    assert!(super::read(text, &[])
+        .unwrap()
+        .extension_instances()
+        .is_empty());
+}
+
+#[test]
 fn a_monitor_placement_is_kept_over_where_the_window_was_drawn() {
     let text = r#"
 [[window]]
