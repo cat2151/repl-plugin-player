@@ -7,6 +7,15 @@ const WHITE_ACTIVE: Color32 = Color32::from_rgb(60, 190, 150);
 const WHITE: Color32 = Color32::from_gray(225);
 const BLACK: Color32 = Color32::from_gray(35);
 
+#[path = "lissajous_tests.rs"]
+mod lissajous;
+#[path = "note_flow_tests.rs"]
+mod note_flow;
+#[path = "spectrogram_tests.rs"]
+mod spectrogram;
+#[path = "spectrum_tests.rs"]
+mod spectrum;
+
 fn context() -> egui::Context {
     let ctx = egui::Context::default();
     ctx.all_styles_mut(|style| {
@@ -77,16 +86,27 @@ fn keyboard<'a>(
             range,
             language: &language,
             audio: None,
+            clips: None,
         };
         extensions.show("builtin/keyboard", ui, &frame);
     }
 }
 
 #[test]
-fn builtin_dll_lists_keyboard_and_scope() {
+fn builtin_dll_lists_its_panes() {
     let list = super::load("builtin").unwrap();
     let names: Vec<_> = list.iter().map(|extension| extension.name).collect();
-    assert_eq!(names, ["keyboard", "scope"]);
+    assert_eq!(
+        names,
+        [
+            "keyboard",
+            "scope",
+            "note-flow",
+            "spectrum",
+            "lissajous",
+            "spectrogram"
+        ]
+    );
 }
 
 #[test]
@@ -249,6 +269,7 @@ fn every_extension_in_the_workspace_loads_and_draws() {
                 range: Some((60, 60)),
                 language: "en",
                 audio: None,
+                clips: None,
             };
             let shapes = frame(&ctx, 0.0, vec![], |ui| {
                 extensions.show(&name, ui, &frame_data);
@@ -269,6 +290,7 @@ fn missing_pane_names_the_panes_the_dll_has() {
         range: None,
         language: "en",
         audio: None,
+        clips: None,
     };
     let shapes = frame(&ctx, 0.0, vec![], |ui| {
         extensions.show("builtin/nothing", ui, &frame_data);

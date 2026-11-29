@@ -62,6 +62,12 @@ impl Queue {
         self.write.store(write.wrapping_add(1), Ordering::Release);
     }
 
+    /// Samples waiting for the scope worker.
+    pub fn len(&self) -> usize {
+        let read = self.read.load(Ordering::Relaxed);
+        self.write.load(Ordering::Acquire).wrapping_sub(read)
+    }
+
     // Called only by the scope worker. Release prevents slot reuse until read.
     pub fn pop(&self) -> Option<Sample> {
         let read = self.read.load(Ordering::Relaxed);

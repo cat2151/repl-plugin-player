@@ -1,14 +1,20 @@
 use super::*;
 use crate::scope::Display;
 
+/// 20 ms at 8 kHz, starting every 67 samples (1/120 s).
+const MIX_WIDTH: usize = 160;
+const MIX_STEP: u64 = 67;
+
 #[test]
-fn master_mix_uses_fixed_windows_and_resets_on_source_change() {
+fn master_mix_windows_overlap_at_a_fixed_step_and_reset_on_source_change() {
+    assert_eq!(step(8_000, MIX_WIDTH, true) as u64, MIX_STEP);
     let mut stream = Stream::new(8_000, false);
     feed(&mut stream, 1, 69, 0, 10);
     let frames = feed(&mut stream, 2, 129, 10, 320);
-    assert_eq!(frames.len(), 2);
-    for frame in frames {
-        assert_eq!(frame.samples.len(), 160);
+    assert_eq!(frames.len(), 3);
+    for (index, frame) in frames.iter().enumerate() {
+        assert_eq!(frame.first_sample, 10 + index as u64 * MIX_STEP);
+        assert_eq!(frame.samples.len(), MIX_WIDTH);
         assert_eq!(frame.shift_samples, 0.0);
         assert!(frame.samples.iter().any(|s| s[0] != 0.0));
     }
@@ -22,12 +28,31 @@ fn graph_windows_share_sample_boundaries_across_subscriptions_and_gaps() {
     let mut b = Stream::new(8_000, true);
     let early = feed(&mut a, 0, GRAPH_OUTPUT, 0, 327);
     let late = feed(&mut b, 0, GRAPH_OUTPUT, 15, 312);
-    assert_eq!(late[0].first_sample, 160);
+    assert_eq!(late[0].first_sample, MIX_STEP);
     assert_eq!(early[1].first_sample, late[0].first_sample);
     assert_eq!(early[1].samples, late[0].samples);
+    // After the gap the next window starts at 5 steps (335) and ends at 494.
     assert!(feed(&mut b, 0, GRAPH_OUTPUT, 330, 160).is_empty());
     let recovered = feed(&mut b, 0, GRAPH_OUTPUT, 490, 150);
-    assert_eq!(recovered[0].first_sample, 480);
+    assert_eq!(recovered[0].first_sample, 5 * MIX_STEP);
+}
+
+/// A pitched window moves by whole cycles: one cycle of a low note, and as many as make
+/// at least 1/120 s for a high one, never more than its four.
+#[test]
+fn pitched_windows_move_by_whole_cycles() {
+    let bass = crate::scope_trigger::width(48_000, 33);
+    assert_eq!(
+        step(48_000, bass, false),
+        (bass as f64 / 4.0).round() as usize
+    );
+    let a3 = crate::scope_trigger::width(48_000, 57);
+    assert_eq!(
+        step(48_000, a3, false),
+        (a3 as f64 / 4.0 * 2.0).round() as usize
+    );
+    let a4 = crate::scope_trigger::width(48_000, 69);
+    assert_eq!(step(48_000, a4, false), a4);
 }
 
 #[test]

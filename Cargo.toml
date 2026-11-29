@@ -15,6 +15,7 @@ eframe.workspace = true
 repl-extension-api = { path = "extension-api" }
 libloading = "=0.8.9"
 regex = "1"
+rustmigemo = { git = "https://github.com/oguna/rustmigemo.git", rev = "121101dfcfd9465c998ba53fabe43773b14bf868" }
 serde_json = "1"
 flate2 = "1"
 hound = "3.5.1"

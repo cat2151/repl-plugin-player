@@ -76,6 +76,8 @@ pub struct View {
     pub tracks: Vec<Track>,
     pub end: f64,
     pub playhead: f64,
+    /// BPM at the playhead.
+    pub tempo: f64,
     pub playing: bool,
     pub recording: bool,
     pub latest_recording: Option<(String, String)>,
@@ -95,6 +97,21 @@ impl View {
             .map(|n| n.pitch);
         let first = pitches.next()?;
         Some(pitches.fold((first, first), |(lo, hi), p| (lo.min(p), hi.max(p))))
+    }
+
+    /// The playhead `seconds` after the snapshot, at the snapshot's tempo and wrapped into
+    /// the loop.
+    pub fn playhead_after(&self, seconds: f64) -> f64 {
+        if !self.playing {
+            return self.playhead;
+        }
+        let beat = self.playhead + seconds * self.tempo / 60.0;
+        match (self.loop_start, self.loop_end) {
+            (Some(start), Some(end)) if beat >= end && self.playhead < end => {
+                start + (beat - start) % (end - start)
+            }
+            _ => beat,
+        }
     }
 }
 
@@ -138,6 +155,11 @@ impl Clock {
 
     fn beat(&self, seconds: f64) -> f64 {
         Self::convert(&self.segments, seconds)
+    }
+
+    fn bpm(&self, seconds: f64) -> f64 {
+        let segment = self.segments.iter().rev().find(|s| s.0 <= seconds);
+        segment.unwrap_or(&self.segments[0]).2
     }
 
     fn audio(&self, path: PathBuf, start: f64, end: f64, offset: f64) -> Audio {
@@ -408,6 +430,7 @@ pub fn project_with_recording(snapshot: &Value, progress: &Value) -> View {
         loop_end,
         loop_start,
         playhead: clock.beat(number(&state["playheadSamples"], 0.0) / sr),
+        tempo: clock.bpm(number(&state["playheadSamples"], 0.0) / sr),
         signatures,
     }
 }

@@ -19,7 +19,13 @@ use std::{
 
 pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     app.enable_gui();
-    crate::script_ui::set_enabled_extensions(&["builtin/scope".into()]);
+    crate::script_ui::set_enabled_extensions(&[
+        "builtin/scope".into(),
+        "builtin/note-flow".into(),
+        "builtin/spectrum".into(),
+        "builtin/lissajous".into(),
+        "builtin/spectrogram".into(),
+    ]);
     let ctx = eframe::egui::Context::default();
     crate::patch_browse::start_with(|| Link::start(Path::new("stand-in"), launch));
     let entries = Library::default().load()?;

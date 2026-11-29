@@ -3,23 +3,54 @@
 use eframe::egui;
 use repl_extension_api::{Extension, List};
 
+mod audio_input;
 mod keyboard;
+mod lissajous;
+mod note_flow;
 mod scope;
+mod spectrogram;
+mod spectrum;
 
-const _: List = repl_extensions_v2;
+const _: List = repl_extensions_v3;
 
 #[no_mangle]
-pub fn repl_extensions_v2() -> &'static [Extension] {
+pub fn repl_extensions_v3() -> &'static [Extension] {
     &[
         Extension {
             name: "keyboard",
             show: keyboard::show,
             audio: false,
+            clips: false,
         },
         Extension {
             name: "scope",
             show: scope::show,
             audio: true,
+            clips: false,
+        },
+        Extension {
+            name: "note-flow",
+            show: note_flow::show,
+            audio: false,
+            clips: true,
+        },
+        Extension {
+            name: "spectrum",
+            show: spectrum::show,
+            audio: true,
+            clips: false,
+        },
+        Extension {
+            name: "lissajous",
+            show: lissajous::show,
+            audio: true,
+            clips: false,
+        },
+        Extension {
+            name: "spectrogram",
+            show: spectrogram::show,
+            audio: true,
+            clips: false,
         },
     ]
 }

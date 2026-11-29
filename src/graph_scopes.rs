@@ -200,6 +200,18 @@ impl GraphScopes {
         self.subscriptions.get(input)?.scope.display()
     }
 
+    pub fn spectrum(&self, input: &Input) -> Option<Arc<crate::spectrum::Display>> {
+        self.subscriptions.get(input)?.scope.spectrum()
+    }
+
+    pub fn spectrogram(&self, input: &Input) -> Option<Arc<crate::spectrogram::Display>> {
+        self.subscriptions.get(input)?.scope.spectrogram()
+    }
+
+    pub fn lissajous(&self, input: &Input) -> Option<Arc<crate::lissajous::Display>> {
+        self.subscriptions.get(input)?.scope.lissajous()
+    }
+
     pub fn display_pair(
         &self,
         input: &Input,
@@ -207,8 +219,8 @@ impl GraphScopes {
     ) -> Option<(Arc<scope::Display>, Arc<scope::Display>)> {
         let input = self.subscriptions.get(input)?.scope.history()?;
         let output = self.subscriptions.get(output)?.scope.history()?;
-        for before in input.into_iter().flatten() {
-            if let Some(after) = output.iter().flatten().find(|after| {
+        for before in input {
+            if let Some(after) = output.iter().find(|after| {
                 after.first_sample == before.first_sample && after.note == before.note
             }) {
                 return Some((before, Arc::clone(after)));

@@ -1,6 +1,6 @@
 use super::{Harness, Pane, DEFAULT, NAME};
 use crate::{control::Control, e2e_script::Script, graph_scopes::Input};
-use eframe::egui::{epaint::ColorMode, Color32, Shape};
+use eframe::egui::{self, epaint::ColorMode, Color32, PointerButton, Shape};
 use repl_extension_api::audio::{Direction, Endpoint};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
@@ -53,7 +53,11 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
         if !harness.in_tree(&Pane::ExtensionInstance {
             name: NAME.into(),
             id: name.into(),
-        }) || harness.text_rects(&format!("Oscilloscope · {name}")).len() != 1
+        }) || harness
+            .text(&format!(
+                "Oscilloscope · Track 0 · Surge XT Effects · {direction} 0"
+            ))
+            .is_none()
             || harness
                 .text(&format!("Track 0 · Surge XT Effects · {direction} 0"))
                 .is_none()
@@ -96,6 +100,8 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     let played = wait_for_signals(harness, &dry, &wet, Some(unpitched), Some(69))?;
     app(harness).run(&script.call("play MIDI clip", &json!({"previous": 69, "pitch": 55}))?)?;
     let clip = wait_for_signals(harness, &dry, &wet, Some(played), Some(55))?;
+    let listed = chosen_in_list(harness, script, &dry, 55)?;
+    let replaced = follows_replaced_instrument(harness, script, &dry, 62)?;
 
     // The built-in is user-editable. The fixture above owns all content assertions.
     let snippet = crate::snippets::Library::default().source("builtin/try-dual-scope.js")?;
@@ -103,8 +109,124 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     harness.editor.execute(request)?;
     app(harness).log.event(
         "scope_delay_verified",
-        json!({"processed":processed, "bypassed":bypassed, "unpitched":unpitched, "live_note":played, "clip_note":clip}),
+        json!({"processed":processed, "bypassed":bypassed, "unpitched":unpitched, "live_note":played, "clip_note":clip, "listed":listed, "replaced":replaced}),
     )
+}
+
+/// Panes whose input is chosen in their list, the instrument's output and the track's
+/// output, read the notes of the plugin that receives the track's MIDI.
+fn chosen_in_list(
+    harness: &mut Harness,
+    script: &Script,
+    instrument: &Input,
+    note: u8,
+) -> Result<[u8; 2], String> {
+    app(harness).run(script.cell("open listed scopes")?)?;
+    harness.settle(DEFAULT);
+    let track = Input {
+        endpoint: Endpoint {
+            node_id: None,
+            ..instrument.endpoint.clone()
+        },
+        ..instrument.clone()
+    };
+    let mut notes = [0; 2];
+    for (index, (label, input)) in [
+        ("Track 0 · Surge XT · Output 0", instrument),
+        ("Track 0", &track),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let shown = harness.text_rects(label);
+        // Panes are narrow; a label's center can lie over the next pane.
+        let combo = harness
+            .text("Select input")
+            .ok_or("No listed scope is left to choose")?;
+        harness.click(
+            combo.left_center() + egui::vec2(4.0, 0.0),
+            PointerButton::Primary,
+        );
+        let item = harness
+            .text_rects(label)
+            .into_iter()
+            .find(|rect| !shown.contains(rect))
+            .ok_or_else(|| format!("{label:?} is not in the scope's list"))?;
+        harness.click(
+            item.left_center() + egui::vec2(4.0, 0.0),
+            PointerButton::Primary,
+        );
+        notes[index] = wait_for_note(harness, label, input, note)?;
+    }
+    Ok(notes)
+}
+
+/// The pane that chose the track's output in its list keeps reading the notes of the
+/// plugin that receives the track's MIDI after the instrument is replaced.
+fn follows_replaced_instrument(
+    harness: &mut Harness,
+    script: &Script,
+    instrument: &Input,
+    note: u8,
+) -> Result<Value, String> {
+    let result = app(harness).eval(
+        &script.call("replace instrument", &json!({"pitch": note}))?,
+        "E2E: replace the track's instrument",
+    )?;
+    let replaced: Value = serde_json::from_str(&result).map_err(|error| error.to_string())?;
+    // The harness's frames skip the GUI's periodic snapshot read.
+    harness.editor.refresh_timeline();
+    let track = Input {
+        endpoint: Endpoint {
+            node_id: None,
+            ..instrument.endpoint.clone()
+        },
+        midi_node_id: Some(
+            replaced["nodeId"]
+                .as_str()
+                .ok_or("Expected the new instrument's node id")?
+                .into(),
+        ),
+    };
+    if let Err(error) = wait_for_note(harness, "Track 0", &track, note) {
+        let stale = Input {
+            midi_node_id: instrument.midi_node_id.clone(),
+            ..track
+        };
+        let display = app(harness).graph_scopes().unwrap().display(&stale);
+        let seen = display.map(|display| (display.note, display.samples.len()));
+        return Err(format!(
+            "{error}; with the replaced instrument's MIDI source: {seen:?}"
+        ));
+    }
+    Ok(replaced)
+}
+
+fn wait_for_note(
+    harness: &mut Harness,
+    label: &str,
+    input: &Input,
+    note: u8,
+) -> Result<u8, String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        harness.frame(DEFAULT, vec![]);
+        let display = app(harness).graph_scopes().unwrap().display(input);
+        if display.as_ref().is_some_and(|display| {
+            display.note == note
+                && display.samples.len() == crate::scope_trigger::width(display.sample_rate, note)
+        }) {
+            return Ok(note);
+        }
+        if Instant::now() >= deadline {
+            let seen = display.map(|display| (display.note, display.samples.len()));
+            return Err(format!(
+                "{label:?} chosen in the list does not follow note {note}: {seen:?}"
+            ));
+        }
+        crate::frame_monitor::beat();
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn app(harness: &mut Harness) -> &mut Control {

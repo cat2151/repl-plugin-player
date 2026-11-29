@@ -5,19 +5,25 @@ use crate::{script_ui::Window, timeline::projection::View};
 use eframe::egui;
 use egui_tiles::{Container, SimplificationOptions, Tile, TileId, Tiles, Tree, UiResponse};
 use std::collections::HashMap;
+use title::Labels;
 
 mod extensions;
 mod file;
 mod float;
 mod harness;
 pub(crate) mod key_regression;
+pub(crate) mod lissajous_regression;
 mod monitor;
+pub(crate) mod note_flow_regression;
 mod owner;
 pub(super) mod persist;
 pub(crate) mod regression;
 pub(crate) mod scope_regression;
 mod script;
 pub(crate) mod script_regression;
+pub(crate) mod spectrogram_regression;
+pub(crate) mod spectrum_regression;
+mod title;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum Pane {
@@ -40,31 +46,6 @@ pub(super) enum Pane {
 }
 
 impl Pane {
-    /// The tab and window title; a script window's comes from its definition.
-    fn title(&self, windows: &[Window]) -> String {
-        match self {
-            Pane::Surface(id) => return id.clone(),
-            Pane::Editor => "JavaScript",
-            Pane::Main => crate::i18n::t("m001"),
-            Pane::Console => "Console",
-            Pane::Extension(name) => crate::extension::title(name),
-            Pane::ExtensionInstance { name, id } => {
-                return format!("{} · {id}", crate::extension::title(name))
-            }
-            Pane::Scope => crate::i18n::t("pane_scope"),
-            Pane::Log => crate::i18n::t("m008"),
-            Pane::Reference => crate::i18n::t("pane_reference"),
-            Pane::Script(id) => {
-                return windows
-                    .iter()
-                    .find(|window| &window.id == id)
-                    .map_or(id, |window| &window.title)
-                    .clone()
-            }
-        }
-        .into()
-    }
-
     fn is_script(&self) -> bool {
         matches!(self, Self::Script(_) | Self::Surface(_))
     }
@@ -257,6 +238,7 @@ pub(super) struct Panes<'a> {
     pub projected: Option<View>,
     /// The registered `repl.ui` windows at the start of the frame.
     pub windows: Vec<Window>,
+    pub labels: Labels,
     /// The pane tile clicked this frame (tab or contents).
     touched: Option<TileId>,
     /// The pane tile whose tab menu asked for its own window.
@@ -287,7 +269,7 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
     }
 
     fn tab_title_for_pane(&mut self, pane: &Pane) -> egui::WidgetText {
-        pane.title(&self.windows).into()
+        pane.title(&self.windows, &self.labels).into()
     }
 
     fn is_tab_closable(&self, tiles: &Tiles<Pane>, tile: TileId) -> bool {
@@ -362,13 +344,8 @@ impl Panes<'_> {
         match pane {
             Pane::Extension(_) | Pane::ExtensionInstance { .. } => {
                 let (name, id) = pane.extension().unwrap();
-                self.editor.extension_pane(
-                    ui,
-                    name,
-                    id,
-                    &self.notes,
-                    self.projected.as_ref().and_then(View::pitch_range),
-                );
+                self.editor
+                    .extension_pane(ui, name, id, &self.notes, self.projected.as_ref());
             }
             Pane::Scope => self.editor.scope_pane(ui),
             Pane::Log => self.editor.log_pane(ui),
@@ -401,12 +378,14 @@ impl Editor {
         let mut layout = std::mem::take(&mut self.layout);
         layout.sync(&windows);
         self.prepare_scope_displays();
+        let labels = self.labels(&layout);
         let mut panes = Panes {
             editor: self,
             preparing,
             notes,
             projected,
             windows,
+            labels,
             touched: None,
             float: None,
             in_window: false,
@@ -436,9 +415,8 @@ impl Editor {
         if let Some(file) = &mut self.layout_file {
             file.poll(&mut layout);
         }
-        self.scope_panes
-            .apply_requests(layout.open_requested_extensions());
-        self.sync_scope_panes(&layout);
+        self.open_extension_requests(&mut layout);
+        self.save_pane_inputs();
         self.layout = layout;
     }
 }

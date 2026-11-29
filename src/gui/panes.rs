@@ -1,7 +1,7 @@
 //! The contents of each tile of the main window, drawn into the `Ui` the tile gives.
 use super::{logs, Editor};
 use crate::{
-    control::{Control, TIMELINE_READ},
+    control::{Control, TIMELINE_MIDI, TIMELINE_READ},
     timeline,
 };
 use eframe::egui;
@@ -160,12 +160,14 @@ impl Editor {
             .id_salt("m004")
             .show(ui, |ui| {
                 egui::ScrollArea::both().max_height(190.0).show(ui, |ui| {
-                    ui.monospace(crate::snippets::localize_builtin(
-                        &TIMELINE_READ
-                            .text()
-                            .map(str::to_owned)
-                            .unwrap_or_else(|error| error),
-                    ));
+                    for source in [&TIMELINE_READ, &TIMELINE_MIDI] {
+                        ui.monospace(crate::snippets::localize_builtin(
+                            &source
+                                .text()
+                                .map(str::to_owned)
+                                .unwrap_or_else(|error| error),
+                        ));
+                    }
                 });
             });
         egui::CollapsingHeader::new(crate::i18n::t("m005"))

@@ -14,6 +14,14 @@ pub(super) struct Dialogs {
 }
 
 impl Dialogs {
+    /// Shows `dialog` first, before any queued one.
+    pub fn starting_with(dialog: Option<Dialog>) -> Self {
+        Self {
+            current: dialog,
+            ..Self::default()
+        }
+    }
+
     pub fn close_after(&mut self) {
         self.close_after = true;
     }

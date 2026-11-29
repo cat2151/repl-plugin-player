@@ -1,12 +1,14 @@
 use crate::snippets::Snippet;
 use regex::{Regex, RegexBuilder};
+mod migemo;
 
 /// Whitespace-separated regex terms are ANDed; a leading `-` excludes a term.
 /// Invalid expressions match nothing, including invalid negative expressions.
+/// A term of ASCII letters also matches its Migemo reading (`risa` finds リサジュー).
 #[derive(Default)]
 pub(super) struct Filter {
     source: String,
-    terms: Option<Vec<(bool, Regex)>>,
+    terms: Option<Vec<(bool, Regex, Option<Regex>)>>,
 }
 
 impl Filter {
@@ -23,11 +25,18 @@ impl Filter {
                     .map_or((false, term), |pattern| (true, pattern));
                 // A lone minus is still being typed; it does not exclude everything.
                 let pattern = if pattern.is_empty() { "-" } else { pattern };
-                RegexBuilder::new(pattern)
-                    .case_insensitive(true)
-                    .build()
-                    .ok()
-                    .map(|regex| (exclude && term != "-", regex))
+                let build = |pattern: &str| {
+                    RegexBuilder::new(pattern)
+                        .case_insensitive(true)
+                        .build()
+                        .ok()
+                };
+                let migemo = pattern
+                    .bytes()
+                    .all(|b| b.is_ascii_alphabetic())
+                    .then(|| build(&migemo::pattern(pattern)))
+                    .flatten();
+                build(pattern).map(|regex| (exclude && term != "-", regex, migemo))
             })
             .collect();
         true
@@ -54,9 +63,11 @@ impl Filter {
             fields.push(crate::i18n::snippet_name(&snippet.name));
             fields.push(crate::i18n::english_snippet_name(&snippet.name));
         }
-        terms
-            .iter()
-            .all(|(exclude, regex)| fields.iter().any(|field| regex.is_match(field)) != *exclude)
+        terms.iter().all(|(exclude, regex, migemo)| {
+            fields.iter().any(|field| {
+                regex.is_match(field) || migemo.as_ref().is_some_and(|m| m.is_match(field))
+            }) != *exclude
+        })
     }
 }
 
@@ -93,6 +104,21 @@ mod tests {
             filter.update(query);
             assert_eq!(filter.matches(&snippet), expected, "{query}");
             assert_eq!(filter.is_valid(), !query.contains('['), "{query}");
+        }
+    }
+
+    #[test]
+    fn romaji_finds_japanese_keywords_through_migemo() {
+        let snippet = Snippet {
+            name: "lissajous-test".into(),
+            group: "User",
+            keywords: "リサジュー".into(),
+            code: String::new(),
+        };
+        let mut filter = Filter::default();
+        for (query, expected) in [("risa", true), ("-risa", false), ("supekutoru", false)] {
+            filter.update(query);
+            assert_eq!(filter.matches(&snippet), expected, "{query}");
         }
     }
 

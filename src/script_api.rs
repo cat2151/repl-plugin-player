@@ -136,6 +136,11 @@ fn dispatch(input: &Value) -> Result<Value, String> {
         "snippet.source" => Ok(json!(
             crate::snippets::Library::default().source(argument(input, "name")?)?
         )),
+        "app.allowMultipleInstances" => {
+            let allow = input["allow"].as_bool().ok_or("allow: boolean")?;
+            crate::status::save_multiple_instances(&crate::status::path()?, allow)?;
+            Ok(json!(allow))
+        }
         api if api.starts_with("ui.") || api == "app.restart" => {
             crate::script_ui::dispatch(api, input)
         }

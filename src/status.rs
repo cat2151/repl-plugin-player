@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 const LAYOUT_AUTO: &str = "layout_auto";
 const EASY: &str = "easy";
 const EXTENSIONS: &str = "extensions";
+const MULTIPLE_INSTANCES: &str = "multiple_instances";
 /// The extensions on while `status.json` has no `extensions`.
 pub const DEFAULT_EXTENSIONS: [&str; 1] = ["builtin/keyboard"];
 
@@ -95,6 +96,16 @@ pub fn save_extensions(path: &Path, names: &[String]) -> Result<(), String> {
     write(path, EXTENSIONS, Some(names.into()))
 }
 
+/// Whether a GUI starts while another of the user directory runs; `false` unless the
+/// key is `true`.
+pub fn multiple_instances(path: &Path) -> bool {
+    read(path).is_ok_and(|root| root.get(MULTIPLE_INSTANCES) == Some(&Value::Bool(true)))
+}
+
+pub fn save_multiple_instances(path: &Path, allow: bool) -> Result<(), String> {
+    write(path, MULTIPLE_INSTANCES, Some(allow.into()))
+}
+
 /// A boolean key that is `true` when unset or unreadable.
 fn flag(path: &Path, key: &str) -> (bool, Option<String>) {
     match read(path).map(|root| root.get(key).cloned()) {
@@ -123,6 +134,9 @@ mod tests {
         let path = directory.join("status.json");
         assert_eq!(layout_auto(&path), (true, None));
         assert_eq!(easy(&path), (true, None));
+        assert!(!multiple_instances(&path));
+        save_multiple_instances(&path, true).unwrap();
+        assert!(multiple_instances(&path));
         write(&path, "external_editor", Some("C:\\editor.exe".into())).unwrap();
         save_layout_auto(&path, false).unwrap();
         save_easy(&path, false).unwrap();

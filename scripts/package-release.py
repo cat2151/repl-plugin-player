@@ -55,7 +55,7 @@ def package(output, executable, host):
         licenses = stage / 'licenses'
         # Include dependency notices from actual source checkouts/cache, not a guessed license.
         roots = [('uapmd', ROOT.parent / 'uapmd'), ('clap-mml-render-tui', ROOT.parent / 'clap-mml-render-tui'),
-                 ('native-dependencies', ROOT / 'build/_deps')]
+                 ('native-dependencies', ROOT / 'build/_deps'), ('migemo', ROOT / 'assets/migemo')]
         metadata = subprocess.run(['cargo', 'metadata', '--locked', '--format-version', '1'], cwd=ROOT,
                                   capture_output=True, text=True, encoding="utf-8", check=True)
         import json

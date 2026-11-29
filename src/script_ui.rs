@@ -45,7 +45,14 @@ pub struct Dialog {
 pub struct ExtensionRequest {
     pub view: String,
     pub instance: String,
-    pub input: Option<ScopeInput>,
+    pub input: Option<ExtensionInput>,
+}
+
+/// What a pane opened by a script starts with.
+pub enum ExtensionInput {
+    Scope(ScopeInput),
+    /// The track id `builtin/note-flow` follows.
+    Track(String),
 }
 
 pub struct EnableExtension {
@@ -128,19 +135,26 @@ fn identifier(input: &Value, key: &str) -> Result<i32, String> {
         .ok_or_else(|| render("ui_integer", &[("key", key.into())]))
 }
 
-fn scope_input(view: &str, input: &Value) -> Result<Option<ScopeInput>, String> {
+fn extension_input(view: &str, input: &Value) -> Result<Option<ExtensionInput>, String> {
     if input.is_null() {
         return Ok(None);
     }
-    if view != "builtin/scope" {
-        return Err(t("ui_scope_input").into());
+    match view {
+        "builtin/scope" | "builtin/spectrum" | "builtin/lissajous" | "builtin/spectrogram" => {
+            scope_input(input).map(|input| Some(ExtensionInput::Scope(input)))
+        }
+        "builtin/note-flow" => Ok(Some(ExtensionInput::Track(string(input, "trackId")?))),
+        _ => Err(t("ui_extension_input").into()),
     }
+}
+
+fn scope_input(input: &Value) -> Result<ScopeInput, String> {
     let direction = match input["direction"].as_str() {
         Some("input") => Direction::Input,
         Some("output") => Direction::Output,
         _ => return Err(t("ui_scope_direction").into()),
     };
-    Ok(Some(ScopeInput {
+    Ok(ScopeInput {
         endpoint: Endpoint {
             track_id: string(input, "trackId")?,
             node_id: Some(string(input, "nodeId")?),
@@ -151,7 +165,7 @@ fn scope_input(view: &str, input: &Value) -> Result<Option<ScopeInput>, String> 
             .get("midiNodeId")
             .map(|_| string(input, "midiNodeId"))
             .transpose()?,
-    }))
+    })
 }
 
 fn definition(input: &Value) -> Result<Window, String> {
@@ -238,7 +252,7 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                     let label = crate::extension::settings_label(&view);
                     return Err(render("ui_extension_disabled", &[("view", label.into())]));
                 }
-                let input = scope_input(&view, &input["input"])?;
+                let input = extension_input(&view, &input["input"])?;
                 registry.extension_requests.push(ExtensionRequest {
                     view,
                     instance,

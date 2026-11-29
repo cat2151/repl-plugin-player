@@ -56,3 +56,25 @@
         {bpm:120, pitch, velocity:30000, start:0, length:16});
     uapmd.sequencer.startPlayback();
 }
+
+// %% open listed scopes
+{
+    repl.ui.openExtension('builtin/scope', 'listed-node');
+    repl.ui.openExtension('builtin/scope', 'listed-track');
+}
+
+// %% replace instrument
+({pitch}) => {
+    const track = 0;
+    const previous = include('builtin/lib/plugins.js').instrumentOn(track);
+    const info = uapmd.sequencer.getTrackInfos()[track];
+    for (const clip of uapmd.timeline.getClips(info.trackId))
+        if (!uapmd.timeline.removeClip(clip.clipId)) throw new Error('Could not remove clip');
+    const {instanceId} = include('builtin/lib/patch.js').use({track, format:'CLAP', plugin:'Six Sines'});
+    if (instanceId === previous) throw new Error('The instrument was not replaced');
+    include('builtin/lib/midi.js').addNoteClip(track,
+        {bpm:120, pitch, velocity:30000, start:0, length:16});
+    uapmd.sequencer.startPlayback();
+    const node = uapmd.sequencer.getTrackInfos()[track].nodes.find(node => node.instanceId === instanceId);
+    return {previous, instanceId, nodeId:node.nodeId};
+}

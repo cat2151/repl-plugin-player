@@ -5,6 +5,21 @@ use crate::scope_capture::{Sample, GRAPH_OUTPUT, UNPITCHED};
 use crate::scope_drift::Drift;
 use crate::scope_trigger;
 
+/// Windows start this often when the pitch allows, twice a 60 Hz display, so each of its
+/// frames has a new one. A pitched window moves by whole cycles, so its phase stays.
+const WINDOWS_PER_SECOND: f64 = 120.0;
+
+/// How far each window starts after the previous one; never more than its `width`.
+fn step(rate: u32, width: usize, unpitched: bool) -> usize {
+    let interval = f64::from(rate) / WINDOWS_PER_SECOND;
+    if unpitched {
+        return (interval.ceil() as usize).clamp(1, width);
+    }
+    let period = width as f64 / 4.0;
+    let cycles = (interval / period).ceil().clamp(1.0, 4.0);
+    ((cycles * period).round() as usize).clamp(1, width)
+}
+
 pub struct Stream {
     rate: u32,
     graph: bool,
@@ -63,9 +78,10 @@ impl Stream {
         } else {
             scope_trigger::width(self.rate, note)
         };
+        let step = step(self.rate, width, unpitched);
         // Align all graph taps to one sample clock, even when subscriptions start
         // at different times or one tap drops a block.
-        if self.graph && self.samples.is_empty() && !sample.serial.is_multiple_of(width as u64) {
+        if self.graph && self.samples.is_empty() && !sample.serial.is_multiple_of(step as u64) {
             return None;
         }
         self.samples.push(sample.stereo);
@@ -74,8 +90,10 @@ impl Stream {
         }
         let first_sample = sample.serial.wrapping_sub(width as u64 - 1);
         if unpitched {
+            let samples = self.samples.clone();
+            self.samples.drain(..step);
             return Some(Display {
-                samples: std::mem::take(&mut self.samples),
+                samples,
                 note,
                 sample_rate: self.rate,
                 shift_samples: 0.0,
@@ -104,7 +122,7 @@ impl Stream {
             shift_samples: shift * width as f64 / 4.0,
             first_sample,
         };
-        self.samples.clear();
+        self.samples.drain(..step);
         Some(result)
     }
 }

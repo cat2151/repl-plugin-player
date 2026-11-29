@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "target/release/repl-plugin-player.exe"
 LOGS = Path(os.environ["LOCALAPPDATA"]) / "repl-plugin-player/logs"
 CASES = ["evolve-host", "evolve-protocol", "evolve", "evolve-timbre", "live-sequence", "cold", "sample", "rerun", "stop", "close", "syntax", "missing",
-         "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay",
+         "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay", "note-flow-panes", "spectrum-panes", "lissajous-panes", "spectrogram-panes",
          "syntax-sustain", "runtime-error", "stop-run", "timeline", "timeline-view", "piano-roll-cut-paste", "note-monitor", "scope", "partial-run", "snippets", "tutorials", "demo-play", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-timbre", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "scale-snap"]
 
 
@@ -64,7 +64,7 @@ def main():
             assert any(e["event"] == "cleanup" and e["details"]["result"]["ok"] for e in events), paths[0]
             calls = [e for e in events if e["event"] == "api"]
             note_on = [e for e in calls if e["details"]["call"]["api"] == "uapmd.sequencer.sendNoteOn"]
-            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "timeline-view", "piano-roll-cut-paste", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui"):
+            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "timeline-view", "piano-roll-cut-paste", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes"):
                 assert not note_on, f"{case}: unexpected NoteOn"
             elif case in ("tutorials", "demo-play", "easy", "browser-change", "evolve"):
                 pass  # Built-in snippets and lib playback may play notes however they are written.
@@ -80,8 +80,15 @@ def main():
                 assert len(note_on) == 4, paths[0]
                 assert [e["details"]["note"] for e in events if e["event"] == "scope_verified"] == [60, 72, 67, 64, 60], paths[0]
             elif case == "scope-panes":
-                assert len(note_on) == 2, paths[0]
+                assert len(note_on) == 4, paths[0]
                 assert any(e["event"] == "scope_panes_verified" for e in events), paths[0]
+                assert any(e["event"] == "scope_panes_restart_verified" for e in events), paths[0]
+            elif case == "spectrum-panes":
+                assert len(note_on) == 2, paths[0]
+                assert any(e["event"] == "spectrum_panes_verified" for e in events), paths[0]
+            elif case == "lissajous-panes":
+                assert len(note_on) == 2, paths[0]
+                assert any(e["event"] == "lissajous_panes_verified" for e in events), paths[0]
             elif case == "scope-delay":
                 assert any(e["event"] == "scope_delay_verified" for e in events), paths[0]
             elif case == "scope-load":
@@ -89,6 +96,10 @@ def main():
                 assert [e["details"]["note"] for e in events if e["event"] == "scope_verified"] == [67, 69], paths[0]
             else:
                 assert len(note_on) == 1, paths[0]
+            if case == "note-flow-panes":
+                assert any(e["event"] == "note_flow_panes_verified" for e in events), paths[0]
+            if case == "spectrogram-panes":
+                assert any(e["event"] == "spectrogram_panes_verified" for e in events), paths[0]
             # Run/error must never inject audio calls. Explicit test scripts
             # and user Stop/exit are the only post-Ready audio mutations.
             assert not any(e["details"]["reason"].startswith(("timer:", "before Run:", "script error"))

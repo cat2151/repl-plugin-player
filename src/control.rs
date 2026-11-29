@@ -2,13 +2,14 @@ use crate::{catalog_refresh::Refresh, log::Log, resources::Source, uapmd_host::U
 use serde_json::{json, Value};
 mod refresh;
 mod tasks;
+mod timeline;
 use std::{
+    cell::RefCell,
     path::PathBuf,
     time::{Duration, Instant},
 };
+pub use timeline::{TIMELINE_MIDI, TIMELINE_READ};
 
-pub static TIMELINE_READ: Source =
-    Source::new("src/timeline-read.js", include_str!("timeline-read.js"));
 static INSTRUMENT: Source = Source::new("src/instrument.js", include_str!("instrument.js"));
 static SCRIPT_API: Source = Source::new("src/script-api.js", include_str!("script-api.js"));
 /// The startup cell: prepares the first instrument before Ready.
@@ -38,6 +39,7 @@ pub struct Control {
     readiness_window: Option<(Instant, u64)>,
     readiness_draining: bool,
     refresh: Refresh,
+    kept_midi: RefCell<timeline::KeptMidi>,
 }
 impl Control {
     pub fn enable_gui(&mut self) {
@@ -109,6 +111,7 @@ impl Control {
             readiness_window: None,
             readiness_draining: false,
             refresh,
+            kept_midi: RefCell::default(),
         })
     }
     pub fn eval(&mut self, code: &str, reason: &str) -> Result<String, String> {
@@ -139,20 +142,6 @@ impl Control {
         self.log
             .event("observation", json!({"window":window,"values":result}))?;
         Ok(result)
-    }
-    pub fn read_timeline(&self) -> Result<Value, String> {
-        // Public clip data plus private, read-only playback/display metadata.
-        let reply = self
-            .host
-            .call(json!({"command":"timeline-view", "code":TIMELINE_READ.text()?}))?;
-        let mut snapshot: Value =
-            serde_json::from_str(reply["result"].as_str().ok_or(crate::i18n::t("m050"))?)
-                .map_err(|error| error.to_string())?;
-        snapshot["view"] = reply["view"].clone();
-        if let Some(progress) = crate::recording::preview(&snapshot) {
-            snapshot["recordingProgress"] = progress;
-        }
-        Ok(snapshot)
     }
     pub fn read_notes(&self) -> Result<Vec<u8>, String> {
         let reply = self.host.call(json!({"command":"notes"}))?;

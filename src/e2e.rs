@@ -29,6 +29,10 @@ fn rust_case(case: &str) -> bool {
         "scope-load",
         "scope-panes",
         "scope-delay",
+        "note-flow-panes",
+        "spectrum-panes",
+        "lissajous-panes",
+        "spectrogram-panes",
         "partial-run",
         "snippets",
         "tutorials",
@@ -92,13 +96,24 @@ pub fn run(case: &str) -> Result<(), String> {
             "patch-browse" => crate::patch_browse_e2e::run(app, &script),
             "browser-change" => crate::browser_change_e2e::run(app, &script),
             "script-ui" => crate::script_ui::regression::run(app, &script),
-            "dock" | "dock-script-ui" | "keys" | "scope-panes" | "scope-delay" => Ok(()), // Run below with the engine by value.
+            "dock" | "dock-script-ui" | "keys" | "scope-panes" | "scope-delay"
+            | "note-flow-panes" | "spectrum-panes" | "lissajous-panes" | "spectrogram-panes" => {
+                Ok(())
+            } // Run below with the engine by value.
             _ => Err(format!("Unhandled E2E case: {case}")),
         }
     })();
     if matches!(
         case,
-        "dock" | "dock-script-ui" | "keys" | "scope-panes" | "scope-delay"
+        "dock"
+            | "dock-script-ui"
+            | "keys"
+            | "scope-panes"
+            | "scope-delay"
+            | "note-flow-panes"
+            | "spectrum-panes"
+            | "lissajous-panes"
+            | "spectrogram-panes"
     ) && result.is_ok()
     {
         let regression = match case {
@@ -106,6 +121,10 @@ pub fn run(case: &str) -> Result<(), String> {
             "keys" => crate::gui::keys_regression,
             "scope-panes" => crate::gui::scope_panes_regression,
             "scope-delay" => crate::gui::scope_delay_regression,
+            "note-flow-panes" => crate::gui::note_flow_panes_regression,
+            "spectrum-panes" => crate::gui::spectrum_panes_regression,
+            "lissajous-panes" => crate::gui::lissajous_panes_regression,
+            "spectrogram-panes" => crate::gui::spectrogram_panes_regression,
             _ => crate::gui::dock_script_ui_regression,
         };
         let (returned, dock) = regression(app, &script);

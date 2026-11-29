@@ -20,6 +20,8 @@ pub(super) struct Harness {
     pub ctx: egui::Context,
     pub editor: Editor,
     shapes: Vec<egui::epaint::ClippedShape>,
+    /// The images the last frame uploaded to textures.
+    pub images: Vec<egui::epaint::ImageDelta>,
     /// Every viewport command the frames sent, oldest first.
     pub commands: Vec<(egui::ViewportId, egui::ViewportCommand)>,
 }
@@ -45,6 +47,7 @@ impl Harness {
             ctx,
             editor,
             shapes: vec![],
+            images: vec![],
             commands: vec![],
         }
     }
@@ -67,6 +70,13 @@ impl Harness {
             },
         );
         self.shapes = output.shapes.clone();
+        self.images = output
+            .textures_delta
+            .set
+            .values()
+            .flatten()
+            .cloned()
+            .collect();
         for (id, viewport) in &output.viewport_output {
             let sent = viewport
                 .commands
@@ -133,7 +143,8 @@ impl Harness {
 
     /// The tab's menu item that moves `pane` into its own window.
     pub fn float(&mut self, pane: &Pane) -> Result<(), String> {
-        let title = pane.title(&crate::script_ui::snapshot());
+        let labels = self.editor.labels(&self.editor.layout);
+        let title = pane.title(&crate::script_ui::snapshot(), &labels);
         self.click_text(&title, PointerButton::Secondary)?;
         self.click_text(crate::i18n::t("pane_float"), PointerButton::Primary)
     }

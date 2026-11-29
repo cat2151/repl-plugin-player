@@ -81,8 +81,9 @@ public:
         published.publish(std::move(routes));
         requests = std::move(next);
         callbacks = nextCallbacks;
+        // A MIDI reference is read at a plugin's event input, also for track outputs.
         const bool observingNodes = std::ranges::any_of(requests, [](const auto& request) {
-            return !request.node_id.empty();
+            return !request.node_id.empty() || !request.midi_node_id.empty();
         });
         repl_node_scope::active.store(observingNodes ? this : nullptr, std::memory_order_release);
     }
@@ -102,22 +103,27 @@ public:
     void afterTrackProcess(const uapmd::TrackAudioProcessingEvent& event) noexcept override {
         if (event.frame_count <= 0 || engine.offlineRendering()) return;
         const auto routes = published.protect(repl_node_scope::output_reader);
-        for (const auto& route : routes->tracks)
-            if (route.track == &event.track)
-                captureBus(route, event.context, event.frame_count, routes->callbacks.record);
+        for (const auto& route : routes->tracks) {
+            if (route.track != &event.track) continue;
+            captureBus(route, event.context, event.frame_count, routes->callbacks.record);
+            // The graph, and with it the MIDI reference, has already run for this block.
+            if (!route.midi_node_id.empty()) routes->callbacks.finish(route.capture.get(), block_start);
+        }
     }
 
     void nodeAudio(const uapmd::SequencerTrack& track, size_t reader, const std::string& node,
                    uapmd::AudioProcessContext& context, bool input) noexcept override {
         const auto routes = published.protect(reader);
+        const auto midi = [&](const Route& route) {
+            if (!input || route.track != &track || route.midi_node_id != node || context.frameCount() <= 0) return;
+            auto& events = context.eventIn();
+            routes->callbacks.midi(route.capture.get(), static_cast<const uint32_t*>(events.getMessages()),
+                events.position() / sizeof(uint32_t), static_cast<size_t>(context.frameCount()), block_start);
+        };
+        for (const auto& route : routes->tracks) midi(route);
         for (const auto& route : routes->nodes) {
-            if (route.track != &track) continue;
-            if (input && route.midi_node_id == node && context.frameCount() > 0) {
-                auto& events = context.eventIn();
-                routes->callbacks.midi(route.capture.get(), static_cast<const uint32_t*>(events.getMessages()),
-                    events.position() / sizeof(uint32_t), static_cast<size_t>(context.frameCount()), block_start);
-            }
-            if (route.node_id == node && route.input == input)
+            midi(route);
+            if (route.track == &track && route.node_id == node && route.input == input)
                 captureBus(route, context, context.frameCount(), routes->callbacks.record);
         }
     }

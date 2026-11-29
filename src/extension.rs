@@ -22,13 +22,21 @@ pub fn split(name: &str) -> Option<(&str, &str)> {
 pub fn title(name: &str) -> &str {
     match name {
         "builtin/scope" => crate::i18n::t("pane_scope"),
+        "builtin/note-flow" => crate::i18n::t("pane_note_flow"),
+        "builtin/spectrum" => crate::i18n::t("pane_spectrum"),
+        "builtin/lissajous" => crate::i18n::t("pane_lissajous"),
+        "builtin/spectrogram" => crate::i18n::t("pane_spectrogram"),
         _ => split(name).map_or(name, |(_, pane)| pane),
     }
 }
 
 pub fn settings_label(name: &str) -> &str {
     match name {
-        "builtin/scope" => title(name),
+        "builtin/scope"
+        | "builtin/note-flow"
+        | "builtin/spectrum"
+        | "builtin/lissajous"
+        | "builtin/spectrogram" => title(name),
         _ => name,
     }
 }
@@ -83,13 +91,21 @@ impl Extensions {
     }
 
     pub fn uses_audio(&mut self, name: &str) -> bool {
+        self.declares(name, |extension| extension.audio)
+    }
+
+    pub fn uses_clips(&mut self, name: &str) -> bool {
+        self.declares(name, |extension| extension.clips)
+    }
+
+    fn declares(&mut self, name: &str, wants: impl Fn(&Extension) -> bool) -> bool {
         let Some((dll, pane)) = split(name) else {
             return false;
         };
         self.list(dll).is_ok_and(|entries| {
             entries
                 .iter()
-                .any(|extension| extension.name == pane && extension.audio)
+                .any(|extension| extension.name == pane && wants(extension))
         })
     }
 

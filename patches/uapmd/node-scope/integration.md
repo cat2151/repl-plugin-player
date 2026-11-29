@@ -8,6 +8,7 @@ which keeps observation lock-free and allocation-free during parallel processing
 An optional MIDI reference comes from a named plugin's event input on the same
 track. The observer forwards the block timestamp and input UMP there and signals
 graph completion so the scope can combine the MIDI with either audio tap in order.
+A track output tap with the same reference combines it after the track has processed.
 
 Validated against UAPMD `277aa85468795267d6cf64953af587ea18c7f653`.
 CMake generates the sources under `target/shim/node-scope` on configure

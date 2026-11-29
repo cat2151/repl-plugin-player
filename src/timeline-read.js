@@ -6,6 +6,7 @@
     latestRecording: repl.recording.latest(),
     pendingRecording: repl.recording.pending(),
     scopeTarget: repl.scope.target(),
+    projectLoads: repl.project.loads,
     sequence: repl.sequence.view || null,
     evolve: (() => {
         const pool = globalThis.evolvePool;
@@ -22,11 +23,6 @@
         trackId: track.trackId,
         nodes: track.nodes,
         graph: uapmd.timeline.getTrackGraphConnections(track.trackId),
-        clips: uapmd.timeline.getClips(track.trackId).map(clip => ({
-            ...clip,
-            midi: clip.clipType === 'midi'
-                ? uapmd.timeline.getClipUmpEvents(clip.clipId)
-                : null
-        }))
+        clips: uapmd.timeline.getClips(track.trackId)
     }))
 }))()

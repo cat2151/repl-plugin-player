@@ -680,6 +680,10 @@ extern "C" __declspec(dllexport) const char* repl_request(const char* request) n
             } else if (command == "state") {
                 if (!session->state_ready) throw std::runtime_error(repl_localized("uapmd_host_06"));
                 result.setMember("hex", session->stateHex());
+            } else if (command == "project-revision") {
+                // Advances on every project document event: track, clip content, graph.
+                result.setMember("revision", static_cast<int64_t>(uapmd_app::AppModel::instance()
+                    .sequencer().engine()->timeline().projectDocumentView().currentRevision()));
             } else if (command == "notes") {
                 result.setMember("notes", held_notes());
             } else if (command == "observe") {

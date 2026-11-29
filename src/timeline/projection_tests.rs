@@ -172,3 +172,22 @@ fn evolve_slot_labels_its_track_with_plugin_patch_stem_and_gain() {
     data["evolve"] = json!([]);
     assert!(project(&data).tracks[0].sounding.is_none());
 }
+
+/// While playing, the playhead advances at the tempo it is at and wraps into the loop.
+#[test]
+fn playhead_after_advances_at_the_playhead_tempo_and_wraps_into_the_loop() {
+    let mut data = snapshot();
+    // Beat 1 at 120 BPM, then 60 BPM from 1 s (beat 2).
+    data["view"]["tempos"] = json!([{"seconds":0,"bpm":120},{"seconds":1,"bpm":60}]);
+    data["state"]["playheadSamples"] = json!(72000);
+    data["state"]["loopEnabled"] = json!(true);
+    data["state"]["loopStartSamples"] = json!(0);
+    data["state"]["loopEndSamples"] = json!(144000);
+    let view = project(&data);
+    assert_eq!((view.playhead, view.tempo), (2.5, 60.0));
+    assert_eq!(view.playhead_after(0.25), 2.75);
+    // The loop ends at 3 s, beat 4: 2.5 + 2.0 passes it and comes back from beat 0.
+    assert_eq!(view.playhead_after(2.0), 0.5);
+    data["state"]["isPlaying"] = json!(false);
+    assert_eq!(project(&data).playhead_after(1.0), 2.5);
+}

@@ -32,6 +32,7 @@ fn fixture() -> View {
         }],
         end: 8.0,
         playhead: 2.0,
+        tempo: 120.0,
         playing: true,
         recording: false,
         latest_recording: None,

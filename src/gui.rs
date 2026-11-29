@@ -12,15 +12,23 @@ use std::{
 mod console;
 mod dock;
 pub(crate) use dock::key_regression::run as keys_regression;
+pub(crate) use dock::lissajous_regression::run as lissajous_panes_regression;
+pub(crate) use dock::note_flow_regression::run as note_flow_panes_regression;
 pub(crate) use dock::regression::run as dock_regression;
 pub(crate) use dock::scope_regression::run as scope_panes_regression;
 pub(crate) use dock::scope_regression::run_delay as scope_delay_regression;
 pub(crate) use dock::script_regression::run as dock_script_ui_regression;
+pub(crate) use dock::spectrogram_regression::run as spectrogram_panes_regression;
+pub(crate) use dock::spectrum_regression::run as spectrum_panes_regression;
+mod clip_panes;
 mod dialog;
 mod help;
 #[cfg(test)]
 mod lifecycle_tests;
 mod logs;
+mod pane_inputs;
+#[cfg(test)]
+mod pane_load_tests;
 mod panes;
 mod patch;
 mod performance;
@@ -35,6 +43,10 @@ mod startup;
 const TITLE: &str = "REPL Plugin Player";
 
 pub fn run() -> Result<(), String> {
+    let Some(instance) = crate::single_instance::start()? else {
+        return Ok(());
+    };
+    let warning = instance.shared.then(crate::single_instance::warning);
     let config_path = config::path();
     let (config, mut config_errors) = match &config_path {
         Ok(path) => config::read(path),
@@ -67,15 +79,15 @@ pub fn run() -> Result<(), String> {
         },
         Box::new(move |cc| {
             crate::i18n::fonts(&cc.egui_ctx);
-            Ok(Box::new(Editor::new(
-                config_errors,
-                settings,
-                layout_file,
-                layout,
-            )))
+            let mut editor = Editor::new(config_errors, settings, layout_file, layout);
+            editor.open_pane_inputs(crate::status::path().ok());
+            editor.dialogs = dialog::Dialogs::starting_with(warning);
+            Ok(Box::new(editor))
         }),
     )
     .map_err(|e| e.to_string())?;
+    // The new process takes the lock this one leaves.
+    drop(instance);
     if crate::script_ui::take_restart_request() {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let mut command = std::process::Command::new(exe);
@@ -94,6 +106,8 @@ struct Editor {
     last_observation: Instant,
     performance: performance::Performance,
     timeline: Option<serde_json::Value>,
+    /// When `timeline` was read.
+    timeline_at: Instant,
     timeline_error: String,
     startup: startup::Startup,
     installer: crate::install::Installer,
@@ -114,6 +128,10 @@ struct Editor {
     exit_handlers_ran: bool,
     extensions: crate::extension::Extensions,
     scope_panes: scope_panes::ScopePanes,
+    clip_panes: clip_panes::ClipPanes,
+    pane_inputs: pane_inputs::Store,
+    /// `projectLoads` of the last timeline read that had it.
+    project_loads: Option<u64>,
     frames: Option<crate::frame_monitor::Monitor>,
 }
 impl Editor {
@@ -139,6 +157,7 @@ impl Editor {
             last_observation: Instant::now(),
             performance: performance::Performance::default(),
             timeline: None,
+            timeline_at: Instant::now(),
             timeline_error: String::new(),
             startup: startup::Startup::default(),
             installer: crate::install::Installer::default(),
@@ -155,6 +174,9 @@ impl Editor {
             exit_handlers_ran: false,
             extensions: crate::extension::Extensions::default(),
             scope_panes: scope_panes::ScopePanes::default(),
+            clip_panes: clip_panes::ClipPanes::default(),
+            pane_inputs: pane_inputs::Store::open(None).0,
+            project_loads: None,
             frames: None,
         }
     }
@@ -177,6 +199,7 @@ impl Editor {
             match control.read_timeline() {
                 Ok(snapshot) => {
                     self.timeline = Some(snapshot);
+                    self.timeline_at = Instant::now();
                     self.timeline_error.clear();
                 }
                 Err(error) => {
@@ -184,7 +207,7 @@ impl Editor {
                     self.timeline_error = error;
                 }
             }
-            self.scope_panes.update_sources(self.timeline.as_ref());
+            self.follow_timeline();
         }
     }
     fn error(&mut self, stage: &str, error: String) {

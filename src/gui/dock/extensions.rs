@@ -1,5 +1,5 @@
 use super::{Layout, Pane};
-use crate::graph_scopes::Input as ScopeInput;
+use crate::script_ui::ExtensionInput;
 use egui_tiles::{Container, Tile, TileId, Tree};
 use std::collections::HashSet;
 
@@ -14,7 +14,9 @@ impl Pane {
 }
 
 impl Layout {
-    pub(super) fn open_requested_extensions(&mut self) -> Vec<(String, String, ScopeInput)> {
+    pub(in crate::gui) fn open_requested_extensions(
+        &mut self,
+    ) -> Vec<(String, String, ExtensionInput)> {
         let mut selections = Vec::new();
         for request in crate::script_ui::take_extension_requests() {
             self.open_extension(&request.view, &request.instance, request.input.is_some());

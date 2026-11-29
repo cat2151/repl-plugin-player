@@ -154,8 +154,11 @@ repl.audio = {
 repl.project = {
     directory: function() { return __replCall('projectsDirectory', {}); },
     saveArchive: function(filepath) { return __replCall('project.saveArchive', {filepath:filepath}); },
+    // How many loads were started; the panes take their inputs from their places after one.
+    loads: 0,
     // Returns after UAPMD has restored the timeline and plugin states.
     load: function(filepath) {
+        repl.project.loads++;
         globalThis.performancePadSession?.();
         include('builtin/lib/evolve-mode.js').end();
         repl.sequence.clear();
@@ -206,7 +209,11 @@ repl.power = {setMinProcessorState: function(percent) {
         else throw new Error('repl.app.onExit: fn must be a function or null');
     },
     // Close normally, including onExit handlers and dialogs, then relaunch the GUI.
-    restart: function() { return __replCall('app.restart', {}); }};
+    restart: function() { return __replCall('app.restart', {}); },
+    // Whether the GUI starts while another one runs, from the next launch on; returns allow.
+    allowMultipleInstances: function(allow) {
+        return __replCall('app.allowMultipleInstances', {allow});
+    }};
     // The host calls this when the app is ending; a second call finds nothing to run.
     globalThis.__replRunExitHandlers = function() {
         const pending = [...handlers.values()];
@@ -329,6 +336,8 @@ repl.ui = {
     // For builtin/scope, input can select {trackId, nodeId, direction:'input'|'output', bus}.
     // builtin/scope input: {trackId, nodeId, direction, bus, midiNodeId?}.
     // midiNodeId reads the last Note On from that node's MIDI input on the same track.
+    // builtin/note-flow input: {trackId}, the track whose MIDI clips it shows.
+    // builtin/spectrum, builtin/lissajous and builtin/spectrogram input: as builtin/scope.
     openExtension: function(view, instance, input) { return __replCall('ui.openExtension', {view, instance, input}); },
     // One central modal. Poll returns selected option indices and an apply/cancel action.
     choices: {

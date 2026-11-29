@@ -1,7 +1,7 @@
 //! Panes outside the main tree, in the trees of OS windows; each window is an immediate
 //! viewport (an OS window under eframe; an embedded `egui::Window` in a headless
 //! `Context`).
-use super::{Float, Layout, Pane, Panes, Window};
+use super::{Float, Labels, Layout, Pane, Panes, Window};
 use eframe::egui;
 use egui_tiles::{Container, Tile, TileId};
 
@@ -108,9 +108,9 @@ impl Layout {
 
 impl Float {
     /// The window title: its panes' titles.
-    fn title(&self, windows: &[Window]) -> String {
+    fn title(&self, windows: &[Window], labels: &Labels) -> String {
         let titles: Vec<_> = (self.panes().iter())
-            .map(|pane| pane.title(windows))
+            .map(|pane| pane.title(windows, labels))
             .collect();
         titles.join(" / ")
     }
@@ -150,7 +150,7 @@ impl Panes<'_> {
             if fresh.contains(&id) {
                 ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);
             }
-            let title = float.title(&self.windows);
+            let title = float.title(&self.windows, &self.labels);
             let placed = placed.get(&id);
             let size = placed.map_or_else(|| float.size(&self.windows), |r| r.size());
             let mut builder = egui::ViewportBuilder::default()
