@@ -64,6 +64,28 @@ view = \"builtin/keyboard\"
 }
 
 #[test]
+fn normal_exit_archives_the_manual_layout_once() {
+    let directory = directory("layout-exit");
+    let (mut file, layout) = LayoutFile::open(&directory, false, &[]);
+    file.finish(&layout).unwrap();
+    assert!(!file.history_directory().exists());
+
+    let (mut file, mut layout) = LayoutFile::open(&directory, true, &[]);
+    layout.main.position = Some([120.0, 100.0]);
+    file.finish(&layout).unwrap();
+    let (mut file, layout) = LayoutFile::open(&directory, true, &[]);
+    assert_eq!(layout.main.position, Some([120.0, 100.0]));
+    file.finish(&layout).unwrap();
+    let history = super::super::history::entries(&file.history_directory()).unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(&history[0].path).unwrap(),
+        file::write(&layout)
+    );
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn config_layout_is_read_and_never_written_and_switching_keeps_both() {
     let directory = directory("layout-config");
     std::fs::create_dir_all(&directory).unwrap();

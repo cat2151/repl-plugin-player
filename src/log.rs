@@ -107,7 +107,7 @@ fn write(file: File, session: &str, lines: Receiver<Line>, failure: &Mutex<Optio
 }
 
 /// Local wall-clock time as `YYYY-MM-DD_HH-MM-SS`, which sorts chronologically.
-fn local_timestamp() -> String {
+pub(crate) fn local_timestamp() -> String {
     #[repr(C)]
     #[derive(Default)]
     struct SystemTime {

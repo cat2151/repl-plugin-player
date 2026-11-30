@@ -10,7 +10,9 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
 };
 
+mod parameter;
 mod view;
+pub use parameter::{Parameter, Parameters};
 pub use view::Renderer;
 pub(crate) mod choices;
 pub mod regression;
@@ -73,6 +75,7 @@ struct Registry {
     extension_enables: BTreeMap<String, Dialog>,
     restart_requested: bool,
     recording_monitor: bool,
+    layout_history: bool,
     revision: u64,
     windows: BTreeMap<String, Window>,
     dialogs: VecDeque<Dialog>,
@@ -90,6 +93,7 @@ pub fn enable(enabled: bool) {
             crate::recording::close_monitor();
         }
         registry.recording_monitor = false;
+        registry.layout_history = false;
         registry.windows.clear();
         registry.dialogs.clear();
         registry.choices = None;
@@ -102,6 +106,10 @@ pub fn set_enabled_extensions(extensions: &[String]) {
 
 pub fn take_extension_requests() -> Vec<ExtensionRequest> {
     REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.extension_requests))
+}
+
+pub(crate) fn take_layout_history_request() -> bool {
+    REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.layout_history))
 }
 
 pub fn take_extension_enables() -> impl Iterator<Item = EnableExtension> {
@@ -280,6 +288,10 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 registry.recording_monitor = true;
                 Ok(Value::Null)
             }
+            "ui.layoutHistory.show" => {
+                registry.layout_history = true;
+                Ok(Value::Null)
+            }
             "ui.show" => {
                 let mut window = definition(&input["definition"])?;
                 if registry.windows.len() >= 32 && !registry.windows.contains_key(&window.id) {
@@ -368,73 +380,6 @@ pub fn close(window: &Window) {
             r.windows.remove(&window.id);
         }
     });
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Parameter {
-    pub fingerprint: Value,
-    pub min: f64,
-    pub max: f64,
-    pub discrete: bool,
-    pub readonly: bool,
-    pub value: f64,
-}
-
-pub trait Parameters {
-    fn parameter(&mut self, binding: &Binding) -> Result<Parameter, String>;
-    fn set(&mut self, binding: &Binding, value: f64) -> Result<(), String>;
-}
-
-impl Parameters for crate::control::Control {
-    fn parameter(&mut self, binding: &Binding) -> Result<Parameter, String> {
-        let info = self.parameter_safety(binding.instance, binding.parameter)?;
-        let value = self.eval(
-            &format!(
-                "uapmd.instance({}).getParameterValue({})",
-                binding.instance, binding.parameter
-            ),
-            "script UI read",
-        )?;
-        let value: f64 = serde_json::from_str(&value).map_err(|e| e.to_string())?;
-        let min = info["min"].as_f64().ok_or(t("ui_metadata"))?;
-        let max = info["max"].as_f64().ok_or(t("ui_metadata"))?;
-        if !min.is_finite()
-            || !max.is_finite()
-            || min >= max
-            || !value.is_finite()
-            || value < min
-            || value > max
-        {
-            return Err(t("ui_metadata").into());
-        }
-        Ok(Parameter {
-            min,
-            max,
-            value,
-            readonly: info["readonly"] != false,
-            discrete: info["discrete"] == true,
-            fingerprint: info,
-        })
-    }
-    fn set(&mut self, binding: &Binding, value: f64) -> Result<(), String> {
-        let current = self.parameter(binding)?;
-        if current.readonly
-            || !value.is_finite()
-            || value < current.min
-            || value > current.max
-            || (current.discrete && value.fract() != 0.0)
-        {
-            return Err(t("ui_metadata").into());
-        }
-        self.eval(
-            &format!(
-                "uapmd.instance({}).setParameterValue({}, {})",
-                binding.instance, binding.parameter, value
-            ),
-            "script UI write",
-        )?;
-        Ok(())
-    }
 }
 
 #[cfg(test)]

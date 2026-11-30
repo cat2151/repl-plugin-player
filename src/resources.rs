@@ -81,7 +81,7 @@ pub fn user_directory() -> Result<PathBuf, String> {
 }
 
 /// Write `bytes` to a unique temporary file beside `path`, then hand it to `publish`.
-fn publish_complete(
+pub(crate) fn publish_complete(
     path: &Path,
     bytes: &[u8],
     publish: impl FnOnce(&Path) -> std::io::Result<()>,

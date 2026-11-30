@@ -13,12 +13,14 @@ mod extensions;
 mod file;
 mod float;
 mod harness;
+mod history;
 pub(crate) mod key_regression;
 pub(crate) mod lissajous_regression;
 mod monitor;
 pub(crate) mod note_flow_regression;
 mod owner;
 pub(super) mod persist;
+pub(super) mod picker;
 pub(crate) mod regression;
 pub(crate) mod scope_regression;
 mod script;
@@ -54,6 +56,7 @@ impl Pane {
 }
 
 /// Where every pane is: in `tree`, or in the tree of an OS window (`floating`).
+#[derive(Clone)]
 pub(super) struct Layout {
     pub tree: Tree<Pane>,
     /// The OS windows outside the main window, in the order they opened.
@@ -86,6 +89,7 @@ pub(super) struct Layout {
 }
 
 /// An OS window outside the main window, with a tree of its own.
+#[derive(Clone)]
 pub(super) struct Float {
     /// The viewport of the pane the window opened with, so a pane floated again gets
     /// its last place back.
@@ -381,6 +385,7 @@ impl Editor {
         layout.sync(&windows);
         self.prepare_scope_displays();
         let labels = self.labels(&layout);
+        let previewing = self.layout_picker.active();
         let mut panes = Panes {
             editor: self,
             preparing,
@@ -394,7 +399,13 @@ impl Editor {
         };
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
-            .show(ui, |ui| layout.tree.ui(&mut panes, ui));
+            .show(ui, |ui| {
+                if previewing {
+                    ui.visuals_mut().disabled_alpha = 1.0;
+                    ui.disable();
+                }
+                layout.tree.ui(&mut panes, ui);
+            });
         let back = if std::mem::take(&mut layout.switched) {
             layout.move_main(&ctx);
             vec![]
@@ -414,8 +425,10 @@ impl Editor {
             layout.dock_window(id);
         }
         crate::script_ui::surface::finish_frame();
-        if let Some(file) = &mut self.layout_file {
-            file.poll(&mut layout);
+        if !previewing {
+            if let Some(file) = &mut self.layout_file {
+                file.poll(&mut layout);
+            }
         }
         self.open_extension_requests(&mut layout);
         self.save_pane_inputs();

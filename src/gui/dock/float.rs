@@ -138,6 +138,9 @@ impl Panes<'_> {
     ) -> Vec<egui::ViewportId> {
         let mut back = vec![];
         let mut titles = vec![];
+        let previewing = self.editor.layout_picker.active();
+        // The picker keeps focus when a different layout opens new OS windows.
+        let opening_preview_windows = previewing && layout.main_hold == super::MAIN_HOLD - 1;
         let Layout {
             floating,
             placed,
@@ -156,6 +159,9 @@ impl Panes<'_> {
             let mut builder = egui::ViewportBuilder::default()
                 .with_title(title.clone())
                 .with_inner_size(size);
+            if opening_preview_windows {
+                builder = builder.with_active(false);
+            }
             if let Some(rect) = placed {
                 builder = builder.with_position(rect.min);
             } else if matches!(&float.panes()[..], [Pane::Surface(_)])
@@ -175,6 +181,10 @@ impl Panes<'_> {
             let docked = ctx.show_viewport_immediate(id, builder, |ui, class| {
                 let mut docked = false;
                 let mut contents = |ui: &mut egui::Ui| {
+                    if previewing {
+                        ui.visuals_mut().disabled_alpha = 1.0;
+                        ui.disable();
+                    }
                     docked = ui.button(crate::i18n::t("pane_dock")).clicked();
                     float.tree.ui(self, ui);
                 };
@@ -187,6 +197,11 @@ impl Panes<'_> {
                     }
                     let viewport = ui.input(|input| input.viewport().clone());
                     closed = viewport.close_requested();
+                    if closed && previewing {
+                        ui.ctx()
+                            .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                        closed = false;
+                    }
                     if let (Some(outer), Some(inner)) = (viewport.outer_rect, viewport.inner_rect) {
                         seen = Some(egui::Rect::from_min_size(outer.min, inner.size()));
                     }

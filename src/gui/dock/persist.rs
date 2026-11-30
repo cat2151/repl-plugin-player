@@ -22,6 +22,47 @@ pub(in crate::gui) struct LayoutFile {
 }
 
 impl LayoutFile {
+    pub(super) fn history_directory(&self) -> PathBuf {
+        self.path.with_file_name("layouts")
+    }
+
+    pub(super) fn check_history(&self) -> Result<(), String> {
+        if !self.auto {
+            return Err(crate::i18n::t("layout_history_auto_only").into());
+        }
+        if !self.error.is_empty() {
+            return Err(self.error.clone());
+        }
+        Ok(())
+    }
+
+    pub(super) fn confirm(&mut self, original: &Layout, preview: &Layout) -> Result<(), String> {
+        self.check_history()?;
+        super::history::save(&self.history_directory(), original)?;
+        match std::fs::read_to_string(&self.path) {
+            Ok(current) if self.text.as_ref() != Some(&current) => {
+                return Err(crate::i18n::t("layout_history_source_changed").into());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("{}: {error}", self.path.display())),
+        }
+        let text = file::write(preview);
+        crate::resources::write_replacing(&self.path, text.as_bytes())?;
+        self.text = Some(text);
+        Ok(())
+    }
+
+    pub(in crate::gui) fn finish(&mut self, layout: &Layout) -> Result<(), String> {
+        if self.auto && self.error.is_empty() {
+            let archive = super::history::save(&self.history_directory(), layout);
+            self.save(layout);
+            archive?;
+            self.check_history()?;
+        }
+        Ok(())
+    }
+
     /// The source in the user `directory` and the layout it holds with the enabled
     /// `extensions`, or the first layout when it is absent or does not read.
     pub fn open(directory: &Path, auto: bool, extensions: &[String]) -> (Self, Layout) {
@@ -94,10 +135,7 @@ impl LayoutFile {
         } else {
             in_config(&text, extensions)
         };
-        let read = read.and_then(|mut read| {
-            read.resolved = super::monitor::resolve_all(&read.monitor)?;
-            Ok(read)
-        });
+        let read = read.and_then(resolve);
         match read {
             Ok(read) => {
                 apply(layout, read);
@@ -134,7 +172,7 @@ fn in_config(text: &str, extensions: &[String]) -> Result<Layout, String> {
 }
 
 /// Takes the read layout; script windows keep being floating or docked.
-fn apply(layout: &mut Layout, read: Layout) {
+pub(super) fn apply(layout: &mut Layout, read: Layout) {
     let old = std::mem::replace(layout, read);
     for float in old.floating {
         if float.panes().iter().all(Pane::is_script) {
@@ -148,6 +186,11 @@ fn apply(layout: &mut Layout, read: Layout) {
             }
         }
     }
+}
+
+pub(super) fn resolve(mut layout: Layout) -> Result<Layout, String> {
+    layout.resolved = super::monitor::resolve_all(&layout.monitor)?;
+    Ok(layout)
 }
 
 #[cfg(test)]

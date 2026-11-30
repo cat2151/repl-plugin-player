@@ -327,6 +327,7 @@ repl.patchBrowser = {
 };
 
 repl.ui = {
+    showLayoutHistory() { __replCall('ui.layoutHistory.show', {}); },
     // Widgets: label, slider and checkbox with binding:{instanceId, parameterId}, and
     // choice with options:[text...], value (index) and segmented (buttons in a row).
     show: function(definition) { return __replCall('ui.show', {definition:definition}); },

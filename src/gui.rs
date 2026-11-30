@@ -121,6 +121,7 @@ struct Editor {
     /// The layout's source, chosen in the settings; `None` keeps the layout in memory
     /// only.
     layout_file: Option<dock::persist::LayoutFile>,
+    layout_picker: dock::picker::Picker,
     config_errors: Vec<String>,
     settings: settings::Settings,
     help: help::Help,
@@ -168,6 +169,7 @@ impl Editor {
             startup_run,
             layout,
             layout_file,
+            layout_picker: dock::picker::Picker::default(),
             config_errors,
             settings,
             help: help::Help::default(),
@@ -296,12 +298,30 @@ impl eframe::App for Editor {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         crate::frame_monitor::beat();
         let ctx = ui.ctx().clone();
-        if !crate::script_ui::choices::active() {
+        let closing = self.exit_handlers_ran
+            || ctx.input(|input| input.viewport().close_requested())
+            || crate::script_ui::restart_requested();
+        if closing {
+            self.layout_picker.cancel(&mut self.layout);
+        }
+        if !self.layout_picker.active() && !crate::script_ui::choices::active() {
             self.script_editor.tab_to_editor(&ctx);
             self.settings.shortcut(&ctx);
             self.help.shortcut(&ctx, self.script_editor.snippets_open());
             self.run_key_scripts(&ctx);
             self.run_queued(&ctx);
+        }
+        if !closing
+            && !crate::script_ui::choices::active()
+            && crate::script_ui::take_layout_history_request()
+            && !self.layout_picker.active()
+        {
+            if let Err(error) = self
+                .layout_picker
+                .open(&self.layout, self.layout_file.as_ref())
+            {
+                self.error(crate::i18n::t("layout_history_title"), error);
+            }
         }
         self.player_download.update();
         // Present the overlay before synchronous native initialization begins.
@@ -353,18 +373,25 @@ impl eframe::App for Editor {
         }
         let preparing = self.startup.is_preparing()
             || self.snippet_execution.is_pending()
-            || crate::script_ui::choices::active();
+            || crate::script_ui::choices::active()
+            || self.layout_picker.active();
         self.dock(ui, preparing);
         recording_monitor::show(&ctx);
         self.startup.show_overlay(&ctx);
         self.snippet_execution.show_overlay(&ctx);
-        self.settings.show(&ctx, &mut self.extensions);
-        if let Some(file) = self.layout_file.as_mut() {
-            if self.settings.take_layout_switch() {
-                file.switch(&mut self.layout);
+        if self.layout_picker.active() {
+            if let Some(file) = &mut self.layout_file {
+                self.layout_picker.show(&ctx, &mut self.layout, file);
             }
+        } else {
+            self.settings.show(&ctx, &mut self.extensions);
+            if let Some(file) = self.layout_file.as_mut() {
+                if self.settings.take_layout_switch() {
+                    file.switch(&mut self.layout);
+                }
+            }
+            self.help.show(&ctx);
         }
-        self.help.show(&ctx);
         self.player_download.show(&ctx);
         crate::script_ui::choices::show(&ctx);
         self.run_exit_handlers_on_close(&ctx);
@@ -373,8 +400,17 @@ impl eframe::App for Editor {
         ctx.request_repaint_after(Duration::from_millis(16));
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.layout_picker.cancel(&mut self.layout);
         if let Some(file) = &mut self.layout_file {
-            file.save(&self.layout);
+            if let Err(error) = file.finish(&self.layout) {
+                eprintln!("{error}");
+                if let Some(control) = &mut self.control {
+                    let _ = control.log.event(
+                        "layout_history_error",
+                        serde_json::json!({ "error": error }),
+                    );
+                }
+            }
         }
         if let Some(control) = &mut self.control {
             let _ = control.close();

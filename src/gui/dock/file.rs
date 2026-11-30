@@ -23,7 +23,14 @@ const VIEWS: [(&str, Pane); 6] = [
 
 /// The layout the text describes with the enabled `extensions`, script panes aside.
 pub(super) fn read(text: &str, extensions: &[String]) -> Result<Layout, String> {
-    let mut root: toml::Table = toml::from_str(text).map_err(|error| error.to_string())?;
+    let root = toml::from_str(text).map_err(|error| error.to_string())?;
+    read_snapshot(root, extensions)
+}
+
+pub(super) fn read_snapshot(
+    mut root: toml::Table,
+    extensions: &[String],
+) -> Result<Layout, String> {
     let main = match root.remove("main") {
         None => None,
         Some(toml::Value::Table(main)) => {

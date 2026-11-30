@@ -46,6 +46,7 @@ const BUILTIN_ORDER: &[&str] = &[
     "try-dual-lissajous",
     "try-dual-spectrogram",
     "try-arpeggiator",
+    "try-layout-history",
     "play",
     "play-loop",
     "stop-playback",
