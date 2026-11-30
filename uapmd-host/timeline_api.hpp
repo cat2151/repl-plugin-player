@@ -9,7 +9,8 @@ static const char* timeline_api(const char* request, bool sessionOpen) {
         const auto args = choc::json::parse(request);
         const auto api = args["api"].get<std::string>();
         const bool previewApi = api == "timeline.trackMix" || api == "timeline.copyPreviewMidi"
-            || api == "timeline.updatePreviewMidi" || api == "timeline.copyPreviewTrack"
+            || api == "timeline.updatePreviewMidi" || api == "timeline.replaceMidiClip"
+            || api == "timeline.copyPreviewTrack"
             || api == "timeline.removePreviewTrack" || api == "timeline.commitPreviewTrack"
             || api == "timeline.removePreviewClip" || api == "timeline.commitMidiCopy";
         if (!previewApi && api != "timeline.setLoop" && api != "timeline.clearLoop" && api != "timeline.addAudioClip") return nullptr;

@@ -199,6 +199,33 @@ globalThis.e2e = (() => {
         .filter(e => e.on && (instance === undefined || e.instance === instance))
         .map(e => [e.frame, e.note]);
 
+    // Largest number of notes of `instance` held at once, counted in delivery order; a
+    // Note On of a held pitch counts twice.
+    function maxActive(events, instance) {
+        const held = new Map();
+        let total = 0, peak = 0;
+        for (const {note, on} of events.filter(e => e.instance === instance)) {
+            const count = held.get(note) || 0;
+            if (on) { held.set(note, count + 1); total++; }
+            else if (count) { held.set(note, count - 1); total--; }
+            peak = Math.max(peak, total);
+        }
+        return peak;
+    }
+
+    // The step `slot` of `ons[0]` in a looping pattern of `count` steps, where step k has
+    // `pitch(k)` at frame `at(k)`, such that every onset has its step's pitch and lies on
+    // its frame within `tolerance` after the median offset; or undefined.
+    function patternFit(ons, count, pitch, at, tolerance) {
+        for (let j = 0; j < count; j++) {
+            if (!ons.every(([, note], i) => note === pitch(j + i))) continue;
+            const diffs = ons.map(([frame], i) => frame - ons[0][0] - (at(j + i) - at(j)));
+            const median = diffs.slice().sort((a, b) => a - b)[diffs.length >> 1];
+            const worst = Math.max(...diffs.map(d => Math.abs(d - median)));
+            if (worst <= tolerance) return {slot:j, worst};
+        }
+    }
+
     // After a Stop: the transport, plugin input, engine and dispatcher stay
     // stopped, and no block runs for 250 ms.
     function stopped() {
@@ -212,5 +239,5 @@ globalThis.e2e = (() => {
     }
 
     return {wait, waitFor, assert, same, instrument, trackId, observe, note, heldNotes, clips, notes, timelineNote, heard, phrase,
-        trace, ons, stopped};
+        trace, ons, maxActive, patternFit, stopped};
 })();

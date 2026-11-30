@@ -1,6 +1,34 @@
 use super::*;
 use eframe::egui;
 
+/// A row of the label and its options; a pick is stored for `ui.poll`.
+fn choice(ui: &mut egui::Ui, window: &Window, widget: &Widget) {
+    let mask = crate::screen_text::mask;
+    let mut value = widget.value;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(&*mask(&widget.label));
+        if widget.segmented {
+            for (index, option) in widget.options.iter().enumerate() {
+                ui.selectable_value(&mut value, index, &*mask(option));
+            }
+        } else {
+            let combo = egui::ComboBox::from_id_salt("choice")
+                .selected_text(&*mask(&widget.options[widget.value]))
+                .show_ui(ui, |ui| {
+                    for (index, option) in widget.options.iter().enumerate() {
+                        ui.selectable_value(&mut value, index, &*mask(option));
+                    }
+                });
+            if combo.inner.is_none() {
+                super::choices::scroll_choice(&combo.response, &mut value, widget.options.len());
+            }
+        }
+    });
+    if value != widget.value {
+        super::choose(window, &widget.id, value);
+    }
+}
+
 #[derive(Default)]
 pub struct Renderer {
     cache: BTreeMap<(String, String), (u64, Result<Value, String>)>,
@@ -26,6 +54,10 @@ impl Renderer {
                 let mask = crate::screen_text::mask;
                 if widget.kind == "label" {
                     ui.label(&*mask(&widget.label));
+                    return;
+                }
+                if widget.kind == "choice" {
+                    choice(ui, window, widget);
                     return;
                 }
                 let result = self.read(window, widget, parameters);

@@ -27,6 +27,11 @@ pub struct Widget {
     pub kind: String,
     pub label: String,
     pub binding: Option<Binding>,
+    /// A `choice` widget's options, the selected index and whether they are buttons
+    /// in a row instead of a dropdown.
+    pub options: Vec<String>,
+    pub value: usize,
+    pub segmented: bool,
 }
 #[derive(Clone, Debug)]
 pub struct Window {
@@ -184,11 +189,16 @@ fn definition(input: &Value) -> Result<Window, String> {
                 return Err(t("ui_duplicate").into());
             }
             let kind = string(value, "type")?;
-            if !matches!(kind.as_str(), "label" | "slider" | "checkbox") {
+            if !matches!(kind.as_str(), "label" | "slider" | "checkbox" | "choice") {
                 return Err(t("ui_type").into());
             }
             let label = string(value, "label")?;
-            let binding = if kind == "label" {
+            let (options, value_index) = if kind == "choice" {
+                choices::options(value)?
+            } else {
+                (vec![], 0)
+            };
+            let binding = if kind == "label" || kind == "choice" {
                 None
             } else {
                 Some(Binding {
@@ -201,6 +211,9 @@ fn definition(input: &Value) -> Result<Window, String> {
                 kind,
                 label,
                 binding,
+                options,
+                value: value_index,
+                segmented: value["segmented"] == true,
             })
         })
         .collect::<Result<_, String>>()?;
@@ -283,6 +296,7 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 surface::close(&id);
                 Ok(Value::Null)
             }
+            "ui.poll" => Ok(poll(registry.windows.get(&string(input, "id")?))),
             "ui.surface.show" => surface::register(&input["definition"]),
             "ui.surface.poll" => Ok(surface::poll(&string(input, "id")?)),
             "ui.surface.setTitle" => {
@@ -324,6 +338,25 @@ pub fn snapshot() -> Vec<Window> {
 /// The oldest dialog not yet shown.
 pub fn take_dialog() -> Option<Dialog> {
     REGISTRY.with_borrow_mut(|r| r.dialogs.pop_front())
+}
+/// `{open, values}`: the selected index of each `choice` widget by its id.
+fn poll(window: Option<&Window>) -> Value {
+    let values: serde_json::Map<_, _> = (window.iter())
+        .flat_map(|window| &window.widgets)
+        .filter(|widget| widget.kind == "choice")
+        .map(|widget| (widget.id.clone(), Value::from(widget.value)))
+        .collect();
+    serde_json::json!({"open": window.is_some(), "values": values})
+}
+/// Selects `value` of the `choice` widget unless a later `ui.show` has replaced the window.
+pub fn choose(window: &Window, widget: &str, value: usize) {
+    REGISTRY.with_borrow_mut(|r| {
+        let current = (r.windows.get_mut(&window.id)).filter(|w| w.revision == window.revision);
+        let widget = current.and_then(|w| w.widgets.iter_mut().find(|w| w.id == widget));
+        if let Some(widget) = widget.filter(|widget| value < widget.options.len()) {
+            widget.value = value;
+        }
+    });
 }
 /// Removes the window unless a later `ui.show` has replaced it.
 pub fn close(window: &Window) {

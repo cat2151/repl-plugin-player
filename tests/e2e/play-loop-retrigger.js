@@ -1,5 +1,5 @@
 // Pressing the key `[scripts]` gives builtin/play-loop.js again and again restarts the loop
-// from its head without stacking notes: no Note On meets a note that is still on, and the
+// from its head over the clip without stacking notes: no Note On meets a note that is still on, and the
 // output peak does not grow from press to press. Each press runs `__replRunKey`, the JS a
 // press of the key runs. Test-owned clip: editable snippet contents are never expectations.
 
@@ -13,6 +13,8 @@ globalThis.retrigger = (() => {
         .find(([, path]) => path === 'builtin/play-loop.js') ?? [''])[0];
     e2e.assert(key !== '', 'keybinds.toml binds no key to builtin/play-loop.js');
     const results = {key};
+    // The loop's end the key must set: the end of the test's clip, set by the clip cell.
+    let clipEnd = 0;
 
     // Note Ons of the instrument that arrive while the same note is still on.
     function stacked(events, instrument) {
@@ -35,7 +37,11 @@ globalThis.retrigger = (() => {
         const peaks = [];
         for (let i = 0; i < times; i++) {
             __replRunKey(key);
-            e2e.assert(uapmd.timeline.getState().isPlaying, `${key} did not play (press ${i})`);
+            const state = uapmd.timeline.getState();
+            e2e.assert(state.isPlaying, `${key} did not play (press ${i})`);
+            const loop = [state.loopEnabled, state.loopStartSamples, state.loopEndSamples];
+            e2e.assert(clipEnd > 0 && JSON.stringify(loop) === JSON.stringify([true, 0, clipEnd]),
+                `${key} looped ${JSON.stringify(loop)}, not the clip [0, ${clipEnd}] (press ${i})`);
             peaks.push(e2e.observe(ms).peak);
         }
         const instrument = e2e.instrument();
@@ -51,7 +57,7 @@ globalThis.retrigger = (() => {
         return result;
     }
 
-    return {presses, results};
+    return {presses, results, setClipEnd: end => { clipEnd = end; }};
 })();
 
 // %% clip
@@ -60,6 +66,9 @@ globalThis.retrigger = (() => {
     const clipTrack = 0;
     for (const clip of uapmd.timeline.getClips(e2e.trackId(clipTrack))) uapmd.timeline.removeClip(clip.clipId);
     midi.addFile(clipTrack, midi.writeMml('l4 >cg<cg'));
+    const clips = uapmd.timeline.getClips(e2e.trackId(clipTrack));
+    e2e.assert(clips.length === 1, `The clip track holds ${clips.length} clips`);
+    retrigger.setClipEnd(Math.ceil(clips[0].positionSamples + clips[0].durationSamples));
 }
 
 // %% presses every 200 ms

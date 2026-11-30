@@ -1,6 +1,7 @@
 """Real UAPMD/device/installed-Surge checks, one process and device owner at a time."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -10,14 +11,33 @@ EXE = ROOT / "target/release/repl-plugin-player.exe"
 LOGS = Path(os.environ["LOCALAPPDATA"]) / "repl-plugin-player/logs"
 CASES = ["evolve-host", "evolve-protocol", "evolve", "evolve-timbre", "live-sequence", "cold", "sample", "rerun", "stop", "close", "syntax", "missing",
          "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay", "note-flow-panes", "spectrum-panes", "lissajous-panes", "spectrogram-panes",
-         "syntax-sustain", "runtime-error", "stop-run", "timeline", "timeline-view", "piano-roll-cut-paste", "note-monitor", "scope", "partial-run", "snippets", "tutorials", "demo-play", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-timbre", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "scale-snap"]
+         "syntax-sustain", "runtime-error", "stop-run", "timeline", "timeline-view", "piano-roll-cut-paste", "note-monitor", "scope", "partial-run", "snippets", "tutorials", "demo-play", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-timbre", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "scale-snap", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"]
+
+
+# Frames of the catalog's read path in src/patch_catalog.rs, matched as v0-mangled identifiers
+# (length then name). Filtering the held catalog runs after `held` returns, so none of these
+# is on its stack.
+CATALOG_READ_NAMES = ["held", "fill", "rebuild", "read_current", "Sources", "classify"]
+CATALOG_READ = re.compile(r"(?<![0-9])(?:" + "|".join(f"{len(n)}{n}" for n in CATALOG_READ_NAMES) + r")|patch_catalog_cache")
+
+
+def check_catalog_read_names():
+    """A renamed read-path function would make `catalog_stalls` count nothing, silently."""
+    source = (ROOT / "src/patch_catalog.rs").read_text(encoding="utf-8")
+    missing = [n for n in CATALOG_READ_NAMES + ["patch_catalog_cache"]
+               if not re.search(rf"\b(?:fn|struct|use [\w:]*::)\s*{n}\b", source)]
+    if missing:
+        raise RuntimeError(f"scripts/e2e.py CATALOG_READ_NAMES are not in src/patch_catalog.rs: {missing}")
 
 
 def catalog_stalls(log):
-    """Stalls in which the control thread ran the patch catalog itself.
+    """Stalls in which the control thread read the patch catalog itself.
 
-    A sampled stack inside `patch_catalog` counts unless it waits on the lock: waiting for
-    the startup preload to finish is not the catalog being read on the control thread.
+    A sampled stack counts when it is inside the catalog's read path and does not wait on the
+    lock: waiting for the startup preload to finish is not the catalog being read on the
+    control thread, and filtering the held catalog costs a few ms.
+    A drop glue frame names only a type it drops, and the linker folds identical drop glue,
+    so the drop of another type (a thread join at exit) can carry the catalog's name.
     """
     frames = log.with_suffix(".frames.jsonl")
     if not frames.exists():
@@ -25,7 +45,7 @@ def catalog_stalls(log):
     stalls = [json.loads(line) for line in frames.read_text(encoding="utf-8").splitlines()]
     bad = [{"ms": s["ms"], "samples": stack["count"], "innermost": stack["frames"][:12]}
            for s in stalls for stack in s.get("stacks", [])
-           if any("patch_catalog" in f for f in stack["frames"])
+           if any("patch_catalog" in f and "drop_glue" not in f and CATALOG_READ.search(f) for f in stack["frames"])
            and not any("lock_contended" in f for f in stack["frames"])]
     return len(stalls), bad
 
@@ -44,6 +64,7 @@ def cell_stalls(log, cell):
 
 
 def main():
+    check_catalog_read_names()
     for case in sys.argv[1:] or CASES:
         existing = set(LOGS.glob("*.jsonl"))
         with subprocess.Popen([str(EXE), "--lang", "en", "--e2e", case], cwd=ROOT,
@@ -64,7 +85,7 @@ def main():
             assert any(e["event"] == "cleanup" and e["details"]["result"]["ok"] for e in events), paths[0]
             calls = [e for e in events if e["event"] == "api"]
             note_on = [e for e in calls if e["details"]["call"]["api"] == "uapmd.sequencer.sendNoteOn"]
-            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "timeline-view", "piano-roll-cut-paste", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes"):
+            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "timeline-view", "piano-roll-cut-paste", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
                 assert not note_on, f"{case}: unexpected NoteOn"
             elif case in ("tutorials", "demo-play", "easy", "browser-change", "evolve"):
                 pass  # Built-in snippets and lib playback may play notes however they are written.
@@ -98,6 +119,12 @@ def main():
                 assert len(note_on) == 1, paths[0]
             if case == "note-flow-panes":
                 assert any(e["event"] == "note_flow_panes_verified" for e in events), paths[0]
+            if case == "arpeggiator-pane":
+                assert any(e["event"] == "arpeggiator_pane_verified" for e in events), paths[0]
+            if case == "arpeggiator-visualizers":
+                assert any(e["event"] == "arpeggiator_visualizers_verified" for e in events), paths[0]
+            if case == "keys":
+                assert any(e["event"] == "keys_acceptance" for e in events), paths[0]
             if case == "spectrogram-panes":
                 assert any(e["event"] == "spectrogram_panes_verified" for e in events), paths[0]
             # Run/error must never inject audio calls. Explicit test scripts

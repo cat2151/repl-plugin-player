@@ -11,6 +11,8 @@ use std::{
 
 mod console;
 mod dock;
+pub(crate) use dock::arpeggiator_regression::run as arpeggiator_pane_regression;
+pub(crate) use dock::arpeggiator_visualizer_regression::run as arpeggiator_visualizers_regression;
 pub(crate) use dock::key_regression::run as keys_regression;
 pub(crate) use dock::lissajous_regression::run as lissajous_panes_regression;
 pub(crate) use dock::note_flow_regression::run as note_flow_panes_regression;

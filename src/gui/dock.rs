@@ -7,6 +7,8 @@ use egui_tiles::{Container, SimplificationOptions, Tile, TileId, Tiles, Tree, Ui
 use std::collections::HashMap;
 use title::Labels;
 
+pub(crate) mod arpeggiator_regression;
+pub(crate) mod arpeggiator_visualizer_regression;
 mod extensions;
 mod file;
 mod float;

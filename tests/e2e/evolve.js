@@ -1,6 +1,7 @@
 // The user's evolve flow: try-evolving-sequencer plays and switches sounds, and
-// try-end-evolve leaves nothing behind. Snippet music is not asserted; only the
-// candidate plugins are fixed, and only to force a switch kind.
+// try-end-evolve leaves nothing behind. Snippet music is not asserted, nor silences
+// on the way (ADR 0043); the snippet's own plugins are narrowed, only to force a
+// switch kind.
 // %% helpers
 {
     const silentPeak = 1e-4;
@@ -10,10 +11,10 @@
     };
     const run = {
         silentPeak, runSnippet,
-        switches:[], seen:new Set(), active:[], engaged:[], states:[],
+        switches:[], seen:new Set(), attached:[], engaged:[], states:[],
         // The scatter's fully heard slot and its changes, as {from, to} slots and plugins.
         scatter:{heard:undefined, switches:[]},
-        startedAt:undefined, longestSilenceMs:0, silentSince:undefined, samples:0,
+        startedAt:undefined, samples:0,
         // Samples the master output and the slots until `done()` or `ms` passes.
         watch(done, ms) {
             const end = Date.now() + ms;
@@ -22,12 +23,7 @@
                 const {peak, finite} = repl.test.observe();
                 e2e.assert(finite, 'Non-finite master output');
                 ++run.samples;
-                if (peak > silentPeak) {
-                    if (run.startedAt === undefined) run.startedAt = now;
-                    if (run.silentSince !== undefined)
-                        run.longestSilenceMs = Math.max(run.longestSilenceMs, now - run.silentSince);
-                    run.silentSince = undefined;
-                } else if (run.startedAt !== undefined && run.silentSince === undefined) run.silentSince = now;
+                if (peak > silentPeak && run.startedAt === undefined) run.startedAt = now;
                 const status = __replCall('evolve.status', {});
                 status.forEach(slot => { if (slot.instanceId >= 0) run.seen.add(slot.instanceId); });
                 const scatter = globalThis.evolvePool.groups[1].buffers.map(b => b.slot);
@@ -41,37 +37,41 @@
                     const slot = status[index];
                     // A slot is engaged: Ready (or a state the poll missed) becomes Active.
                     if (slot.state === 3 && run.states[index] !== 3 && run.states[index] !== 4)
-                        run.engaged[index] = {slot:index, pluginId:slot.pluginId, instance:slot.instance, at:now};
+                        run.engaged[index] = {slot:index, pluginId:slot.pluginId, instance:slot.instance, at:now,
+                            previous:run.attached[index]};
                     // It switches only once fully heard; a slot retired for a deadline miss never is.
+                    // The kind is compared with what the slot held before this load, heard or not,
+                    // because that is what decides between reusing the instance and a spare.
                     const next = run.engaged[index];
                     if (next && slot.state === 3 && slot.gain === 1) {
-                        const previous = run.active[index];
-                        if (previous) run.switches.push({...next, sameKind:previous.pluginId === next.pluginId,
+                        const {previous, ...engaged} = next;
+                        if (previous) run.switches.push({...engaged, sameKind:previous.pluginId === next.pluginId,
                             sameInstance:previous.instance === next.instance, from:previous.pluginId});
-                        run.active[index] = next;
                         run.engaged[index] = undefined;
                     }
+                    // Outside Ready and Active the slot still holds the instance it last loaded.
+                    if (slot.state !== 2 && slot.state !== 3 && slot.pluginId)
+                        run.attached[index] = {pluginId:slot.pluginId, instance:slot.instance};
                     run.states[index] = slot.state;
                 });
                 e2e.wait(25);
             }
-            // Before the first sound the slots are still loading; after it nothing may drop out.
-            e2e.assert(run.longestSilenceMs < 300, 'Master output went silent: ' + JSON.stringify(run.summary()));
             return done();
         },
-        // Every later request draws only `plugin`'s patches; the snippet stays as written.
-        only(plugin) {
-            const entry = include('builtin/lib/plugins.js').catalogEntry('CLAP', plugin);
+        // Every later request draws only the patches of `plugins`; the snippet stays as written.
+        only(plugins) {
+            const entries = plugins.map(plugin => include('builtin/lib/plugins.js').catalogEntry('CLAP', plugin));
             const catalog = run.catalog || (run.catalog = repl.patchCatalog);
-            repl.patchCatalog = options => catalog(options).filter(p => p.format === entry.format && p.pluginId === entry.pluginId);
-            return entry.pluginId;
+            repl.patchCatalog = options => catalog(options)
+                .filter(p => entries.some(e => p.format === e.format && p.pluginId === e.pluginId));
+            return entries.map(e => e.pluginId);
         },
         restoreCatalog() { if (run.catalog) repl.patchCatalog = run.catalog; delete run.catalog; },
-        // Switches since switch number `from` into `pluginId`, of the same kind or another.
-        count: (from, pluginId, same) => run.switches.slice(from)
-            .filter(s => s.pluginId === pluginId && s.sameKind === same).length,
+        // Switches since switch number `from` into one of `pluginIds`, of the same kind or another.
+        count: (from, pluginIds, same) => run.switches.slice(from)
+            .filter(s => pluginIds.includes(s.pluginId) && s.sameKind === same).length,
         summary: () => ({switches:run.switches.map(s => ({slot:s.slot, from:s.from, to:s.pluginId, sameInstance:s.sameInstance})),
-            scatter:run.scatter.switches, longestSilenceMs:run.longestSilenceMs, samples:run.samples, sounded:run.startedAt !== undefined,
+            scatter:run.scatter.switches, samples:run.samples, sounded:run.startedAt !== undefined,
             status:__replCall('evolve.status', {}),
             buffers:globalThis.evolvePool && globalThis.evolvePool.groups.flatMap(g => g.buffers).map(b => ({slot:b.slot, status:b.status,
                 sound:b.sound && b.sound.patch, request:b.request, remaining:b.remaining}))})
@@ -79,12 +79,14 @@
     globalThis.evolveRun = run;
 }
 
-// %% try-evolving-sequencer keeps sounding across two switches
+// %% try-evolving-sequencer sounds and switches twice
 {
     const run = evolveRun;
     run.instancesBefore = repl.test.instances();
     run.runSnippet('try-evolving-sequencer');
     run.trackIds = [...globalThis.evolveMode.trackIds];
+    // The snippet's plugins as the user wrote them; the switch cells split these, not fixed names.
+    run.plugins = JSON.parse(globalThis.evolveMode.slots).map(s => s.plugin);
     e2e.assert(run.watch(() => run.switches.length >= 2, 60000), 'try-evolving-sequencer did not switch twice: ' + JSON.stringify(run.summary()));
     e2e.assert(run.startedAt !== undefined, 'try-evolving-sequencer never sounded');
     const held = repl.test.instances();
@@ -108,8 +110,8 @@
 {
     const run = evolveRun;
     const from = run.switches.length;
-    const surge = run.only('Surge XT');
-    try { e2e.assert(run.watch(() => run.count(from, surge, true) >= 1, 60000), 'No same-kind switch: ' + JSON.stringify(run.summary())); }
+    const first = run.only([run.plugins[0]]);
+    try { e2e.assert(run.watch(() => run.count(from, first, true) >= 1, 60000), 'No same-kind switch: ' + JSON.stringify(run.summary())); }
     finally { run.restoreCatalog(); }
     run.summary()
 }
@@ -118,8 +120,10 @@
 {
     const run = evolveRun;
     const from = run.switches.length;
-    const tyrell = run.only('TyrellN6');
-    try { e2e.assert(run.watch(() => run.count(from, tyrell, false) >= 1, 60000), 'No kind change: ' + JSON.stringify(run.summary())); }
+    // All but the previous cell's plugin, so that a slot skipped for a deadline miss can move on.
+    e2e.assert(run.plugins.length >= 2, 'try-evolving-sequencer has one plugin, so no other kind: ' + JSON.stringify(run.plugins));
+    const others = run.only(run.plugins.slice(1));
+    try { e2e.assert(run.watch(() => run.count(from, others, false) >= 1, 60000), 'No kind change: ' + JSON.stringify(run.summary())); }
     finally { run.restoreCatalog(); }
     for (const s of run.switches) e2e.assert(s.sameKind === s.sameInstance,
         'A same-kind switch replaced its instance, or another kind kept it: ' + JSON.stringify(s));

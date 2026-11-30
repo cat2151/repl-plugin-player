@@ -52,6 +52,79 @@ static void update_preview_midi(uapmd::SequencerEngine& engine, const choc::valu
     });
 }
 
+// Replaces a MIDI clip's whole event stream (any size and ticks) and removes the listed
+// clips of the same track in one exclusive section, releasing held voices while playing.
+static void replace_midi_clip(uapmd::SequencerEngine& engine, const choc::value::Value& args) {
+    const auto& view = engine.document().view();
+    const auto track = view.getTrack(args["trackId"].get<std::string>());
+    if (!track || track->trackIndex < 0)
+        throw std::runtime_error("Invalid MIDI clip track");
+    const auto index = track->trackIndex;
+    const auto clipOn = [&](const std::string& id) {
+        const auto clip = view.getClip(id);
+        if (!clip || clip->trackIndex != index)
+            throw std::runtime_error("Invalid MIDI clip: " + id);
+        return clip->clipNumericId;
+    };
+    const auto clipId = clipOn(args["clipId"].get<std::string>());
+    const auto duration = args["durationSamples"].get<int64_t>();
+    if (duration <= 0)
+        throw std::runtime_error("Invalid MIDI clip duration");
+    std::vector<int32_t> removed;
+    const auto removeIds = args["removeClipIds"];
+    if (removeIds.isArray())
+        for (uint32_t i = 0; i < removeIds.size(); ++i) {
+            const auto id = clipOn(removeIds[i].get<std::string>());
+            if (id == clipId)
+                throw std::runtime_error("Cannot remove the replaced MIDI clip");
+            removed.push_back(id);
+        }
+
+    std::vector<uapmd_ump_t> words;
+    std::vector<uint64_t> ticks;
+    const auto events = args["events"];
+    if (!events.isArray())
+        throw std::runtime_error("Expected a list of MIDI events");
+    uint64_t previousTick = 0;
+    for (uint32_t i = 0; i < events.size(); ++i) {
+        const auto event = events[i];
+        const auto tick = event["tick"].get<int64_t>();
+        const auto eventWords = event["words"];
+        if (tick < 0 || static_cast<uint64_t>(tick) < previousTick)
+            throw std::runtime_error("MIDI events must be in tick order");
+        if (!eventWords.isArray() || eventWords.size() == 0)
+            throw std::runtime_error("Invalid MIDI event words");
+        const auto first = eventWords[0].get<int64_t>();
+        if (first < 0 || first > UINT32_MAX
+            || static_cast<int>(eventWords.size()) != std::max(1, umppi::Ump(static_cast<uint32_t>(first)).getSizeInInts()))
+            throw std::runtime_error("MIDI event words do not match the UMP type");
+        for (uint32_t w = 0; w < eventWords.size(); ++w) {
+            const auto word = eventWords[w].get<int64_t>();
+            if (word < 0 || word > UINT32_MAX)
+                throw std::runtime_error("Invalid UMP word");
+            words.push_back(static_cast<uapmd_ump_t>(word));
+            ticks.push_back(static_cast<uint64_t>(tick));
+        }
+        previousTick = static_cast<uint64_t>(tick);
+    }
+
+    auto& timeline = engine.timeline();
+    constexpr auto internal = uapmd::ProjectMutationOrigin::Internal;
+    // Same exclusive section and flush as update_preview_midi: queued events of the old
+    // streams are dropped and voices they started are released.
+    engine.resetTrackProcessingState(index, false, [&] {
+        for (const auto id : removed)
+            if (!timeline.removeClipFromTrack(index, id, internal))
+                throw std::runtime_error("Could not remove MIDI clip");
+        if (!timeline.replaceMidiClipContent(index, clipId, std::move(words), std::move(ticks), internal))
+            throw std::runtime_error("Could not replace MIDI clip");
+        engine.commands().resizeClip(index, clipId, duration, internal);
+        if (engine.isPlaybackActive())
+            for (const auto& [id, node] : engine.tracks()[index]->graph().plugins())
+                node->requestStopFlush();
+    });
+}
+
 // Bridge the document's bulk MIDI and mixer operations to the control script.
 static choc::value::Value timeline_preview_operation(
     uapmd::SequencerEngine& engine, const std::string& api, const choc::value::Value& args) {
@@ -60,6 +133,10 @@ static choc::value::Value timeline_preview_operation(
     constexpr auto internal = uapmd::ProjectMutationOrigin::Internal;
     if (api == "timeline.updatePreviewMidi") {
         update_preview_midi(engine, args);
+        return {};
+    }
+    if (api == "timeline.replaceMidiClip") {
+        replace_midi_clip(engine, args);
         return {};
     }
     if (api == "timeline.copyPreviewTrack" || api == "timeline.removePreviewTrack"

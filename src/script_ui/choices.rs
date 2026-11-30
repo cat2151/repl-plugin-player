@@ -25,24 +25,7 @@ impl Choices {
         let fields = fields
             .iter()
             .map(|field| {
-                let options = field["options"]
-                    .as_array()
-                    .filter(|values| !values.is_empty() && values.len() <= 32)
-                    .ok_or(t("ui_widgets"))?
-                    .iter()
-                    .map(|value| {
-                        value
-                            .as_str()
-                            .filter(|text| !text.is_empty() && text.len() <= 4096)
-                            .map(str::to_owned)
-                            .ok_or(t("ui_widgets"))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                let value = field["value"]
-                    .as_u64()
-                    .and_then(|value| usize::try_from(value).ok())
-                    .filter(|&value| value < options.len())
-                    .ok_or(t("ui_widgets"))?;
+                let (options, value) = options(field)?;
                 Ok(Choice {
                     label: string(field, "label")?,
                     options,
@@ -59,11 +42,39 @@ impl Choices {
     }
 }
 
-fn scroll_choice(response: &egui::Response, field: &mut Choice) {
+/// The `options` of a choice and the index of its selected `value`.
+pub(super) fn options(field: &Value) -> Result<(Vec<String>, usize), String> {
+    let options = field["options"]
+        .as_array()
+        .filter(|values| !values.is_empty() && values.len() <= 32)
+        .ok_or(t("ui_widgets"))?
+        .iter()
+        .map(|value| {
+            value
+                .as_str()
+                .filter(|text| !text.is_empty() && text.len() <= 4096)
+                .map(str::to_owned)
+                .ok_or(t("ui_widgets"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let value = field["value"]
+        .as_u64()
+        .and_then(|value| usize::try_from(value).ok())
+        .filter(|&value| value < options.len())
+        .ok_or(t("ui_widgets"))?;
+    Ok((options, value))
+}
+
+/// Steps `value` through `count` options by the mouse wheel over a closed dropdown.
+/// The vertical scroll over it is the dropdown's, so a scroll area around it stays put.
+pub(super) fn scroll_choice(response: &egui::Response, value: &mut usize, count: usize) {
     if !response.enabled() || !response.container_hovered() {
         return;
     }
-    let previous = field.value;
+    response
+        .ctx
+        .input_mut(|input| input.smooth_scroll_delta.y = 0.0);
+    let previous = *value;
     response.ctx.input(|input| {
         for event in &input.events {
             if let egui::Event::MouseWheel {
@@ -73,14 +84,14 @@ fn scroll_choice(response: &egui::Response, field: &mut Choice) {
             } = event
             {
                 if delta.y > 0.0 {
-                    field.value = field.value.saturating_sub(1);
+                    *value = value.saturating_sub(1);
                 } else if delta.y < 0.0 {
-                    field.value = (field.value + 1).min(field.options.len() - 1);
+                    *value = (*value + 1).min(count - 1);
                 }
             }
         }
     });
-    if field.value != previous {
+    if *value != previous {
         response.ctx.request_repaint();
     }
 }
@@ -158,7 +169,11 @@ pub(crate) fn show(ctx: &egui::Context) {
                                     }
                                 });
                             if combo.inner.is_none() {
-                                scroll_choice(&combo.response, field);
+                                scroll_choice(
+                                    &combo.response,
+                                    &mut field.value,
+                                    field.options.len(),
+                                );
                             }
                             if first_frame && index == 0 {
                                 combo.response.request_focus();

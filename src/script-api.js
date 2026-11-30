@@ -327,7 +327,11 @@ repl.patchBrowser = {
 };
 
 repl.ui = {
+    // Widgets: label, slider and checkbox with binding:{instanceId, parameterId}, and
+    // choice with options:[text...], value (index) and segmented (buttons in a row).
     show: function(definition) { return __replCall('ui.show', {definition:definition}); },
+    // {open, values}: values maps each choice widget's id to its selected index.
+    poll: function(id) { return __replCall('ui.poll', {id:id}); },
     close: function(id) { return __replCall('ui.close', {id:id}); },
     // True if the view is already active. Otherwise save it for next startup and show the notice after saving.
     enableExtension: function(view, notice) { return __replCall('ui.enableExtension', {view, notice}); },

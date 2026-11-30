@@ -27,6 +27,7 @@
 
 # build の境界
 - repo の中の exe（`target/release` など）は `.js`・`.toml` を disk から読むので（判定は `src/resources.rs` の `source_root` 1本）、それだけを変えたときは build しない。build が要るのは `.rs`・`uapmd-host/` を変えたときだけ。理由: JS を調べたり直したりするたびに release build を回すのが一番の無駄。
+- ただし `locales/*.toml` の key を足す・消すときは build が要る。理由: exe は起動時に key の集合が build 時と同じかを検査し、違うと `translation keys do not match this executable` で exit 1 する（`src/i18n/catalog.rs`）。
 - JS は `.js` ファイルに書き、Rust の文字列に JS のシナリオを書かない。E2E の JS は `tests/e2e/<case>.js`・`patches/uapmd/*/<case>.js` の cell に書き、検査が Rust の case も cell を title で引く（`src/e2e_script.rs`）。理由: Rust に書いた JS は、直すたびに build が要る。
 
 # Codexへ

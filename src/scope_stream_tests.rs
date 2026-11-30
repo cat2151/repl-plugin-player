@@ -37,22 +37,14 @@ fn graph_windows_share_sample_boundaries_across_subscriptions_and_gaps() {
     assert_eq!(recovered[0].first_sample, 5 * MIX_STEP);
 }
 
-/// A pitched window moves by whole cycles: one cycle of a low note, and as many as make
-/// at least 1/120 s for a high one, never more than its four.
+/// A sub two octaves below the note repeats every four cycles of the note, so a shorter
+/// step alternates between its phases.
 #[test]
-fn pitched_windows_move_by_whole_cycles() {
-    let bass = crate::scope_trigger::width(48_000, 33);
-    assert_eq!(
-        step(48_000, bass, false),
-        (bass as f64 / 4.0).round() as usize
-    );
-    let a3 = crate::scope_trigger::width(48_000, 57);
-    assert_eq!(
-        step(48_000, a3, false),
-        (a3 as f64 / 4.0 * 2.0).round() as usize
-    );
-    let a4 = crate::scope_trigger::width(48_000, 69);
-    assert_eq!(step(48_000, a4, false), a4);
+fn pitched_windows_move_by_their_four_cycles() {
+    for note in [33, 44, 57, 69] {
+        let width = crate::scope_trigger::width(48_000, note);
+        assert_eq!(step(48_000, width, false), width, "note {note}");
+    }
 }
 
 #[test]
@@ -79,6 +71,23 @@ fn pitched_graph_tap_acquires_drift_correction_after_silence() {
     assert_eq!(frames[0].samples.len(), width);
     assert_eq!(frames[0].shift_samples, 0.0);
     assert!(frames.iter().any(|frame| frame.shift_samples.abs() > 0.01));
+}
+
+/// A new note aligns to the phase of the previous one, as on the selected-plugin scope.
+#[test]
+fn pitched_graph_tap_keeps_phase_reference_across_note_change() {
+    let mut stream = Stream::new(8_000, true);
+    let first_width = crate::scope_trigger::width(8_000, 69) as u64;
+    let warmed = feed(&mut stream, 0, 69, 0, first_width as usize * 8);
+    assert!(!warmed.is_empty());
+    let next = feed(
+        &mut stream,
+        0,
+        70,
+        first_width * 8,
+        crate::scope_trigger::width(8_000, 70) * 4,
+    );
+    assert_ne!(next[0].shift_samples, 0.0);
 }
 
 fn feed(stream: &mut Stream, epoch: u64, note: u8, serial: u64, count: usize) -> Vec<Display> {

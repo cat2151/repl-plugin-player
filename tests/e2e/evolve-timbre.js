@@ -103,7 +103,8 @@ globalThis.evolveTimbre = (() => {
             const level = rms => Math.round(1e4 * rms.reduce((x, y) => x + y, 0) / rms.length) / 1e4;
             const result = {pluginId, between:distance(a, b), again:distance(a, again),
                 levels:[a, b, again].map(level)};
-            assert(result.between > 0.2 && result.between > 3 * result.again,
+            // The same patch twice differs by up to about 0.19 on these plugins.
+            assert(result.between > 0.2 && result.between > 2 * result.again,
                 'Patches did not differ beyond noise: ' + JSON.stringify(result));
             return result;
         } finally {

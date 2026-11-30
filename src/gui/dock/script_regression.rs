@@ -1,6 +1,8 @@
 //! `--e2e dock-script-ui`: a `repl.ui` window starts in its own window, goes into the
-//! tree by its button, moves the real plugin parameter by its slider as a tab, goes
-//! back out by the tab menu, and is gone after `repl.ui.close` and after its tab's ×.
+//! tree by its button, moves the real plugin parameter by its slider and picks its
+//! choices by click and by the wheel over the closed dropdown (read back by
+//! `repl.ui.poll`; the wheel there does not scroll the tab) as a tab, goes back out by
+//! the tab menu, and is gone after `repl.ui.close` and after its tab's ×.
 //! The test-owned cells are `tests/e2e/dock-script-ui.js`.
 use super::{
     harness::{Harness, DEFAULT},
@@ -87,6 +89,76 @@ fn slider(harness: &mut Harness) -> Result<(Binding, f64), String> {
     Ok((binding, value))
 }
 
+fn poll(harness: &mut Harness, script: &Script) -> Result<serde_json::Value, String> {
+    let polled = control(harness)?.eval(script.cell("poll")?, "E2E choice poll")?;
+    serde_json::from_str(&polled).map_err(|e| e.to_string())
+}
+
+/// One wheel notch over `text`, then the frames its smoothed scroll takes; the top of
+/// the choice's label after them.
+fn wheel(harness: &mut Harness, text: &str, y: f32) -> Result<f32, String> {
+    let at = harness
+        .text(text)
+        .ok_or(format!("{text:?} is not drawn"))?
+        .center();
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, y),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    };
+    harness.frame(DEFAULT, vec![egui::Event::PointerMoved(at), wheel]);
+    for _ in 0..30 {
+        harness.frame(DEFAULT, vec![]);
+    }
+    Ok(harness
+        .text("e2e-key")
+        .ok_or("the choice is not drawn")?
+        .top())
+}
+
+/// Picks the segmented option and a dropdown item in the tab by click, steps the closed
+/// dropdown back and forth by the wheel, and `repl.ui.poll` reports them. The tab is
+/// taller than it shows: the wheel down over the dropdown leaves its scroll alone, and
+/// over a label scrolls it.
+fn pick(harness: &mut Harness, script: &Script) -> Result<serde_json::Value, String> {
+    for text in ["e2e-down", "e2e-c", "e2e-e"] {
+        harness.click_text(text, PointerButton::Primary)?;
+    }
+    let expect = |polled: serde_json::Value, key: u64| {
+        let expected = serde_json::json!({"open": true, "values": {"key": key, "type": 1}});
+        if polled == expected {
+            Ok(polled)
+        } else {
+            Err(format!("the tab's choices polled {polled}, not {expected}"))
+        }
+    };
+    let top = harness
+        .text("e2e-key")
+        .ok_or("the choice is not drawn")?
+        .top();
+    wheel(harness, "e2e-e", 1.0)?;
+    expect(poll(harness, script)?, 1)?;
+    let after_dropdown = wheel(harness, "e2e-d", -1.0)?;
+    let polled = expect(poll(harness, script)?, 2)?;
+    if after_dropdown != top {
+        return Err(format!(
+            "the wheel over the dropdown scrolled the tab: {top} -> {after_dropdown}"
+        ));
+    }
+    let after_label = wheel(harness, "e2e-filler 0", -1.0)?;
+    if after_label >= top {
+        return Err(format!(
+            "the wheel over a label did not scroll the tab: {top} -> {after_label}"
+        ));
+    }
+    expect(poll(harness, script)?, 2)?;
+    Ok(serde_json::json!({
+        "polled": polled, "top": top, "afterDropdown": after_dropdown, "afterLabel": after_label
+    }))
+}
+
 fn drag(
     harness: &mut Harness,
     script: &Script,
@@ -111,6 +183,7 @@ fn drag(
     if (changed - original).abs() < 1e-8 {
         return Err("the tab's slider did not change the plugin parameter".into());
     }
+    let picked = pick(harness, script)?;
     harness.float(&Pane::Script(ID.into()))?;
     if place(harness) != (false, true) {
         return Err(format!(
@@ -139,6 +212,6 @@ fn drag(
     }
     control(harness)?.log.event(
         "dock_script_ui_acceptance",
-        serde_json::json!({"original": original, "pointerValue": changed}),
+        serde_json::json!({"original": original, "pointerValue": changed, "picked": picked}),
     )
 }

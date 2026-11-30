@@ -5,19 +5,18 @@ use crate::scope_capture::{Sample, GRAPH_OUTPUT, UNPITCHED};
 use crate::scope_drift::Drift;
 use crate::scope_trigger;
 
-/// Windows start this often when the pitch allows, twice a 60 Hz display, so each of its
-/// frames has a new one. A pitched window moves by whole cycles, so its phase stays.
+/// Unpitched windows start this often, twice a 60 Hz display, so each of its frames has a
+/// new one.
 const WINDOWS_PER_SECOND: f64 = 120.0;
 
-/// How far each window starts after the previous one; never more than its `width`.
+/// How far each window starts after the previous one. A pitched window moves by its whole
+/// four cycles, so a sound an octave or two below its note keeps its phase (ADR 0041).
 fn step(rate: u32, width: usize, unpitched: bool) -> usize {
-    let interval = f64::from(rate) / WINDOWS_PER_SECOND;
-    if unpitched {
-        return (interval.ceil() as usize).clamp(1, width);
+    if !unpitched {
+        return width;
     }
-    let period = width as f64 / 4.0;
-    let cycles = (interval / period).ceil().clamp(1.0, 4.0);
-    ((cycles * period).round() as usize).clamp(1, width)
+    let interval = f64::from(rate) / WINDOWS_PER_SECOND;
+    (interval.ceil() as usize).clamp(1, width)
 }
 
 pub struct Stream {
@@ -66,11 +65,6 @@ impl Stream {
         if self.key != Some(key) {
             self.samples.clear();
             self.key = Some(key);
-            if self.graph {
-                self.boundary.reset();
-                self.drift.reset();
-                self.graph_locked = false;
-            }
         }
         let unpitched = matches!(note, UNPITCHED | GRAPH_OUTPUT);
         let width = if unpitched {
