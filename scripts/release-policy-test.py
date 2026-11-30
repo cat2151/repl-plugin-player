@@ -33,10 +33,12 @@ def main():
     assert jobs['publish']['if'] == "github.event_name == 'schedule' || inputs.publish"
     assert 'always()' not in jobs['publish']['if'] # Failed build cannot publish/delete.
     source = next(s['run'] for s in jobs['resolve']['steps'] if s.get('id') == 'changed')
-    actions = [s for job in jobs.values() for s in job['steps'] if 'uses' in s]
-    siblings = {s.get('with', {}).get('repository') for s in actions}
-    assert {'atsushieno/uapmd', 'cat2151/clap-mml-render-tui', 'cat2151/cat-plugin-player'} <= siblings
-    assert 'cat2151/clap-mml-play-server' not in siblings
+    checkouts = [s['with'] for s in jobs['build']['steps'] if s.get('uses', '').startswith('actions/checkout@')]
+    siblings = {checkout.get('repository'): checkout for checkout in checkouts}
+    assert {'atsushieno/uapmd', 'cat2151/clap-mml-render-tui', 'cat2151/cat-plugin-player'} <= siblings.keys()
+    assert siblings['cat2151/clap-mml-play-server']['path'] == 'clap-mml-play-server'
+    assert siblings['cat2151/clap-mml-play-server']['ref'] == '${{ needs.resolve.outputs.server }}'
+    assert jobs['resolve']['outputs']['server'] == '${{ steps.refs.outputs.server }}'
     bash = git_bash() if os.name == 'nt' else shutil.which('bash')
     with tempfile.TemporaryDirectory(prefix='repl-release-policy-') as temporary:
         directory = Path(temporary)

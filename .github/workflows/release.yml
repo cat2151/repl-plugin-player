@@ -1,6 +1,6 @@
 # Builds the Windows x64 release zip (VC++ runtime linked statically).
 # schedule:          build, check and (re)create the GitHub Release v<Cargo.toml version>, replacing an existing one.
-#                    Skips build and publish when the three commits equal those of the published release.
+#                    Skips build and publish when all build-input commits equal those of the published release.
 # workflow_dispatch: always builds. publish=false builds and checks only, keeping the zip as a run artifact;
 #                    publish=true also publishes.
 # See ../cat-plugin-player/docs/adr/0023-static-crt-release-build.md.
@@ -33,6 +33,7 @@ jobs:
       uapmd: ${{ steps.refs.outputs.uapmd }}
       tui: ${{ steps.refs.outputs.tui }}
       player: ${{ steps.refs.outputs.player }}
+      server: ${{ steps.refs.outputs.server }}
       build: ${{ steps.changed.outputs.build }}
     steps:
       - uses: actions/checkout@v7
@@ -48,12 +49,14 @@ jobs:
           uapmd=$(main_sha atsushieno/uapmd)
           tui=$(main_sha cat2151/clap-mml-render-tui)
           player=$(main_sha cat2151/cat-plugin-player)
+          server=$(main_sha cat2151/clap-mml-play-server)
           {
             echo "version=$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['package']['version'])")"
             echo "uapmd=$uapmd"
             echo "tui=$tui"
             echo "player=$player"
-            echo "inputs=<!-- build-inputs repl=$GITHUB_SHA clap-mml-render-tui=$tui cat-plugin-player=$player uapmd=$uapmd -->"
+            echo "server=$server"
+            echo "inputs=<!-- build-inputs repl=$GITHUB_SHA clap-mml-render-tui=$tui cat-plugin-player=$player clap-mml-play-server=$server uapmd=$uapmd -->"
           } >> "$GITHUB_OUTPUT"
       # The notes carry this line, so the next scheduled run can tell whether anything changed.
       - name: Compare with the published release
@@ -90,6 +93,7 @@ jobs:
           UAPMD: ${{ steps.refs.outputs.uapmd }}
           TUI: ${{ steps.refs.outputs.tui }}
           PLAYER: ${{ steps.refs.outputs.player }}
+          SERVER: ${{ steps.refs.outputs.server }}
           INPUTS: ${{ steps.refs.outputs.inputs }}
         shell: python
         run: |
@@ -99,6 +103,7 @@ jobs:
           commits = [f'- repl-plugin-player: {env["GITHUB_SHA"]}',
                      f'- clap-mml-render-tui: {env["TUI"]}',
                      f'- cat-plugin-player（`shared/` のソースだけを使う）: {env["PLAYER"]}',
+                     f'- clap-mml-play-server: {env["SERVER"]}',
                      f'- uapmd（atsushieno/uapmd の main）: {env["UAPMD"]}',
                      f'  - 手元で確認した uapmd {env["UAPMD_VERIFIED_SHA"]} と{verified}']
           template = string.Template(pathlib.Path('.github/release-notes.md').read_text(encoding='utf-8'))
@@ -138,6 +143,11 @@ jobs:
           repository: cat2151/clap-mml-render-tui
           ref: ${{ needs.resolve.outputs.tui }}
           path: clap-mml-render-tui
+      - uses: actions/checkout@v7
+        with:
+          repository: cat2151/clap-mml-play-server
+          ref: ${{ needs.resolve.outputs.server }}
+          path: clap-mml-play-server
       # src/ reads the resident protocol from its shared/ sources (#[path]).
       - uses: actions/checkout@v7
         with:
