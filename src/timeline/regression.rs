@@ -25,20 +25,26 @@ fn mutate(app: &mut Control, script: &Script, title: &str) -> Result<(), String>
 pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     let initial = app.read_timeline()?;
     let view = super::projection::project(&initial);
-    if view.tracks.len() != 1 || view.tracks[0].plugins.is_empty() {
-        return Err("Unused bootstrap tracks leaked into the piano rolls".into());
+    if view.tracks.len() != 3
+        || view.tracks[0].plugins.is_empty()
+        || !view.tracks[1..]
+            .iter()
+            .all(super::projection::Track::is_empty)
+    {
+        return Err("Expected one instrument track and two empty startup tracks".into());
     }
     mutate(app, script, "add a track")?;
     let added = app.read_timeline()?;
     let view = super::projection::project(&added);
-    if view.tracks.len() != 2 {
-        return Err("Explicit empty track was hidden".into());
-    }
-    let added_id = view.tracks[1].id.clone();
+    let added_track = view.tracks.get(3).filter(|track| track.is_empty());
+    let added_id = added_track
+        .ok_or("Explicit empty track was hidden")?
+        .id
+        .clone();
     mutate(app, script, "remove track 1")?;
     let moved = app.read_timeline()?;
     let view = super::projection::project(&moved);
-    if view.tracks.len() != 2 || view.tracks[1].id != added_id || view.tracks[1].index != 2 {
+    if view.tracks.len() != 3 || view.tracks[2].id != added_id || view.tracks[2].index != 2 {
         return Err("Explicit empty track lost its identity after reindexing".into());
     }
     app.run(script.cell("chord at beat one")?)?;
@@ -126,12 +132,8 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
         return Err("Disabling transport loop removed ordinary clips".into());
     }
     app.run(script.cell("loop on track 1")?)?;
-    if super::projection::project(&app.read_timeline()?)
-        .tracks
-        .len()
-        != 3
-    {
-        return Err("Loop-only track was hidden".into());
+    if super::projection::project(&app.read_timeline()?).tracks[1].is_empty() {
+        return Err("The loop track still appeared empty".into());
     }
     app.run(script.cell("clear the loop")?)?;
     if super::projection::project(&app.read_timeline()?)
@@ -139,7 +141,7 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
         .len()
         != 3
     {
-        return Err("Previously used loop track vanished when its notes were cleared".into());
+        return Err("A track vanished when looping was disabled".into());
     }
     app.run(script.cell("live sequence projection")?)?;
     let view = super::projection::project(&app.read_timeline()?);

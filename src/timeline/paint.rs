@@ -1,3 +1,4 @@
+use super::notes::pitch_name;
 use super::projection::{Clip, Track, View};
 use super::{audio, RECORDING_COLOR};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind};
@@ -10,19 +11,11 @@ const AUDIO_HEIGHT: f32 = 44.0;
 const AUDIO_COLOR: Color32 = Color32::from_rgb(48, 170, 169);
 
 fn track_height(track: &Track) -> f32 {
-    if track.audio_only() {
-        AUDIO_HEIGHT
-    } else {
-        (track.high - track.low + 1) as f32 * SEMITONE
+    match (track.is_empty(), track.audio_only()) {
+        (true, _) => 0.0,
+        (_, true) => AUDIO_HEIGHT,
+        _ => (track.high - track.low + 1) as f32 * SEMITONE,
     }
-}
-
-pub fn pitch_name(pitch: u8) -> String {
-    format!(
-        "{}{}",
-        ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][pitch as usize % 12],
-        pitch as i32 / 12 - 1
-    )
 }
 
 pub fn show(ui: &mut egui::Ui, view: &View) {
@@ -113,7 +106,7 @@ pub fn show(ui: &mut egui::Ui, view: &View) {
                     egui::pos2(pinned_left, roll.top()),
                     egui::pos2(pinned_left + KEYS, roll.bottom()),
                 );
-                if !track.audio_only() {
+                if roll.height() > 0.0 && !track.audio_only() {
                     draw_keys(&painter, track, keys);
                 }
                 if let Some((_, path)) = reveal.filter(|(track_id, _)| *track_id == track.id) {
@@ -138,7 +131,11 @@ pub fn show(ui: &mut egui::Ui, view: &View) {
                     egui::pos2(pinned_left, top),
                     egui::pos2(rect.right(), top + HEADER),
                 );
-                let background = ui.visuals().extreme_bg_color;
+                let background = if roll.height() > 0.0 {
+                    ui.visuals().extreme_bg_color
+                } else {
+                    ui.visuals().widgets.noninteractive.bg_fill
+                };
                 painter.rect_filled(header, 0.0, background);
                 let name = if track.sounding.is_some() || track.plugins.is_empty() {
                     format!("Track {}", track.index)
@@ -273,7 +270,7 @@ fn draw_track(
     response: &egui::Response,
     waveforms: &mut audio::Cache,
 ) {
-    if !rect.intersects(painter.clip_rect()) {
+    if rect.height() <= 0.0 || !rect.intersects(painter.clip_rect()) {
         return;
     }
     if !track.audio_only() {

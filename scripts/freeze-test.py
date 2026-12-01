@@ -1,6 +1,6 @@
 """Freeze, edit, unfreeze and restore in a fresh app without audible playback.
 
-Uses isolated LOCALAPPDATA outside the repository; --loop adds audible playback.
+Uses isolated LOCALAPPDATA outside the repository; --loop adds realtime loop checks.
 For audible real-project UX
 checks use patches/uapmd/device-buffer-size/check_playback.py --freeze <archive>.
 """
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--loop', action='store_true', help='Also run audible frozen loop playback')
+    parser.add_argument('--loop', action='store_true', help='Also check realtime frozen loop playback')
     args = parser.parse_args()
     session_type = runpy.run_path(str(ROOT / 'scripts/cli-test.py'))['Session']
     cells = {}

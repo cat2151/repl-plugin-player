@@ -36,6 +36,7 @@ fn draw(samples: &[[f32; 2]]) -> Vec<Pos2> {
                 spectrogram: None,
                 pitches: &[],
             }),
+            track_pitches: &[],
             clips: None,
         };
         extensions.show("builtin/lissajous", ui, &data);

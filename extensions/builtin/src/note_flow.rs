@@ -1,6 +1,9 @@
 //! Notes flow from right to left; the vertical center line is now.
 use eframe::egui::{self, Color32, Rect, Stroke};
-use repl_extension_api::{clips::Note, Frame};
+use repl_extension_api::{
+    clips::{note_span, Note},
+    Frame,
+};
 
 /// Beats shown on each side of now.
 const SPAN: f64 = 4.0;
@@ -103,24 +106,24 @@ fn fifth_color(pitch: u8, tonic: u8, minor: bool) -> Color32 {
 fn visible(notes: &[Note], repeat: Option<(f64, f64)>, now: f64) -> Vec<(&Note, f64, f64)> {
     let (from, to) = (now - SPAN, now + SPAN);
     let mut drawn = Vec::new();
+    let repeat = repeat.filter(|(start, end)| end > start);
     for note in notes {
-        match repeat.filter(|(start, end)| end > start) {
+        let Some((on, off)) = note_span(note.start, note.end, repeat) else {
+            continue;
+        };
+        match repeat {
             Some((start, end)) => {
-                if note.start < start || note.start >= end {
-                    continue;
-                }
                 let length = end - start;
-                let finish = note.end.min(end);
-                let first = ((from - finish) / length).floor() as i64;
-                let last = ((to - note.start) / length).ceil() as i64;
+                let first = ((from - off) / length).floor() as i64;
+                let last = ((to - on) / length).ceil() as i64;
                 for turn in first..=last {
                     let shift = turn as f64 * length;
-                    if note.start + shift < to && finish + shift > from {
-                        drawn.push((note, note.start + shift, finish + shift));
+                    if on + shift < to && off + shift > from {
+                        drawn.push((note, on + shift, off + shift));
                     }
                 }
             }
-            None if note.start < to && note.end > from => drawn.push((note, note.start, note.end)),
+            None if on < to && off > from => drawn.push((note, on, off)),
             None => {}
         }
     }

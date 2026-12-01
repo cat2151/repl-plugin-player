@@ -133,6 +133,45 @@
     return {widget, index, loop:settings.loop, loopEnd:loop, ...found, ...(song ? {song} : {})};
 }
 
+// %% start input test
+({chord}) => {
+    const track = arpeggiator.track;
+    const lib = include('builtin/lib/arpeggiator.js');
+    const state = lib.open(track, {key:0, base:'major', type:'up', octaves:1, offset:0,
+        bpm:120, noteValue:240, velocity:100, progression:chord, loop:'arpeggio'});
+    const clip = () => e2e.clips(track).find(clip => clip.clipId === state.clipId());
+    arpPane.inputTest = {state, clip, chord, scaleEvents:clip().midi.events};
+    arpPane.clipId = state.clipId();
+}
+
+// %% check input
+({stage, value}) => {
+    const test = arpPane.inputTest;
+    const {state, clip, chord, scaleEvents} = test;
+    const polled = repl.ui.poll(state.id);
+    e2e.assert(polled.open && polled.values.progression === value, `Unexpected progression: ${JSON.stringify(polled)}`);
+    e2e.assert(uapmd.timeline.getState().isPlaying, 'Playback stopped during text entry');
+    const {base, progression} = state.settings();
+    const events = clip().midi.events;
+    if (stage === 'draft' || stage === 'scale') {
+        e2e.assert(base === 'major' && progression === value, 'The scale settings changed unexpectedly');
+        e2e.assert(e2e.same(events, scaleEvents), 'The scale clip changed during text entry');
+    } else if (stage === 'mml') {
+        const pitches = events.filter(({words:[word]}) => (word >>> 20 & 15) === 9)
+            .map(({words:[word]}) => word >>> 8 & 127);
+        e2e.assert(base === 'progression' && progression === value, 'The submitted MML did not become active');
+        e2e.assert(e2e.same(pitches, [48, 55, 60, 67]), `Unexpected MML pitches: ${pitches}`);
+        test.mml = progression;
+        test.mmlEvents = events;
+    } else if (stage === 'invalid') {
+        e2e.assert(progression === test.mml && e2e.same(events, test.mmlEvents),
+            'An invalid draft changed the playing progression');
+    } else {
+        e2e.assert(progression === chord && !e2e.same(events, test.mmlEvents),
+            'A valid chord progression did not replace the MML');
+    }
+}
+
 // %% closed
 () => {
     const t = arpPane;

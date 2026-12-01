@@ -1,16 +1,32 @@
-//! The input each extension pane reads, kept across restarts under `pane_inputs` in
-//! `status.json`. Track and plugin IDs are numbered anew each run, so an input is kept by
-//! its place in the project instead.
-use super::Editor;
+//! Persistent input locations and session selections for extension panes.
+use super::{
+    dock::{picker::InputChange, Layout},
+    Editor,
+};
+use crate::graph_scopes::Input as ScopeInput;
+use eframe::egui;
 use repl_extension_api::audio::Direction;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+};
 
-const KEY: &str = "pane_inputs";
+pub(super) const KEY: &str = "pane_inputs";
 
 /// A pane by its view and instance.
 pub(super) type PaneKey = (String, Option<String>);
+pub(super) type Inputs = BTreeMap<PaneKey, Place>;
+
+#[derive(Clone)]
+pub(super) struct Selections {
+    scope: HashMap<PaneKey, ScopeInput>,
+    clips: HashMap<PaneKey, String>,
+    scope_places: HashMap<PaneKey, Place>,
+    clip_places: HashMap<PaneKey, usize>,
+    project_loads: Option<u64>,
+}
 
 /// The track's position in the project and, for an audio pane, the bus on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +45,7 @@ pub(super) struct Port {
 }
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 struct Entry {
     view: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -42,6 +59,37 @@ struct Entry {
     output: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bus: Option<u32>,
+}
+
+pub(super) fn read_layout(value: toml::Value) -> Result<Inputs, String> {
+    let entries: Vec<Entry> = value
+        .try_into()
+        .map_err(|error| format!("{KEY}: {error}"))?;
+    let mut inputs = Inputs::new();
+    for entry in entries {
+        if entry.output.is_some() != entry.bus.is_some()
+            || ((entry.node.is_some() || entry.nth != 0) && entry.bus.is_none())
+            || (entry.nth != 0 && entry.node.is_none())
+        {
+            return Err(format!("{KEY}: invalid port for {}", entry.view));
+        }
+        let (key, place) = entry.place();
+        if inputs.insert(key.clone(), place).is_some() {
+            return Err(format!("{KEY}: duplicate pane {key:?}"));
+        }
+    }
+    Ok(inputs)
+}
+
+pub(super) fn write_layout(inputs: &Inputs) -> String {
+    if inputs.is_empty() {
+        return format!("{KEY} = []\n");
+    }
+    let entries = inputs.iter().map(|(key, place)| {
+        let value = toml::Value::try_from(Entry::new(key, place)).expect("pane input is TOML");
+        format!("  {value},\n")
+    });
+    format!("{KEY} = [\n{}]\n", entries.collect::<String>())
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -89,7 +137,7 @@ pub(super) struct Store {
 
 impl Store {
     /// The places `path` holds. An entry that does not read is skipped.
-    pub fn open(path: Option<PathBuf>) -> (Self, HashMap<PaneKey, Place>, Option<String>) {
+    pub fn open(path: Option<PathBuf>) -> (Self, Inputs, Option<String>) {
         let (items, error) = match path.as_deref().map(crate::status::read) {
             Some(Ok(mut root)) => match root.remove(KEY) {
                 Some(Value::Array(items)) => (items, None),
@@ -105,6 +153,10 @@ impl Store {
         sort(&mut written);
         let places = written.iter().cloned().map(Entry::place).collect();
         (Self { path, written }, places, error)
+    }
+
+    fn places(&self) -> Inputs {
+        self.written.iter().cloned().map(Entry::place).collect()
     }
 
     /// A write that fails is not tried again until the places change.
@@ -127,9 +179,107 @@ impl Store {
 }
 
 impl Editor {
+    pub(super) fn input_selections(&self) -> Selections {
+        Selections {
+            scope: self.scope_panes.selections.clone(),
+            clips: self.clip_panes.selections.clone(),
+            scope_places: self.scope_panes.saved.clone(),
+            clip_places: self.clip_panes.saved.clone(),
+            project_loads: self.project_loads,
+        }
+    }
+
+    pub(super) fn restore_input_selections(&mut self, selections: Selections) {
+        self.scope_panes.saved = selections.scope_places;
+        self.clip_panes.saved = selections.clip_places;
+        if self.project_loads == selections.project_loads {
+            self.scope_panes.selections = selections.scope;
+            self.clip_panes.selections = selections.clips;
+        } else {
+            self.scope_panes.forget_selections();
+            self.clip_panes.forget_selections();
+        }
+        self.follow_input_places();
+    }
+
+    pub(super) fn open_layout_preview(&mut self) -> Result<(), String> {
+        self.follow_input_places();
+        if self.uses_auto_layout() {
+            self.layout.inputs = Some(self.input_places(&self.layout));
+        }
+        self.layout_picker
+            .open(&self.layout, self.layout_file.as_ref())?;
+        self.preview_inputs = Some(self.input_selections());
+        Ok(())
+    }
+
+    pub(super) fn cancel_layout_preview(&mut self) {
+        self.layout_picker.cancel(&mut self.layout);
+        if let Some(original) = self.preview_inputs.take() {
+            self.restore_input_selections(original);
+        }
+    }
+
+    pub(super) fn show_layout_preview(&mut self, ctx: &egui::Context) {
+        let Some(file) = &mut self.layout_file else {
+            return;
+        };
+        match self.layout_picker.show(ctx, &mut self.layout, file) {
+            InputChange::Keep => {}
+            InputChange::Preview => self.load_layout_inputs(),
+            InputChange::Restore => {
+                if let Some(original) = self.preview_inputs.clone() {
+                    self.restore_input_selections(original);
+                }
+            }
+        }
+        if !self.layout_picker.active() {
+            self.preview_inputs = None;
+        }
+    }
+
     /// Takes the places `path` holds; `None` keeps them in memory only.
     pub(super) fn open_pane_inputs(&mut self, path: Option<PathBuf>) {
-        let (store, places, error) = Store::open(path);
+        let (store, _, error) = Store::open(path);
+        self.pane_inputs = store;
+        self.load_layout_inputs();
+        if let Some(error) = error {
+            self.error = error;
+        }
+    }
+
+    pub(super) fn load_layout_inputs(&mut self) {
+        let places = self.inputs_from_source(&self.layout);
+        self.load_input_places(places);
+    }
+
+    pub(super) fn inputs_from_source(&self, layout: &Layout) -> Inputs {
+        let mut places = Inputs::new();
+        if !self.uses_auto_layout() {
+            places = self.pane_inputs.places();
+        }
+        places.extend(
+            layout
+                .inputs
+                .iter()
+                .flatten()
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
+        if self.layout_file.is_some() {
+            retain_layout_panes(&mut places, layout);
+        }
+        places
+    }
+
+    pub(super) fn uses_auto_layout(&self) -> bool {
+        self.layout_file.as_ref().is_some_and(|file| file.is_auto())
+    }
+
+    pub(super) fn load_input_places(&mut self, places: Inputs) {
+        self.scope_panes.forget_selections();
+        self.clip_panes.forget_selections();
+        self.scope_panes.saved.clear();
+        self.clip_panes.saved.clear();
         for (key, place) in places {
             match place.port {
                 Some(_) => self.scope_panes.saved.insert(key, place),
@@ -140,10 +290,7 @@ impl Editor {
                     .map(|_| place),
             };
         }
-        self.pane_inputs = store;
-        if let Some(error) = error {
-            self.error = error;
-        }
+        self.follow_input_places();
     }
 
     /// Points each pane at its input in the last timeline read. A loaded project reuses
@@ -165,11 +312,41 @@ impl Editor {
         (self.clip_panes).follow_places(&self.scope_panes.track_ids);
     }
 
-    pub(super) fn save_pane_inputs(&mut self) {
+    pub(super) fn follow_input_places(&mut self) {
+        self.scope_panes.follow_places();
+        self.clip_panes.follow_places(&self.scope_panes.track_ids);
+    }
+
+    pub(super) fn input_places(&self, layout: &Layout) -> Inputs {
         let scope = (self.scope_panes.saved.iter()).map(|(key, place)| (key, place.clone()));
         let clips =
             (self.clip_panes.saved.iter()).map(|(key, &track)| (key, Place { track, port: None }));
-        if let Err(error) = self.pane_inputs.save(scope.chain(clips)) {
+        let mut places = scope
+            .chain(clips)
+            .map(|(key, place)| (key.clone(), place))
+            .collect();
+        retain_layout_panes(&mut places, layout);
+        places
+    }
+
+    pub(super) fn save_pane_inputs(&mut self, layout: &Layout) {
+        let mut places = self.input_places(layout);
+        if let Some(explicit) = &layout.inputs {
+            // A trial change in config mode should not come back if the override is removed.
+            let saved = self.pane_inputs.places();
+            for key in explicit.keys() {
+                places.remove(key);
+                places.extend(
+                    saved
+                        .get_key_value(key)
+                        .map(|(k, v)| (k.clone(), v.clone())),
+                );
+            }
+        }
+        if let Err(error) = self
+            .pane_inputs
+            .save(places.iter().map(|(key, place)| (key, place.clone())))
+        {
             self.error = error;
         }
     }
@@ -182,6 +359,11 @@ impl Editor {
     }
 }
 
+pub(super) fn retain_layout_panes(inputs: &mut Inputs, layout: &Layout) {
+    let panes = layout.extension_instances();
+    inputs.retain(|(view, id), _| panes.contains(&(view.as_str(), id.as_deref())));
+}
+
 fn sort(entries: &mut [Entry]) {
     entries.sort_by(|a, b| (&a.view, &a.instance).cmp(&(&b.view, &b.instance)));
 }
@@ -189,6 +371,7 @@ fn sort(entries: &mut [Entry]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap as HashMap;
 
     #[test]
     fn places_are_written_when_they_change_and_read_back() {

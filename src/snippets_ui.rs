@@ -5,7 +5,7 @@ use crate::{
 };
 use eframe::egui;
 
-mod filter;
+pub(crate) mod filter;
 use filter::Filter;
 
 #[derive(Default)]
@@ -226,22 +226,6 @@ impl SnippetsPanel {
         if !self.notice.is_empty() {
             ui.label(&*mask(&self.notice));
         }
-        egui::CollapsingHeader::new(crate::i18n::t("m030"))
-            .id_salt("m030")
-            .show(ui, |ui| {
-                ui.label(&*mask(&crate::i18n::render(
-                    "f013",
-                    &[("arg0", format!("{}", self.library.builtin.display()))],
-                )));
-                if let Some(path) = &self.library.user {
-                    ui.label(&*mask(&crate::i18n::render(
-                        "f014",
-                        &[("arg0", format!("{}", path.display()))],
-                    )));
-                }
-                ui.label(crate::i18n::t("m031"));
-                ui.label(crate::i18n::t("m032"));
-            });
     }
 
     #[cfg(test)]
@@ -273,36 +257,69 @@ impl SnippetsPanel {
         // A resting pointer must not take the preview back from the arrow keys.
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let moved = std::mem::replace(&mut self.pointer, pointer) != pointer;
+        let rows: Vec<_> = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, snippet)| self.search.matches(snippet))
+            .map(|(index, snippet)| (index, snippet_label(ui, snippet)))
+            .collect();
+        let spacing = ui.spacing();
+        let row_padding = 2.0 * spacing.button_padding.x + spacing.scroll.allocated_width();
+        let rect = ui.available_rect_before_wrap();
+        let gap = spacing.item_spacing.x.min(rect.width());
+        let list_width = rows
+            .iter()
+            .map(|(_, label)| {
+                label
+                    .clone()
+                    .into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Button,
+                    )
+                    .size()
+                    .x
+                    + row_padding
+            })
+            .fold(0.0, f32::max)
+            .ceil()
+            .min((rect.width() - gap) / 2.0);
+        let preview_left = rect.left() + list_width + gap;
+        let [mut list, mut preview] = [
+            egui::Rect::from_min_max(
+                rect.min,
+                egui::pos2(rect.left() + list_width, rect.bottom()),
+            ),
+            egui::Rect::from_min_max(egui::pos2(preview_left, rect.top()), rect.max),
+        ]
+        .map(|rect| {
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::top_down_justified(egui::Align::LEFT)),
+            );
+            child.set_clip_rect(child.clip_rect().intersect(rect));
+            child.set_width(rect.width());
+            child
+        });
+
         let mut chosen = None;
-        let height = ui.available_height();
-        ui.columns(2, |columns| {
-            for column in columns.iter_mut() {
-                column.set_clip_rect(column.clip_rect().intersect(column.max_rect()));
-            }
+        let height = rect.height();
+        if !rows.is_empty() {
             egui::ScrollArea::vertical()
                 .id_salt("snippets_list")
                 .max_height(height)
                 .auto_shrink([false, false])
-                .show(&mut columns[0], |ui| {
-                    for (index, snippet) in self.entries.iter().enumerate() {
-                        if !self.search.matches(snippet) {
-                            continue;
-                        }
-                        let name = if snippet.group == "Built-in" {
-                            crate::i18n::snippet_name(&snippet.name)
-                        } else {
-                            &snippet.name
-                        };
+                .show(&mut list, |ui| {
+                    for (index, label) in rows {
+                        let snippet = &self.entries[index];
                         let response = ui.add_enabled(
                             ready && !snippet.code.trim().is_empty(),
-                            egui::Button::new(format!(
-                                "{} · {}   | {}",
-                                crate::i18n::group(snippet.group),
-                                name,
-                                crate::i18n::t("insert_run")
-                            ))
-                            .wrap()
-                            .selected(self.preview == Some(index)),
+                            egui::Button::new(label)
+                                .wrap()
+                                .selected(self.preview == Some(index)),
                         );
                         if self.preview == Some(index)
                             && std::mem::take(&mut self.scroll_to_preview)
@@ -318,28 +335,54 @@ impl SnippetsPanel {
                         }
                     }
                 });
-            let ui = &mut columns[1];
-            egui::Frame::new()
-                .fill(crate::syntax_highlight::BACKGROUND)
-                .inner_margin(6.0)
-                .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    egui::ScrollArea::vertical()
-                        .id_salt(("snippet_preview", self.preview))
-                        .max_height((height - 12.0).max(0.0))
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            if let Some(snippet) = self.preview.and_then(|i| self.entries.get(i)) {
-                                ui.label(format!("{}.js", snippet.name));
-                                let job = self.highlight.layout(
-                                    &snippet.code,
-                                    egui::TextStyle::Monospace.resolve(ui.style()),
-                                );
-                                ui.add(egui::Label::new(job).wrap());
-                            }
-                        });
-                });
-        });
+        }
+        let preview_margin = 6.0;
+        egui::Frame::new()
+            .fill(crate::syntax_highlight::BACKGROUND)
+            .inner_margin(preview_margin)
+            .show(&mut preview, |ui| {
+                ui.set_min_width(ui.available_width());
+                egui::ScrollArea::vertical()
+                    .id_salt(("snippet_preview", self.preview))
+                    .max_height((height - 2.0 * preview_margin).max(0.0))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if let Some(snippet) = self.preview.and_then(|i| self.entries.get(i)) {
+                            ui.label(format!("{}.js", snippet.name));
+                            let mut job = self.highlight.layout(
+                                &snippet.code,
+                                egui::TextStyle::Monospace.resolve(ui.style()),
+                            );
+                            // Lay out the code before Label can justify it to the column width.
+                            job.wrap.max_width = ui.available_width();
+                            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+                            ui.label(galley);
+                        }
+                    });
+            });
+        ui.advance_cursor_after_rect(rect);
         chosen
     }
+}
+
+fn snippet_label(ui: &egui::Ui, snippet: &Snippet) -> egui::WidgetText {
+    if snippet.group == "Built-in" {
+        return crate::i18n::snippet_name(&snippet.name).into();
+    }
+    if snippet.group == "User" {
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let mut job = egui::text::LayoutJob::simple(
+            "User · ".to_owned(),
+            font.clone(),
+            ui.visuals().hyperlink_color,
+            f32::INFINITY,
+        );
+        job.append(
+            &snippet.name,
+            0.0,
+            egui::TextFormat::simple(font, egui::Color32::PLACEHOLDER),
+        );
+        return job.into();
+    }
+    snippet.name.as_str().into()
 }

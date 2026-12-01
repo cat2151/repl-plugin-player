@@ -63,9 +63,12 @@ impl Harness {
             |ui| {
                 // The parts of `App::ui` that run the editor's requests.
                 let ctx = ui.ctx().clone();
+                if editor.script_editor.tab_to_editor(&ctx) {
+                    editor.pane_collapse.reveal_editor();
+                }
                 editor.run_key_scripts(&ctx);
                 editor.run_queued(&ctx);
-                editor.dock(ui, editor.snippet_execution.is_pending());
+                editor.dock(ui, editor.snippet_execution.is_pending(), false);
                 editor.snippet_execution.show_overlay(&ctx);
             },
         );

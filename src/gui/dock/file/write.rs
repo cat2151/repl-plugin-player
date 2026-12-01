@@ -3,7 +3,7 @@ use super::{Layout, Pane, VIEWS};
 use eframe::egui;
 use egui_tiles::{Container, LinearDir, Tile, TileId, Tiles};
 
-fn name(pane: &Pane) -> Option<&str> {
+pub(in crate::gui::dock) fn view_name(pane: &Pane) -> Option<&str> {
     match pane {
         Pane::Extension(name) | Pane::ExtensionInstance { name, .. } => Some(name),
         _ => VIEWS.iter().find(|(_, p)| p == pane).map(|(name, _)| *name),
@@ -18,6 +18,9 @@ pub(in crate::gui::dock) fn write(layout: &Layout) -> String {
         .chain(layout.extensions.iter().map(String::as_str))
         .collect();
     let mut text = format!("# view: {}\n", views.join(", "));
+    if let Some(inputs) = &layout.inputs {
+        text += &super::super::pane_inputs::write_layout(inputs);
+    }
     let main = layout
         .seen
         .get(&egui::ViewportId::ROOT)
@@ -84,7 +87,7 @@ fn node(tiles: &Tiles<Pane>, id: TileId, inline: bool) -> Option<String> {
     };
     Some(match tiles.get(id)? {
         Tile::Pane(pane) => {
-            let view = toml::Value::String(name(pane)?.into());
+            let view = toml::Value::String(view_name(pane)?.into());
             match pane {
                 Pane::ExtensionInstance { id, .. } => {
                     let separator = if inline { ", " } else { "\n" };

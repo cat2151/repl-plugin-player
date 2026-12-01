@@ -5,8 +5,16 @@ use eframe::egui;
 const ORIGINAL_ROW: usize = 0;
 const INITIAL_ROW: usize = 1;
 
+mod view;
+
 #[derive(Default)]
 pub(in crate::gui) struct Picker(Option<Session>);
+
+pub(in crate::gui) enum InputChange {
+    Keep,
+    Preview,
+    Restore,
+}
 
 struct Session {
     original: Layout,
@@ -26,6 +34,7 @@ struct NameEdit {
 
 enum Action {
     Browse(Input),
+    TogglePin(usize),
     EditName,
     SaveName,
     CancelName,
@@ -51,16 +60,17 @@ impl Picker {
     ) -> Result<(), String> {
         let source = source.ok_or(t("m064"))?;
         source.check_history()?;
-        let entries = history::entries(&source.history_directory())?;
-        self.0 = Some(Session {
+        let mut session = Session {
             original: layout.clone(),
-            original_timestamp: matching_timestamp(&entries, layout),
-            entries,
+            original_timestamp: None,
+            entries: Vec::new(),
             selected: ORIGINAL_ROW,
             preview_valid: true,
             error: None,
             name_edit: None,
-        });
+        };
+        session.set_entries(history::entries(&source.history_directory())?);
+        self.0 = Some(session);
         Ok(())
     }
 
@@ -79,9 +89,9 @@ impl Picker {
         ctx: &egui::Context,
         layout: &mut Layout,
         source: &mut persist::LayoutFile,
-    ) {
+    ) -> InputChange {
         let Some(session) = &mut self.0 else {
-            return;
+            return InputChange::Keep;
         };
         let title = t("layout_history_title");
         let viewport = egui::ViewportId::from_hash_of("layout_history");
@@ -101,8 +111,12 @@ impl Picker {
         });
         owner::own(super::super::TITLE, &[title.to_owned()]);
         match action {
-            Action::Browse(input) => self.apply_input(input, layout, source),
-            Action::Close => self.cancel(layout),
+            Action::Browse(input) => return self.apply_input(input, layout, source),
+            Action::TogglePin(index) => return session.toggle_pin(index, layout, source),
+            Action::Close => {
+                self.cancel(layout);
+                return InputChange::Restore;
+            }
             Action::EditName => {
                 let session = self.0.as_mut().unwrap();
                 session.name_edit = Some(NameEdit {
@@ -114,7 +128,14 @@ impl Picker {
                 });
                 session.error = None;
             }
-            Action::SaveName => self.0.as_mut().unwrap().save_name(layout, source),
+            Action::SaveName => {
+                let session = self.0.as_mut().unwrap();
+                let before = session.selected;
+                session.save_name(layout, source);
+                if before != ORIGINAL_ROW && session.selected == ORIGINAL_ROW {
+                    return InputChange::Restore;
+                }
+            }
             Action::CancelName => {
                 let session = self.0.as_mut().unwrap();
                 session.name_edit = None;
@@ -122,18 +143,32 @@ impl Picker {
             }
             Action::None => {}
         }
+        InputChange::Keep
     }
 
-    fn apply_input(&mut self, input: Input, layout: &mut Layout, source: &mut persist::LayoutFile) {
+    fn apply_input(
+        &mut self,
+        input: Input,
+        layout: &mut Layout,
+        source: &mut persist::LayoutFile,
+    ) -> InputChange {
         if input.cancel {
             self.cancel(layout);
-            return;
+            return InputChange::Restore;
         }
         let Some(session) = &mut self.0 else {
-            return;
+            return InputChange::Keep;
         };
+        let mut change = InputChange::Keep;
         if input.selected != session.selected {
             session.preview(input.selected, layout);
+            if session.preview_valid {
+                change = if session.selected == ORIGINAL_ROW {
+                    InputChange::Restore
+                } else {
+                    InputChange::Preview
+                };
+            }
         }
         if input.confirm {
             if session.selected == ORIGINAL_ROW {
@@ -145,54 +180,11 @@ impl Picker {
                 }
             }
         }
+        change
     }
 }
 
 impl Session {
-    fn list(&mut self, ui: &mut egui::Ui) -> Action {
-        if ui.input(|input| input.viewport().close_requested()) {
-            return Action::Close;
-        }
-        if let Some(error) = &self.error {
-            ui.colored_label(egui::Color32::LIGHT_RED, &*crate::screen_text::mask(error));
-        }
-        if let Some(edit) = &mut self.name_edit {
-            let action = edit.show(ui);
-            let mut selected = self.selected;
-            ui.add_enabled_ui(false, |ui| self.rows(ui, &mut selected));
-            return action;
-        }
-        let can_edit = self.selected == ORIGINAL_ROW
-            || (self.selected > INITIAL_ROW
-                && self.entries[self.selected - INITIAL_ROW - 1]
-                    .snapshot
-                    .is_ok());
-        let edit = ui.add_enabled(can_edit, egui::Button::new(t("layout_history_edit_name")));
-        if can_edit
-            && (edit.clicked()
-                || ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F2)))
-        {
-            return Action::EditName;
-        }
-        let mut input = ui.input_mut(|input| {
-            let key = egui::Modifiers::NONE;
-            let mut selected = self.selected;
-            if input.consume_key(key, egui::Key::ArrowUp) {
-                selected = selected.saturating_sub(1);
-            }
-            if input.consume_key(key, egui::Key::ArrowDown) {
-                selected = (selected + 1).min(INITIAL_ROW + self.entries.len());
-            }
-            Input {
-                selected,
-                confirm: input.consume_key(key, egui::Key::Enter),
-                cancel: input.consume_key(key, egui::Key::Escape),
-            }
-        });
-        self.rows(ui, &mut input.selected);
-        Action::Browse(input)
-    }
-
     fn original_entry(&self) -> Option<&history::Entry> {
         let timestamp = self.original_timestamp.as_deref()?;
         self.entries
@@ -233,23 +225,9 @@ impl Session {
             Some(entry) => history::rename(&directory, entry, name),
             None => history::name_layout(&directory, &self.original, name),
         }
-        .and_then(|()| history::entries(&directory));
+        .and_then(|()| self.reload_entries(layout, source));
         match result {
-            Ok(entries) => {
-                let selected = current.and_then(|entry| {
-                    entries
-                        .iter()
-                        .position(|updated| updated.timestamp == entry.timestamp)
-                });
-                self.original_timestamp = matching_timestamp(&entries, &self.original);
-                self.entries = entries;
-                if self.selected != ORIGINAL_ROW {
-                    if let Some(index) = selected {
-                        self.selected = index + INITIAL_ROW + 1;
-                    } else {
-                        self.preview(ORIGINAL_ROW, layout);
-                    }
-                }
+            Ok(_) => {
                 self.name_edit = None;
                 self.error = None;
             }
@@ -257,36 +235,62 @@ impl Session {
         }
     }
 
-    fn rows(&self, ui: &mut egui::Ui, selected_row: &mut usize) {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            let labels = [
-                (self.original_name(), t("layout_history_original")),
-                (None, t("layout_history_initial")),
-            ]
-            .into_iter()
-            .chain(
-                self.entries
-                    .iter()
-                    .map(|entry| (entry.name(), entry.timestamp.as_str())),
-            );
-            for (index, (name, fallback)) in labels.enumerate() {
-                let selected = *selected_row == index;
-                let label = match name {
-                    Some(name) if index == ORIGINAL_ROW => {
-                        format!("{}  ·  {fallback}", crate::screen_text::mask(name)).into()
-                    }
-                    Some(name) => crate::screen_text::mask(name),
-                    None => fallback.into(),
-                };
-                let response = ui.selectable_label(selected, label.as_ref());
-                if selected && self.selected != index {
-                    response.scroll_to_me(None);
+    fn toggle_pin(
+        &mut self,
+        index: usize,
+        layout: &mut Layout,
+        source: &persist::LayoutFile,
+    ) -> InputChange {
+        let entry = &self.entries[index];
+        let result = history::set_pinned(&source.history_directory(), entry, !entry.pinned())
+            .and_then(|()| self.reload_entries(layout, source));
+        match result {
+            Ok(change) => {
+                if self.preview_valid {
+                    self.error = None;
                 }
-                if response.clicked() {
-                    *selected_row = index;
-                }
+                change
             }
-        });
+            Err(error) => {
+                self.error = Some(error);
+                InputChange::Keep
+            }
+        }
+    }
+
+    fn reload_entries(
+        &mut self,
+        layout: &mut Layout,
+        source: &persist::LayoutFile,
+    ) -> Result<InputChange, String> {
+        let entries = history::entries(&source.history_directory())?;
+        let selected = self
+            .selected
+            .checked_sub(INITIAL_ROW + 1)
+            .map(|index| self.entries[index].timestamp.clone());
+        self.set_entries(entries);
+        let Some(timestamp) = selected else {
+            return Ok(InputChange::Keep);
+        };
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|entry| entry.timestamp == timestamp)
+        {
+            self.selected = index + INITIAL_ROW + 1;
+            Ok(InputChange::Keep)
+        } else {
+            self.preview(ORIGINAL_ROW, layout);
+            Ok(InputChange::Restore)
+        }
+    }
+
+    /// History is newest first on disk. Keep that order within each pin group.
+    fn set_entries(&mut self, mut entries: Vec<history::Entry>) {
+        self.original_timestamp =
+            history::original_entry(&entries, &self.original).map(|entry| entry.timestamp.clone());
+        entries.sort_by_key(|entry| !entry.pinned());
+        self.entries = entries;
     }
 
     fn preview(&mut self, index: usize, layout: &mut Layout) {
@@ -313,6 +317,15 @@ impl Session {
         self.preview_valid = read.is_ok();
         match read {
             Ok(mut target) => {
+                let mut inputs = target.inputs.take().unwrap_or_else(|| {
+                    if index == INITIAL_ROW {
+                        Default::default()
+                    } else {
+                        self.original.inputs.clone().unwrap_or_default()
+                    }
+                });
+                super::pane_inputs::retain_layout_panes(&mut inputs, &target);
+                target.inputs = Some(inputs);
                 target.main.position = target
                     .main
                     .position
@@ -338,38 +351,6 @@ impl Session {
             Err(error) => self.error = Some(error),
         }
     }
-}
-
-impl NameEdit {
-    fn show(&mut self, ui: &mut egui::Ui) -> Action {
-        if let Some(timestamp) = &self.timestamp {
-            ui.small(timestamp);
-        }
-        let field =
-            ui.add(egui::TextEdit::singleline(&mut self.draft).hint_text(t("layout_history_name")));
-        if std::mem::take(&mut self.focus) {
-            field.request_focus();
-        }
-        let entered = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        let escaped =
-            ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        ui.horizontal(|ui| {
-            let pressed_save = ui.button(t("settings_save")).clicked();
-            let pressed_cancel = ui.button(t("layout_history_cancel_name")).clicked();
-            if escaped || pressed_cancel {
-                Action::CancelName
-            } else if entered || pressed_save {
-                Action::SaveName
-            } else {
-                Action::None
-            }
-        })
-        .inner
-    }
-}
-
-fn matching_timestamp(entries: &[history::Entry], original: &Layout) -> Option<String> {
-    history::original_entry(entries, original).map(|entry| entry.timestamp.clone())
 }
 
 fn restored(mut layout: Layout) -> Layout {

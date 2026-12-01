@@ -15,7 +15,7 @@ use std::{
 #[path = "cli_output.rs"]
 mod output;
 
-pub fn run(args: &[String]) -> Result<(), String> {
+pub fn run(args: &[String], silent_output: bool) -> Result<(), String> {
     let mut output = output::stdout()?;
     if args == ["--help"] || args == ["-h"] {
         use std::io::Write;
@@ -34,7 +34,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
     };
     let deadline = Instant::now() + Duration::from_secs(options.seconds);
-    let result = session(&options, deadline, &mut output);
+    let result = session(&options, deadline, &mut output, silent_output);
     if let Err(error) = &result {
         output::emit(
             &mut output,
@@ -78,7 +78,12 @@ fn parse(args: &[String]) -> Result<Options, String> {
     Ok(Options { script, seconds })
 }
 
-fn session(options: &Options, deadline: Instant, output: &mut File) -> Result<(), String> {
+fn session(
+    options: &Options,
+    deadline: Instant,
+    output: &mut File,
+    silent_output: bool,
+) -> Result<(), String> {
     // Read input on another thread; the Control and all plugin calls stay here.
     let input = if options.script.is_none() {
         let (send, receive) = mpsc::channel();
@@ -96,7 +101,7 @@ fn session(options: &Options, deadline: Instant, output: &mut File) -> Result<()
     let log = Log::new()?;
     let log_path = log.path.clone();
     let _frames = crate::frame_monitor::start(&log_path);
-    let mut app = Control::open(log, INIT)?;
+    let mut app = Control::open(log, INIT, silent_output)?;
     let execution = (|| {
         while !app.ready {
             pump(&mut app, deadline)?;

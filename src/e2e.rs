@@ -49,12 +49,12 @@ fn rust_case(case: &str) -> bool {
     .contains(&case)
 }
 
-pub fn run(case: &str) -> Result<(), String> {
+pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
     let rust = rust_case(case);
     let script = Script::load(if case == "scope-load" { "scope" } else { case }, !rust)?;
     let log = log::Log::new()?;
     let _frames = crate::frame_monitor::start(&log.path);
-    let mut app = Control::open(log, &script.init)?;
+    let mut app = Control::open(log, &script.init, silent_output)?;
     let mut result = (|| {
         if case == "close-preparing" {
             return Ok(());

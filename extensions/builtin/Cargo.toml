@@ -9,5 +9,6 @@ test = false
 doctest = false
 
 [dependencies]
+cmrt-chord = { path = "../../../clap-mml-render-tui/chord" }
 eframe.workspace = true
 repl-extension-api = { path = "../../extension-api" }

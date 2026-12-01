@@ -60,6 +60,10 @@ impl Renderer {
                     choice(ui, window, widget);
                     return;
                 }
+                if let Some(text) = &widget.text {
+                    text.render(ui, window, widget);
+                    return;
+                }
                 let result = self.read(window, widget, parameters);
                 match result {
                     Err(error) => {

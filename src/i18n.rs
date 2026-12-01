@@ -244,6 +244,8 @@ impl Catalog {
             "try-dual-spectrum" => t("name_try_dual_spectrum"),
             "try-dual-lissajous" => t("name_try_dual_lissajous"),
             "try-dual-spectrogram" => t("name_try_dual_spectrogram"),
+            "try-auto-layout" => t("name_try_auto_layout"),
+            "try-track-scales" => t("name_try_track_scales"),
             "try-surge-ui" => t("name_try_surge_ui"),
             "try-effect-ui" => t("name_try_effect_ui"),
             "try-mml" => t("name_try_mml"),

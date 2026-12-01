@@ -88,12 +88,19 @@ fn main() {
     };
     patch_catalog::preload();
     patch_state::preload();
-    let result = if args.get(1).is_some_and(|arg| arg == "--e2e") {
-        e2e::run(args.get(2).map_or("sample", String::as_str))
-    } else if args.len() > 1 {
-        cli::run(&args[1..])
-    } else {
+    let args = &args[1..];
+    let result = if args.is_empty() {
         gui::run()
+    } else {
+        let (args, silent_output) = match args.split_last() {
+            Some((last, rest)) if last == "--audible" && !rest.is_empty() => (rest, false),
+            _ => (args, true),
+        };
+        match args {
+            [mode] if mode == "--e2e" => e2e::run("sample", silent_output),
+            [mode, case] if mode == "--e2e" => e2e::run(case, silent_output),
+            _ => cli::run(args, silent_output),
+        }
     };
     if let Err(error) = result {
         eprintln!("{error}");

@@ -1,4 +1,4 @@
-"""Real UAPMD/device/installed-Surge checks, one process and device owner at a time."""
+"""Real UAPMD/device/installed-Surge checks with muted playback, one process at a time."""
 import json
 import os
 import re
@@ -81,6 +81,8 @@ def main():
                 raise RuntimeError(f"{case}: exit {child.returncode}, logs {paths}; "
                                    f"{stdout[-1000:]!r} {stderr[-1000:]!r}")
             events = [json.loads(line) for line in paths[0].read_text(encoding="utf-8").splitlines()]
+            assert any(e["event"] == "startup" and e["details"]["silentOutput"] for e in events), paths[0]
+            assert any(e["event"] == "bootstrap" and e["details"]["value"]["deviceOpened"] for e in events), paths[0]
             assert any(e["event"] == "e2e_pass" and e["details"]["case"] == case for e in events), paths[0]
             assert any(e["event"] == "cleanup" and e["details"]["result"]["ok"] for e in events), paths[0]
             calls = [e for e in events if e["event"] == "api"]

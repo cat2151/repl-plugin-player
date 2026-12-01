@@ -1,14 +1,15 @@
 //! The main window as `egui_tiles`: every section is a tab that can be split and moved,
 //! or taken out of the tree into its own OS window (`float`).
-use super::Editor;
+use super::{pane_inputs, Editor};
 use crate::{script_ui::Window, timeline::projection::View};
 use eframe::egui;
-use egui_tiles::{Container, SimplificationOptions, Tile, TileId, Tiles, Tree, UiResponse};
-use std::collections::HashMap;
+use egui_tiles::{Container, Tile, TileId, Tiles, Tree, UiResponse};
+use std::collections::{HashMap, HashSet};
 use title::Labels;
 
 pub(crate) mod arpeggiator_regression;
 pub(crate) mod arpeggiator_visualizer_regression;
+pub(super) mod collapse;
 mod extensions;
 mod file;
 mod float;
@@ -24,12 +25,16 @@ pub(super) mod picker;
 pub(crate) mod regression;
 pub(crate) mod scope_regression;
 mod script;
+mod script_layout;
 pub(crate) mod script_regression;
 pub(crate) mod spectrogram_regression;
 pub(crate) mod spectrum_regression;
+#[cfg(test)]
+mod tests;
 mod title;
+mod update;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Pane {
     Editor,
     Main,
@@ -86,6 +91,10 @@ pub(super) struct Layout {
     main_hold: u8,
     /// The extensions enabled in `config.toml`, in its order; each has a pane.
     pub extensions: Vec<String>,
+    /// A complete snapshot in auto layouts, or explicit overrides in config layouts.
+    /// Legacy files have no field at all.
+    pub inputs: Option<pane_inputs::Inputs>,
+    folded_tabs: HashSet<Vec<Pane>>,
 }
 
 /// An OS window outside the main window, with a tree of its own.
@@ -118,22 +127,23 @@ impl Float {
 
     /// The window's panes in tree order.
     pub fn panes(&self) -> Vec<Pane> {
-        fn walk(tiles: &Tiles<Pane>, id: TileId, panes: &mut Vec<Pane>) {
-            match tiles.get(id) {
-                Some(Tile::Pane(pane)) => panes.push(pane.clone()),
-                Some(Tile::Container(container)) => {
-                    for &child in container.children() {
-                        walk(tiles, child, panes);
-                    }
-                }
-                None => {}
-            }
-        }
         let mut panes = vec![];
         if let Some(root) = self.tree.root {
-            walk(&self.tree.tiles, root, &mut panes);
+            collect_panes(&self.tree.tiles, root, &mut panes);
         }
         panes
+    }
+}
+
+fn collect_panes(tiles: &Tiles<Pane>, id: TileId, panes: &mut Vec<Pane>) {
+    match tiles.get(id) {
+        Some(Tile::Pane(pane)) => panes.push(pane.clone()),
+        Some(Tile::Container(container)) => {
+            for &child in container.children() {
+                collect_panes(tiles, child, panes);
+            }
+        }
+        None => {}
     }
 }
 
@@ -187,6 +197,8 @@ impl Default for Layout {
             switched: false,
             main_hold: 0,
             extensions: vec![],
+            inputs: None,
+            folded_tabs: HashSet::new(),
         }
     }
 }
@@ -252,10 +264,15 @@ pub(super) struct Panes<'a> {
     /// While an OS window's tree is drawn: its clicks and tab menus are not the main
     /// tree's.
     in_window: bool,
+    folded_tabs: &'a mut HashSet<Vec<Pane>>,
+    collapse: collapse::Frame,
 }
 
 impl egui_tiles::Behavior<Pane> for Panes<'_> {
     fn pane_ui(&mut self, ui: &mut egui::Ui, tile: TileId, pane: &mut Pane) -> UiResponse {
+        if self.collapsed_body(ui, tile, pane) {
+            return UiResponse::None;
+        }
         if !self.in_window
             && ui.input(|input| input.pointer.any_pressed())
             && ui.rect_contains_pointer(ui.max_rect())
@@ -295,11 +312,14 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
         tile: TileId,
         response: egui::Response,
     ) -> egui::Response {
+        if response.clicked() {
+            self.collapse.clicked_tab(tile);
+            if !self.in_window {
+                self.touched = Some(tile);
+            }
+        }
         if self.in_window {
             return response;
-        }
-        if response.clicked() {
-            self.touched = Some(tile);
         }
         response.context_menu(|ui| {
             if ui.button(crate::i18n::t("pane_float")).clicked() {
@@ -309,11 +329,30 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
         response
     }
 
-    fn simplification_options(&self) -> SimplificationOptions {
-        SimplificationOptions {
-            all_panes_must_have_tabs: true,
-            ..Default::default()
-        }
+    fn simplification_options(&self) -> egui_tiles::SimplificationOptions {
+        collapse::simplification()
+    }
+
+    fn is_tab_bar_visible(&self, tile: TileId, _: &egui_tiles::Tabs) -> bool {
+        !self.collapse.folded(tile)
+    }
+
+    fn tab_bar_left_ui(
+        &mut self,
+        tiles: &Tiles<Pane>,
+        ui: &mut egui::Ui,
+        tile: TileId,
+        _: &egui_tiles::Tabs,
+    ) {
+        self.fold_control(tiles, ui, tile);
+    }
+
+    fn is_container_resizable(&self, _: &Tiles<Pane>, tile: TileId) -> bool {
+        self.collapse.resizable(tile)
+    }
+
+    fn cycle_tabs_with_keyboard(&self) -> bool {
+        self.collapse.cycle_tabs()
     }
 }
 
@@ -360,81 +399,3 @@ impl Panes<'_> {
         }
     }
 }
-
-impl Editor {
-    /// Every pane, in the tree or in its own window; `preparing` disables the editor and
-    /// the sections.
-    pub(super) fn dock(&mut self, ui: &mut egui::Ui, preparing: bool) {
-        let notes = self
-            .control
-            .as_ref()
-            .filter(|control| control.ready)
-            .and_then(|control| control.read_notes().ok())
-            .unwrap_or_default();
-        let projected = self.timeline.as_ref().map(|snapshot| {
-            if let Some(progress) = crate::recording::preview(snapshot) {
-                crate::timeline::projection::project_with_recording(snapshot, &progress)
-            } else {
-                crate::timeline::projection::project(snapshot)
-            }
-        });
-        let ctx = ui.ctx().clone();
-        let windows = crate::script_ui::snapshot();
-        self.script_ui.retain(&windows);
-        let mut layout = std::mem::take(&mut self.layout);
-        layout.sync(&windows);
-        self.prepare_scope_displays();
-        let labels = self.labels(&layout);
-        let previewing = self.layout_picker.active();
-        let mut panes = Panes {
-            editor: self,
-            preparing,
-            notes,
-            projected,
-            windows,
-            labels,
-            touched: None,
-            float: None,
-            in_window: false,
-        };
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| {
-                if previewing {
-                    ui.visuals_mut().disabled_alpha = 1.0;
-                    ui.disable();
-                }
-                layout.tree.ui(&mut panes, ui);
-            });
-        let back = if std::mem::take(&mut layout.switched) {
-            layout.move_main(&ctx);
-            vec![]
-        } else {
-            let fresh = std::mem::take(&mut layout.fresh);
-            panes.windows(&ctx, &mut layout, &fresh)
-        };
-        layout.see_main(&ctx);
-        let (touched, float) = (panes.touched, panes.float);
-        if let Some(tile) = touched {
-            layout.touch(tile);
-        }
-        if let Some(tile) = float {
-            layout.float(tile);
-        }
-        for id in back {
-            layout.dock_window(id);
-        }
-        crate::script_ui::surface::finish_frame();
-        if !previewing {
-            if let Some(file) = &mut self.layout_file {
-                file.poll(&mut layout);
-            }
-        }
-        self.open_extension_requests(&mut layout);
-        self.save_pane_inputs();
-        self.layout = layout;
-    }
-}
-
-#[cfg(test)]
-mod tests;

@@ -116,10 +116,12 @@ mod tests {
         dialogs.close_after();
         let closes = |dialogs: &mut Dialogs| {
             let output = ctx.run_ui(RawInput::default(), |ui| dialogs.show(ui.ctx()));
-            output
+            let close = output
                 .viewport_output
                 .values()
-                .any(|viewport| viewport.commands.contains(&egui::ViewportCommand::Close))
+                .any(|viewport| viewport.commands.contains(&egui::ViewportCommand::Close));
+            output.drop_without_applying_deltas();
+            close
         };
         assert!(!closes(&mut dialogs), "an open dialog holds the close");
         dialogs.current = None;

@@ -84,3 +84,65 @@ fn a_loaded_project_takes_each_pane_input_from_its_saved_place() {
     assert_eq!(label("builtin/scope", "startup"), None);
     std::fs::remove_dir_all(&directory).unwrap();
 }
+
+#[test]
+fn config_inputs_are_optional_and_trials_do_not_replace_the_saved_choice() {
+    use dock::persist::LayoutFile;
+    use pane_inputs::{Inputs, Place};
+    let directory = std::env::temp_dir().join(format!("rpp-config-inputs-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let config = directory.join("config.toml");
+    let status = directory.join("status.json");
+    let view = "builtin/note-flow";
+    let key = (view.into(), None);
+    let saved = json!({"extensions": [view], "pane_inputs": [{"view": view, "track": 0}]});
+    std::fs::write(&status, saved.to_string()).unwrap();
+    std::fs::write(
+        &config,
+        "[layout]\npane_inputs = [{ view = 'builtin/note-flow', track = 1 }]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        directory.join("layout-auto.toml"),
+        "pane_inputs = [{ view = 'builtin/note-flow', track = 2 }]\n",
+    )
+    .unwrap();
+    let settings = settings::Settings::new(Ok(status.clone()), Ok(config.clone()));
+    let (file, layout) = LayoutFile::open(&directory, false, settings.extensions());
+    let mut editor = Editor::new(vec![], settings, Some(file), layout);
+    editor.open_pane_inputs(Some(status.clone()));
+    let tracks = ["fallback", "override", "auto"].map(|id| track(id, None, None));
+    editor.timeline = Some(json!({"tracks": tracks}));
+    editor.follow_timeline();
+    assert_eq!(editor.clip_panes.track(&key), Some("override"));
+
+    editor.load_input_places(Inputs::from([(
+        key.clone(),
+        Place {
+            track: 2,
+            port: None,
+        },
+    )]));
+    editor.save_pane_inputs(&editor.layout.clone());
+    assert_eq!(
+        crate::status::read(&status).unwrap()["pane_inputs"],
+        saved["pane_inputs"]
+    );
+
+    let switch = |editor: &mut Editor| {
+        editor
+            .layout_file
+            .as_mut()
+            .unwrap()
+            .switch(&mut editor.layout);
+        editor.load_layout_inputs();
+    };
+    switch(&mut editor);
+    assert_eq!(editor.clip_panes.track(&key), Some("auto"));
+    std::fs::write(&config, "[layout.root]\nview = 'builtin/note-flow'\n").unwrap();
+    switch(&mut editor);
+    assert_eq!(editor.clip_panes.track(&key), Some("fallback"));
+    switch(&mut editor);
+    assert_eq!(editor.clip_panes.track(&key), Some("auto"));
+    std::fs::remove_dir_all(&directory).unwrap();
+}

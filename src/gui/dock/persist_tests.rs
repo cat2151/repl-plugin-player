@@ -12,6 +12,7 @@ fn directory(name: &str) -> PathBuf {
 fn poll(file: &mut LayoutFile, layout: &mut Layout) {
     file.last -= POLL;
     file.poll(layout);
+    file.save(layout);
 }
 
 #[test]
@@ -73,8 +74,11 @@ fn normal_exit_archives_the_manual_layout_once() {
     let (mut file, mut layout) = LayoutFile::open(&directory, true, &[]);
     layout.main.position = Some([120.0, 100.0]);
     file.finish(&layout).unwrap();
+    layout.folded_tabs.insert(vec![Pane::Editor]);
+    file.finish(&layout).unwrap();
     let (mut file, layout) = LayoutFile::open(&directory, true, &[]);
     assert_eq!(layout.main.position, Some([120.0, 100.0]));
+    assert_eq!(layout.folded_tabs, [vec![Pane::Editor]].into());
     file.finish(&layout).unwrap();
     let history = super::super::history::entries(&file.history_directory()).unwrap();
     assert_eq!(history.len(), 1);
@@ -82,6 +86,45 @@ fn normal_exit_archives_the_manual_layout_once() {
         std::fs::read_to_string(&history[0].path).unwrap(),
         file::write(&layout)
     );
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn fold_restoration_belongs_to_auto_and_requires_the_same_tab_members() {
+    let directory = directory("layout-folds");
+    let (mut file, mut layout) = LayoutFile::open(&directory, true, &[]);
+    layout.folded_tabs.insert(vec![Pane::Editor]);
+    file.switch(&mut layout);
+    assert!(layout.folded_tabs.is_empty());
+    layout.folded_tabs.insert(vec![Pane::Console]);
+    file.switch(&mut layout);
+    assert_eq!(layout.folded_tabs, [vec![Pane::Editor]].into());
+    let expected = file::write(&layout);
+
+    let path = directory.join("layout-auto.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("folded_tabs ="));
+    let changed = text
+        .replace(
+            "view = \"editor\" },",
+            "tabs = [{ view = \"editor\" }, { view = \"console\" }] },",
+        )
+        .replace("{ height = 98, view = \"console\" },", "");
+    assert_ne!(changed, text);
+    std::fs::write(&path, changed).unwrap();
+    assert!(file.read(&mut layout), "{}", file.error);
+    assert!(layout.folded_tabs.is_empty());
+
+    let config_text = text.replace("[root]", "[layout.root]");
+    std::fs::write(
+        directory.join("config.toml"),
+        format!("[layout]\n{config_text}"),
+    )
+    .unwrap();
+    let (config, scripted) = LayoutFile::open(&directory, false, &[]);
+    assert!(config.error.is_empty(), "{}", config.error);
+    assert!(scripted.folded_tabs.is_empty());
+    assert_eq!(file::write(&scripted), expected);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

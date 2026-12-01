@@ -13,6 +13,15 @@ pub struct Note {
     pub end: f64,
 }
 
+/// The note's span in one pass through the loop, if its note-on is in the loop.
+pub fn note_span(start: f64, end: f64, repeat: Option<(f64, f64)>) -> Option<(f64, f64)> {
+    match repeat.filter(|(from, to)| from < to) {
+        Some((from, to)) if start < from || start >= to => None,
+        Some((_, to)) => Some((start, end.min(to))),
+        None => Some((start, end)),
+    }
+}
+
 pub struct ClipPane<'a> {
     pub tracks: &'a [Track],
     /// The DLL may change the selection to an index in `tracks` or clear it.
@@ -24,4 +33,17 @@ pub struct ClipPane<'a> {
     pub playing: bool,
     /// The loop the playhead repeats, in beats.
     pub repeat: Option<(f64, f64)>,
+}
+
+/// Note-on counts for a project track's unmuted MIDI clips.
+pub struct TrackPitches {
+    pub label: String,
+    /// Counts by MIDI note number, excluding channel 10.
+    pub melodic: [usize; 128],
+    /// Counts by pitch class for MIDI channel 10 (a percussion convention).
+    pub percussion: [usize; 12],
+    /// Pitch classes of melodic MIDI notes held at the playing timeline position.
+    pub active_classes: u16,
+    /// Lowest melodic MIDI note held at the playing timeline position.
+    pub active_lowest: Option<u8>,
 }

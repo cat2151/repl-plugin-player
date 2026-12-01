@@ -8,6 +8,7 @@ fn fixture() -> View {
             index: 0,
             plugins: vec!["Instrument".into()],
             plugins_serial: true,
+            has_processing: true,
             sounding: None,
             low: 58,
             high: 73,
@@ -52,6 +53,47 @@ fn rectangles(shape: &egui::Shape, fill: Color32, output: &mut Vec<Rect>) {
         egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| rectangles(s, fill, output)),
         _ => {}
     }
+}
+
+#[test]
+fn three_empty_track_headers_fit_in_a_short_timeline() {
+    let ctx = egui::Context::default();
+    let mut view = fixture();
+    view.tracks = (0..3)
+        .map(|index| {
+            let mut track = fixture().tracks.remove(0);
+            track.id = index.to_string();
+            track.index = index;
+            track.clips.clear();
+            track.plugins.clear();
+            track.has_processing = false;
+            track
+        })
+        .collect();
+    let mut headers = Vec::new();
+    for _ in 0..2 {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(360.0, 170.0),
+            )),
+            ..Default::default()
+        };
+        let output = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| show(ui, &view));
+        });
+        headers.clear();
+        for clipped in &output.shapes {
+            if let egui::Shape::Text(text) = &clipped.shape {
+                if text.galley.text().starts_with("Track ") && clipped.clip_rect.contains(text.pos)
+                {
+                    headers.push(text.galley.text().to_owned());
+                }
+            }
+        }
+        output.drop_without_applying_deltas();
+    }
+    assert_eq!(headers, ["Track 0", "Track 1", "Track 2"]);
 }
 
 #[test]

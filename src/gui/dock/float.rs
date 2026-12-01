@@ -186,7 +186,7 @@ impl Panes<'_> {
                         ui.disable();
                     }
                     docked = ui.button(crate::i18n::t("pane_dock")).clicked();
-                    float.tree.ui(self, ui);
+                    self.draw_tree(&mut float.tree, ui, true);
                 };
                 if class == egui::ViewportClass::EmbeddedWindow {
                     contents(ui);

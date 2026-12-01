@@ -1,16 +1,9 @@
 #pragma once
 #include <unordered_map>
-#include <unordered_set>
 
 // Private display metadata, not a second project or playback model.
-class TimelineView {
-    std::unordered_set<std::string> implicit;
-    std::unordered_set<std::string> used;
-public:
-    void captureInitial(uapmd::SequencerEngine& engine) {
-        for (const auto* track : engine.timeline().tracks()) implicit.insert(track->referenceId());
-    }
-    choc::value::Value read(uapmd::SequencerEngine& engine) {
+struct TimelineView {
+    static choc::value::Value read(uapmd::SequencerEngine& engine) {
         auto tracks = choc::value::createEmptyArray();
         for (const auto* track : engine.timeline().tracks()) {
             const auto& id = track->referenceId();
@@ -21,7 +14,6 @@ public:
             for (const auto& clipId : document.clipIds(id))
                 if (const auto snapshot = document.getClip(clipId)) clipIds[snapshot->clipNumericId] = snapshot->clipId;
             const auto allClips = track->clipManager().getAllClips();
-            if (!allClips.empty() || !engine.tracks()[tracks.size()]->orderedInstanceIds().empty()) used.insert(id);
             for (const auto& clip : allClips) {
                 if (clip.clipType != uapmd::ClipType::Midi) continue;
                 auto node = const_cast<uapmd::TimelineTrack*>(track)->getSourceNode(clip.sourceNodeInstanceId);
@@ -40,8 +32,7 @@ public:
                 }
                 clips.addArrayElement(choc::value::createObject("", "clipId", clipIds[clip.clipId], "events", events));
             }
-            tracks.addArrayElement(choc::value::createObject("", "trackId", id,
-                "implicit", implicit.contains(id) && !used.contains(id), "clips", clips));
+            tracks.addArrayElement(choc::value::createObject("", "trackId", id, "clips", clips));
         }
         const auto metadata = engine.timeline().buildMasterTrackSnapshot();
         auto tempos = choc::value::createEmptyArray();

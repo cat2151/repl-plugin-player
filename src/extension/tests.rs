@@ -15,6 +15,8 @@ mod note_flow;
 mod spectrogram;
 #[path = "spectrum_tests.rs"]
 mod spectrum;
+#[path = "track_scales_tests.rs"]
+mod track_scales;
 
 fn context() -> egui::Context {
     let ctx = egui::Context::default();
@@ -86,6 +88,7 @@ fn keyboard<'a>(
             range,
             language: &language,
             audio: None,
+            track_pitches: &[],
             clips: None,
         };
         extensions.show("builtin/keyboard", ui, &frame);
@@ -102,6 +105,7 @@ fn builtin_dll_lists_its_panes() {
             "keyboard",
             "scope",
             "note-flow",
+            "track-scales",
             "spectrum",
             "lissajous",
             "spectrogram"
@@ -269,6 +273,7 @@ fn every_extension_in_the_workspace_loads_and_draws() {
                 range: Some((60, 60)),
                 language: "en",
                 audio: None,
+                track_pitches: &[],
                 clips: None,
             };
             let shapes = frame(&ctx, 0.0, vec![], |ui| {
@@ -290,6 +295,7 @@ fn missing_pane_names_the_panes_the_dll_has() {
         range: None,
         language: "en",
         audio: None,
+        track_pitches: &[],
         clips: None,
     };
     let shapes = frame(&ctx, 0.0, vec![], |ui| {

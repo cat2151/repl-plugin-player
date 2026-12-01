@@ -3,6 +3,10 @@ use crate::script_ui::ExtensionInput;
 use egui_tiles::{Container, Tile, TileId, Tree};
 use std::collections::HashSet;
 
+#[cfg(test)]
+#[path = "track_scales_project_test.rs"]
+mod track_scales_project_test;
+
 impl Pane {
     pub(super) fn extension(&self) -> Option<(&str, Option<&str>)> {
         match self {
@@ -28,6 +32,15 @@ impl Layout {
     }
 
     fn open_extension(&mut self, name: &str, id: &str, with_input: bool) {
+        if name == crate::extension::TRACK_SCALES {
+            if let Some((tree, tile)) = self
+                .trees_mut()
+                .find_map(|tree| extension_anchor(tree, name).map(|tile| (tree, tile)))
+            {
+                reveal(tree, tile);
+                return;
+            }
+        }
         let pane = Pane::ExtensionInstance {
             name: name.into(),
             id: id.into(),

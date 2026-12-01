@@ -125,8 +125,8 @@ impl ScriptEditor {
     }
 
     /// Call at the start of each pass, before any widget.
-    pub fn tab_to_editor(&self, ctx: &egui::Context) {
-        tab_focus::handle(ctx, self.snippets_open());
+    pub fn tab_to_editor(&self, ctx: &egui::Context) -> bool {
+        tab_focus::handle(ctx, self.snippets_open())
     }
 
     pub fn executed(&mut self, request: Request) {

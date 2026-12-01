@@ -10,47 +10,61 @@ mod note_flow;
 mod scope;
 mod spectrogram;
 mod spectrum;
+mod track_scales;
 
-const _: List = repl_extensions_v3;
+const _: List = repl_extensions_v7;
 
 #[no_mangle]
-pub fn repl_extensions_v3() -> &'static [Extension] {
+pub fn repl_extensions_v7() -> &'static [Extension] {
     &[
         Extension {
             name: "keyboard",
             show: keyboard::show,
             audio: false,
             clips: false,
+            track_pitches: false,
         },
         Extension {
             name: "scope",
             show: scope::show,
             audio: true,
             clips: false,
+            track_pitches: false,
         },
         Extension {
             name: "note-flow",
             show: note_flow::show,
             audio: false,
             clips: true,
+            track_pitches: false,
+        },
+        Extension {
+            name: "track-scales",
+            show: track_scales::show,
+            audio: false,
+            clips: false,
+            track_pitches: true,
         },
         Extension {
             name: "spectrum",
             show: spectrum::show,
             audio: true,
             clips: false,
+            track_pitches: false,
         },
         Extension {
             name: "lissajous",
             show: lissajous::show,
             audio: true,
             clips: false,
+            track_pitches: false,
         },
         Extension {
             name: "spectrogram",
             show: spectrogram::show,
             audio: true,
             clips: false,
+            track_pitches: false,
         },
     ]
 }

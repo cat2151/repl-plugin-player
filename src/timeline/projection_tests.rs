@@ -5,8 +5,8 @@ fn snapshot() -> Value {
     json!({"sampleRate":48000, "state":{"tempo":120, "isPlaying":true,"playheadSamples":24000},
         "tracks":[{"trackIndex":0,"nodes":[],"clips":[]},
             {"trackIndex":3,"nodes":[],"clips":[]}],
-        "view":{"tracks":[{"trackId":"bootstrap","implicit":true,"clips":[]},
-            {"trackId":"user-empty","implicit":false,"clips":[]}],
+        "view":{"tracks":[{"trackId":"bootstrap","clips":[]},
+            {"trackId":"user-empty","clips":[]}],
             "tempos":[],"signatures":[]}})
 }
 
@@ -19,7 +19,7 @@ fn recorded_audio_uses_clip_path_offset_and_tempo_changes() {
     }]);
     data["view"]["tempos"] = json!([{"seconds": 0.0, "bpm": 120}, {"seconds": 1.0, "bpm": 60}]);
     let view = project(&data);
-    let clip = &view.tracks[0].clips[0];
+    let clip = &view.tracks[1].clips[0];
     let audio = clip.audio.as_ref().unwrap();
     assert_eq!(audio.path, std::path::Path::new("X:/recordings/take.wav"));
     assert_eq!((clip.start, clip.end), (1.0, 3.5));
@@ -50,7 +50,7 @@ fn live_sequence_projects_one_pass_without_creating_document_clips() {
     );
     assert!(data["tracks"][0]["clips"].as_array().unwrap().is_empty());
     data["sequence"] = Value::Null;
-    assert_eq!(project(&data).tracks.len(), 1);
+    assert!(project(&data).tracks[0].is_empty());
 }
 
 #[test]
@@ -67,15 +67,17 @@ fn paired_sequence_projects_on_each_selected_track() {
 }
 
 #[test]
-fn only_unused_bootstrap_tracks_are_hidden_and_identity_survives_reindexing() {
+fn empty_tracks_keep_their_rows_and_identity_survives_reindexing() {
     let mut data = snapshot();
+    data["tracks"][0]["nodes"] = json!([{"nodeId":"builtin:track_gain"}]);
     let first = project(&data);
-    assert_eq!(first.tracks.len(), 1);
-    assert_eq!(first.tracks[0].id, "user-empty");
+    assert_eq!(first.tracks.len(), 2);
+    assert_eq!(first.tracks[0].id, "bootstrap");
+    assert!(first.tracks.iter().all(Track::is_empty));
     data["tracks"][1]["trackIndex"] = json!(1);
-    assert_eq!(project(&data).tracks[0].id, "user-empty");
+    assert_eq!(project(&data).tracks[1].id, "user-empty");
     data["tracks"][0]["nodes"] = json!([{"isPlugin":true,"displayName":"Instrument"}]);
-    assert_eq!(project(&data).tracks.len(), 2);
+    assert!(!project(&data).tracks[0].is_empty());
 }
 
 #[test]
@@ -88,7 +90,7 @@ fn clip_positions_durations_and_source_trims_share_the_same_beat_axis() {
         {"sample":60000,"words":[0x2090407f_u32]}, {"sample":120000,"words":[0x20804000_u32]}
     ]}]);
     let view = project(&data);
-    let clip = &view.tracks[0].clips[0];
+    let clip = &view.tracks[1].clips[0];
     assert_eq!((clip.start, clip.end), (2.0, 4.0));
     assert_eq!((clip.notes[0].start, clip.notes[0].end), (2.0, 3.0));
     assert_eq!((clip.notes[1].start, clip.notes[1].end), (3.5, 4.0));
@@ -110,10 +112,10 @@ fn transport_loop_does_not_change_clips_or_the_tempo_map() {
     data["state"]["loopStartSamples"] = json!(24000);
     data["state"]["loopEndSamples"] = json!(144000);
     let view = project(&data);
-    assert_eq!(view.tracks[0].clips.len(), before.tracks[0].clips.len());
+    assert_eq!(view.tracks[1].clips.len(), before.tracks[1].clips.len());
     assert_eq!(
-        view.tracks[0].clips[0].notes[0].end,
-        before.tracks[0].clips[0].notes[0].end
+        view.tracks[1].clips[0].notes[0].end,
+        before.tracks[1].clips[0].notes[0].end
     );
     assert_eq!((view.loop_start, view.loop_end), (Some(1.0), Some(4.0)));
     assert_eq!(view.playhead, before.playhead);
@@ -132,7 +134,7 @@ fn project_tempo_map_and_meter_changes_are_used_instead_of_clip_tempo() {
         {"sample":0,"words":[0x20903c7f_u32]}, {"sample":72000,"words":[0x20803c00_u32]}
     ]}]);
     let view = project(&data);
-    let clip = &view.tracks[0].clips[0];
+    let clip = &view.tracks[1].clips[0];
     assert_eq!((clip.start, clip.end), (1.0, 3.0));
     assert_eq!((clip.notes[0].start, clip.notes[0].end), (1.0, 3.0));
     assert_eq!(view.signatures[1].start, 2.0);
@@ -164,13 +166,13 @@ fn evolve_slot_labels_its_track_with_plugin_patch_stem_and_gain() {
         {"track":3.0,"gain":0.25,"state":4,"plugin":"Surge XT","patch":"Author/Pads/Paddy Power.fxp"}
     ]);
     let view = project(&data);
-    let sounding = view.tracks[0].sounding.as_ref().unwrap();
-    assert_eq!(view.tracks[0].index, 3);
+    let sounding = view.tracks[1].sounding.as_ref().unwrap();
+    assert_eq!(view.tracks[1].index, 3);
     assert_eq!(sounding.label, "Surge XT · Paddy Power");
     assert_eq!(sounding.gain, 0.25);
     assert!(sounding.fading_out);
     data["evolve"] = json!([]);
-    assert!(project(&data).tracks[0].sounding.is_none());
+    assert!(project(&data).tracks[1].sounding.is_none());
 }
 
 /// While playing, the playhead advances at the tempo it is at and wraps into the loop.

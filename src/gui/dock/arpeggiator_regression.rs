@@ -8,7 +8,7 @@ use super::{
     Pane,
 };
 use crate::{control::Control, e2e_script::Script, script_ui::Widget, snippets::Library};
-use eframe::egui::{self, PointerButton, Pos2, Rect, Shape};
+use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, Rect, Shape};
 use serde_json::{json, Value};
 use std::{
     path::Path,
@@ -157,6 +157,26 @@ fn in_band(rect: &Rect, (start, end): (f32, f32)) -> bool {
     rect.top() >= start && rect.top() < end
 }
 
+fn scroll(harness: &mut Harness, delta: f32) -> Result<(), String> {
+    let pane = pane_rect(harness)?;
+    let at = egui::pos2(pane.right() - 24.0, pane.center().y);
+    harness.frame(DEFAULT, vec![Event::PointerMoved(at)]);
+    harness.frame(
+        DEFAULT,
+        vec![Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, delta),
+            phase: egui::TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
+        }],
+    );
+    for _ in 0..30 {
+        harness.frame(DEFAULT, vec![]);
+    }
+    Ok(())
+}
+
 /// Picks option `target`, or in a dropdown that does not show it the first other option
 /// it shows; returns the index picked.
 fn pick(harness: &mut Harness, index: usize, target: usize) -> Result<usize, String> {
@@ -165,6 +185,9 @@ fn pick(harness: &mut Harness, index: usize, target: usize) -> Result<usize, Str
         .find(|window| window.id == ID)
         .ok_or("the arpeggiator pane is gone")?;
     let widget = &window.widgets[index];
+    if band(harness, &window.widgets, index).is_err() {
+        scroll(harness, -180.0)?;
+    }
     let row = band(harness, &window.widgets, index)?;
     let in_row = |harness: &Harness, text: &str| {
         visible(harness, text)
@@ -193,6 +216,82 @@ fn pick(harness: &mut Harness, index: usize, target: usize) -> Result<usize, Str
         item.ok_or(format!("the {} dropdown shows no other option", widget.id))?;
     harness.click(at, PointerButton::Primary);
     Ok(option)
+}
+
+fn key(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+fn type_progression(harness: &mut Harness, before: &str, after: &str) -> Result<(), String> {
+    harness.click_text(before, PointerButton::Primary)?;
+    harness.frame(
+        DEFAULT,
+        vec![
+            key(Key::A, Modifiers::CTRL | Modifiers::COMMAND),
+            Event::Text(after.into()),
+        ],
+    );
+    if harness.text(after).is_none() {
+        return Err(format!("The progression editor does not show {after:?}"));
+    }
+    Ok(())
+}
+
+fn check_progression(harness: &mut Harness, script: &Script) -> Result<(), String> {
+    const CHORD: &str = "Isus4-I";
+    const MML: &str = ">cg<cg";
+    const INVALID: &str = ">cg<cg?";
+    call(harness, script, "start input test", &json!({"chord":CHORD}))?;
+    harness.settle(DEFAULT);
+    scroll(harness, 180.0)?;
+    let check = |harness: &mut Harness, stage, value| {
+        call(
+            harness,
+            script,
+            "check input",
+            &json!({"stage":stage, "value":value}),
+        )
+    };
+
+    type_progression(harness, CHORD, MML)?;
+    listen(harness, 50)?;
+    check(harness, "draft", CHORD)?;
+    harness.frame(DEFAULT, vec![key(Key::Enter, Modifiers::NONE)]);
+    listen(harness, 50)?;
+    check(harness, "scale", MML)?;
+
+    if pick(harness, 1, 4)? != 4 {
+        return Err("The progression option was not picked".into());
+    }
+    listen(harness, 50)?;
+    check(harness, "mml", MML)?;
+
+    type_progression(harness, MML, INVALID)?;
+    harness.frame(DEFAULT, vec![key(Key::Enter, Modifiers::NONE)]);
+    listen(harness, 50)?;
+    check(harness, "invalid", INVALID)?;
+    let error = harness.ctx.global_style().visuals.error_fg_color;
+    let draft = harness
+        .text(INVALID)
+        .ok_or("The rejected draft disappeared")?;
+    if !harness.shapes().iter().any(|shape| {
+        matches!(&shape.shape, Shape::Rect(rect)
+            if rect.stroke.color == error && rect.rect.contains(draft.center()))
+    }) {
+        return Err("The rejected progression has no error border".into());
+    }
+
+    type_progression(harness, INVALID, CHORD)?;
+    harness.frame(DEFAULT, vec![key(Key::Enter, Modifiers::NONE)]);
+    listen(harness, 50)?;
+    check(harness, "chord", CHORD)?;
+    Ok(())
 }
 
 fn check(harness: &mut Harness, script: &Script, project: &Path) -> Result<(), String> {
@@ -229,7 +328,11 @@ fn check(harness: &mut Harness, script: &Script, project: &Path) -> Result<(), S
         .find(|window| window.id == ID)
         .ok_or("the arpeggiator pane is gone")?
         .widgets;
-    for (index, widget) in widgets.iter().enumerate() {
+    for (index, widget) in widgets
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| w.kind == "choice")
+    {
         // Every type and base, the progression among them; the loop to the other and back;
         // one other option of the rest.
         let times = match widget.id.as_str() {
@@ -250,6 +353,7 @@ fn check(harness: &mut Harness, script: &Script, project: &Path) -> Result<(), S
             picks.push(checked(harness, script, args)?);
         }
     }
+    check_progression(harness, script)?;
     let tab = harness
         .text(crate::i18n::t("arp_title"))
         .ok_or("no tab of the arpeggiator pane")?;

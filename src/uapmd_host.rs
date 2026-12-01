@@ -18,11 +18,17 @@ pub struct UapmdHost {
 }
 
 impl UapmdHost {
-    pub fn load(path: &Path) -> Result<Self, String> {
+    pub fn load(path: &Path, silent_output: bool) -> Result<Self, String> {
         // The library stays loaded until all calls and session cleanup finish.
         unsafe {
             let library = Library::new(path).map_err(|e| format!("{}: {e}", path.display()))?;
             let request = *library.get(b"repl_request\0").map_err(|e| e.to_string())?;
+            if silent_output {
+                let silence = library
+                    .get::<unsafe extern "C" fn()>(b"repl_silence_playback\0")
+                    .map_err(|e| format!("repl_silence_playback: {e}"))?;
+                silence();
+            }
             let evolve = crate::dll_wiring::connect(&library)?;
             Ok(Self {
                 library,

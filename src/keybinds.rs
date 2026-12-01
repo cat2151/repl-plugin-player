@@ -34,6 +34,10 @@ pub enum Command {
     PageUp,
     PageDown,
     CloseWindow,
+    FoldPane,
+    FocusNextPane,
+    FocusPreviousPane,
+    FindPaneFold,
 }
 
 /// Where a command's key is listened for. Two commands may share a key only when
@@ -64,7 +68,7 @@ impl Scope {
 }
 
 impl Command {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 23] = [
         Self::RunCell,
         Self::RunLine,
         Self::PreviousCell,
@@ -84,6 +88,10 @@ impl Command {
         Self::PageUp,
         Self::PageDown,
         Self::CloseWindow,
+        Self::FoldPane,
+        Self::FocusNextPane,
+        Self::FocusPreviousPane,
+        Self::FindPaneFold,
     ];
 
     fn scope(self) -> Scope {
@@ -95,7 +103,13 @@ impl Command {
             | Self::Fold
             | Self::PageUp
             | Self::PageDown => Scope::Editor,
-            Self::Snippets | Self::Settings | Self::Help => Scope::Everywhere,
+            Self::Snippets
+            | Self::Settings
+            | Self::Help
+            | Self::FoldPane
+            | Self::FocusNextPane
+            | Self::FocusPreviousPane
+            | Self::FindPaneFold => Scope::Everywhere,
             Self::SnippetFilter
             | Self::SnippetUp
             | Self::SnippetDown
@@ -130,6 +144,10 @@ impl Command {
             Self::PageUp => "page_up",
             Self::PageDown => "page_down",
             Self::CloseWindow => "close_window",
+            Self::FoldPane => "fold_pane",
+            Self::FocusNextPane => "focus_next_pane",
+            Self::FocusPreviousPane => "focus_previous_pane",
+            Self::FindPaneFold => "find_pane_fold",
         }
     }
 }

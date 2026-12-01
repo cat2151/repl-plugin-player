@@ -11,7 +11,7 @@
 - clip の tick → sample は clip を作ったときの tempo で決まるので、BPM の変更では新しい bpm の空の clip を作り、そこへ `replaceMidiClip` で音列を入れつつ旧 clip を `removeClipIds` で外す。playhead は samples のまま保ち、拍の位置は保たない。
 - master track に tempo の clip がある（SMF の曲を置いた）project では、UAPMD はその tempo で全 MIDI clip を鳴らし、`uapmd.timeline.setTempo` の値は次に tempo を適用し直すまでしか残らない。このときアルペジオは曲の tempo で音列と長さを作り、pane の BPM は効かない（AI の設計。曲に合う拍で鳴ることを、pane の BPM どおりの速さより優先した）。
 - 同じ tick では Note Off を Note On より先に並べる。UAPMD は同じ tick の event を並べ替えずに置いた順で配送する。
-- pane は `repl.ui.show` の script pane に、JS の状態を選ぶ `choice` widget（選択肢の index）を足して作り、JS は `repl.ui.poll(id)` で値を読む。
+- pane は `repl.ui.show` の script pane に選択欄とコード進行 / MML の入力欄を置き、JS は `repl.ui.poll(id)` で選択値と確定した文字列を読む。script が初期値を渡し、開いている pane で以後の調整ができるようにする。
 
 ## 理由
 
@@ -19,6 +19,7 @@
 - 別の clip を作って旧 clip を `removeClip` で外すと、旧 clip で鳴っていた音に Note Off が来ず stop まで鳴り続ける。既存の `timeline.updatePreviewMidi` は語数と tick を変えられず、音数・octave・type・音価・BPM の変更に使えない。差し替え・削除・flush を1回の排他でまとめると、鳴っていた音は止まり、次の grid の onset から新しい音列で鳴る。
 - 拍の位置を保つ seek は再生中の stop・start（[0033](0033-play-loop-retrigger-by-stop-start.md)）を要し、途切れの元になる。BPM を変えた直後に1回だけ、旧と新の grid の間の長さの間隔が入ることを受け入れる。
 - 既存の dock できる pane は plugin parameter に結ぶ widget だけで、`repl.ui.choices` は dock できない modal である。DLL 拡張を新設するより、`ui.show` に widget を1種足すほうが変更が小さい。
+- 当初は user が指定した項目を選択欄にし、コード進行 / MML の文字列は script に置いた。user が実際に試した結果、pane で変更した設定は script 本文へ戻らず、文字列を編集するたびに script へ戻ると調整が分断された。そこで user は pane 上で文字列も確認・編集できるようにすることを選んだ。入力途中や無効な文字列で演奏が変わらないよう、確定できた値で clip を差し替える。
 
 ## 却下した案
 

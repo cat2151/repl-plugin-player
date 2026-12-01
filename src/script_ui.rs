@@ -10,7 +10,9 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
 };
 
+pub(crate) mod layout;
 mod parameter;
+mod text_input;
 mod view;
 pub use parameter::{Parameter, Parameters};
 pub use view::Renderer;
@@ -34,6 +36,7 @@ pub struct Widget {
     pub options: Vec<String>,
     pub value: usize,
     pub segmented: bool,
+    pub text: Option<text_input::TextInput>,
 }
 #[derive(Clone, Debug)]
 pub struct Window {
@@ -76,6 +79,7 @@ struct Registry {
     restart_requested: bool,
     recording_monitor: bool,
     layout_history: bool,
+    layout_request: Option<layout::Request>,
     revision: u64,
     windows: BTreeMap<String, Window>,
     dialogs: VecDeque<Dialog>,
@@ -94,6 +98,7 @@ pub fn enable(enabled: bool) {
         }
         registry.recording_monitor = false;
         registry.layout_history = false;
+        registry.layout_request = None;
         registry.windows.clear();
         registry.dialogs.clear();
         registry.choices = None;
@@ -110,6 +115,10 @@ pub fn take_extension_requests() -> Vec<ExtensionRequest> {
 
 pub(crate) fn take_layout_history_request() -> bool {
     REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.layout_history))
+}
+
+pub(crate) fn take_layout_request() -> Option<layout::Request> {
+    REGISTRY.with_borrow_mut(|registry| registry.layout_request.take())
 }
 
 pub fn take_extension_enables() -> impl Iterator<Item = EnableExtension> {
@@ -167,12 +176,18 @@ fn scope_input(input: &Value) -> Result<ScopeInput, String> {
         Some("output") => Direction::Output,
         _ => return Err(t("ui_scope_direction").into()),
     };
+    let bus = identifier(input, "bus")? as u32;
+    let node_id = if input["nodeId"].is_null() && direction == Direction::Output && bus == 0 {
+        None
+    } else {
+        Some(string(input, "nodeId")?)
+    };
     Ok(ScopeInput {
         endpoint: Endpoint {
             track_id: string(input, "trackId")?,
-            node_id: Some(string(input, "nodeId")?),
+            node_id,
             direction,
-            bus: identifier(input, "bus")? as u32,
+            bus,
         },
         midi_node_id: input
             .get("midiNodeId")
@@ -197,7 +212,10 @@ fn definition(input: &Value) -> Result<Window, String> {
                 return Err(t("ui_duplicate").into());
             }
             let kind = string(value, "type")?;
-            if !matches!(kind.as_str(), "label" | "slider" | "checkbox" | "choice") {
+            if !matches!(
+                kind.as_str(),
+                "label" | "slider" | "checkbox" | "choice" | "text"
+            ) {
                 return Err(t("ui_type").into());
             }
             let label = string(value, "label")?;
@@ -206,14 +224,17 @@ fn definition(input: &Value) -> Result<Window, String> {
             } else {
                 (vec![], 0)
             };
-            let binding = if kind == "label" || kind == "choice" {
-                None
-            } else {
+            let binding = if matches!(kind.as_str(), "slider" | "checkbox") {
                 Some(Binding {
                     instance: identifier(&value["binding"], "instanceId")?,
                     parameter: identifier(&value["binding"], "parameterId")?,
                 })
+            } else {
+                None
             };
+            let text = (kind == "text")
+                .then(|| text_input::TextInput::new(value))
+                .transpose()?;
             Ok(Widget {
                 id,
                 kind,
@@ -222,6 +243,7 @@ fn definition(input: &Value) -> Result<Window, String> {
                 options,
                 value: value_index,
                 segmented: value["segmented"] == true,
+                text,
             })
         })
         .collect::<Result<_, String>>()?;
@@ -292,6 +314,13 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 registry.layout_history = true;
                 Ok(Value::Null)
             }
+            "ui.replaceLayout" => {
+                registry.layout_request = Some(layout::Request::parse(
+                    &input["root"],
+                    &registry.enabled_extensions,
+                )?);
+                Ok(Value::Null)
+            }
             "ui.show" => {
                 let mut window = definition(&input["definition"])?;
                 if registry.windows.len() >= 32 && !registry.windows.contains_key(&window.id) {
@@ -309,6 +338,7 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 Ok(Value::Null)
             }
             "ui.poll" => Ok(poll(registry.windows.get(&string(input, "id")?))),
+            "ui.setTextInvalid" => text_input::set_invalid(&mut registry.windows, input),
             "ui.surface.show" => surface::register(&input["definition"]),
             "ui.surface.poll" => Ok(surface::poll(&string(input, "id")?)),
             "ui.surface.setTitle" => {
@@ -351,22 +381,36 @@ pub fn snapshot() -> Vec<Window> {
 pub fn take_dialog() -> Option<Dialog> {
     REGISTRY.with_borrow_mut(|r| r.dialogs.pop_front())
 }
-/// `{open, values}`: the selected index of each `choice` widget by its id.
+/// `{open, values}`: selected indices and submitted text by widget id.
 fn poll(window: Option<&Window>) -> Value {
     let values: serde_json::Map<_, _> = (window.iter())
         .flat_map(|window| &window.widgets)
-        .filter(|widget| widget.kind == "choice")
-        .map(|widget| (widget.id.clone(), Value::from(widget.value)))
+        .filter_map(|widget| {
+            let value = match widget.kind.as_str() {
+                "choice" => Value::from(widget.value),
+                "text" => Value::from(widget.text.as_ref()?.submitted.as_str()),
+                _ => return None,
+            };
+            Some((widget.id.clone(), value))
+        })
         .collect();
     serde_json::json!({"open": window.is_some(), "values": values})
 }
 /// Selects `value` of the `choice` widget unless a later `ui.show` has replaced the window.
 pub fn choose(window: &Window, widget: &str, value: usize) {
+    edit_widget(window, widget, |widget| {
+        if value < widget.options.len() {
+            widget.value = value;
+        }
+    });
+}
+
+fn edit_widget(window: &Window, widget: &str, edit: impl FnOnce(&mut Widget)) {
     REGISTRY.with_borrow_mut(|r| {
         let current = (r.windows.get_mut(&window.id)).filter(|w| w.revision == window.revision);
         let widget = current.and_then(|w| w.widgets.iter_mut().find(|w| w.id == widget));
-        if let Some(widget) = widget.filter(|widget| value < widget.options.len()) {
-            widget.value = value;
+        if let Some(widget) = widget {
+            edit(widget);
         }
     });
 }

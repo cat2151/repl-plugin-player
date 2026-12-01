@@ -71,6 +71,14 @@ pub(super) fn notes_at(events: &Value, time_key: &str) -> Vec<Note> {
     notes
 }
 
+pub(super) fn pitch_name(pitch: u8) -> String {
+    format!(
+        "{}{}",
+        ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][pitch as usize % 12],
+        pitch as i32 / 12 - 1
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

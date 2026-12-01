@@ -42,6 +42,10 @@ impl Audio {
 }
 
 impl Track {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.clips.is_empty() && !self.has_processing && self.sounding.is_none()
+    }
+
     pub(crate) fn audio_only(&self) -> bool {
         !self.clips.is_empty() && self.clips.iter().all(|clip| clip.audio.is_some())
     }
@@ -60,6 +64,7 @@ pub struct Track {
     pub index: usize,
     pub plugins: Vec<String>,
     pub plugins_serial: bool,
+    pub has_processing: bool,
     pub sounding: Option<Sounding>,
     pub clips: Vec<Clip>,
     pub low: u8,
@@ -327,9 +332,6 @@ pub fn project_with_recording(snapshot: &Value, progress: &Value) -> View {
             });
         }
         let (plugins, plugins_serial) = super::plugin_names::project(track);
-        if info["implicit"] == true && clips.is_empty() && plugins.is_empty() {
-            continue;
-        }
         end = clips.iter().map(|c| c.end).fold(end, f64::max);
         let low = clips
             .iter()
@@ -354,6 +356,9 @@ pub fn project_with_recording(snapshot: &Value, progress: &Value) -> View {
             index: number(&track["trackIndex"], index as f64) as usize,
             plugins,
             plugins_serial,
+            has_processing: array(&track["nodes"])
+                .iter()
+                .any(|node| node["nodeId"] != "builtin:track_gain"),
             sounding: sounding(&snapshot["evolve"], &track["trackIndex"]),
             clips,
             low,
@@ -407,6 +412,7 @@ pub fn project_with_recording(snapshot: &Value, progress: &Value) -> View {
                 index: array(&snapshot["tracks"]).len(),
                 plugins: Vec::new(),
                 plugins_serial: false,
+                has_processing: false,
                 sounding: None,
                 clips: vec![Clip {
                     label: String::new(),

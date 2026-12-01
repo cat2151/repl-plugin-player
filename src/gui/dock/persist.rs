@@ -2,6 +2,7 @@
 //! the layout changes, or the `[layout]` of `config.toml`, which only the user writes.
 //! An edit of the source is applied. While it does not read, nothing is written, so the
 //! user's text stays until it is fixed.
+use super::collapse::saved;
 use super::{file, Layout, Pane};
 use std::{
     path::{Path, PathBuf},
@@ -22,6 +23,10 @@ pub(in crate::gui) struct LayoutFile {
 }
 
 impl LayoutFile {
+    pub(in crate::gui) fn is_auto(&self) -> bool {
+        self.auto
+    }
+
     pub(super) fn history_directory(&self) -> PathBuf {
         self.path.with_file_name("layouts")
     }
@@ -47,9 +52,20 @@ impl LayoutFile {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(format!("{}: {error}", self.path.display())),
         }
-        let text = file::write(preview);
+        let text = saved::write(preview);
         crate::resources::write_replacing(&self.path, text.as_bytes())?;
         self.text = Some(text);
+        Ok(())
+    }
+
+    pub(super) fn confirm_script_change(
+        &mut self,
+        original: &Layout,
+        next: &Layout,
+    ) -> Result<(), String> {
+        if self.auto {
+            self.confirm(original, next)?;
+        }
         Ok(())
     }
 
@@ -94,12 +110,14 @@ impl LayoutFile {
         *self = file;
     }
 
-    pub fn poll(&mut self, layout: &mut Layout) {
+    /// When the poll is due, reports whether it loaded a new layout. The caller
+    /// saves after applying input changes so the written placement and inputs agree.
+    pub fn poll(&mut self, layout: &mut Layout) -> Option<bool> {
         if self.last.elapsed() >= POLL {
             self.last = Instant::now();
-            self.read(layout);
-            self.save(layout);
+            return Some(self.read(layout));
         }
+        None
     }
 
     /// Writes the layout to `layout-auto.toml` unless it is not read; on exit and every
@@ -108,10 +126,9 @@ impl LayoutFile {
         if !self.auto || !self.error.is_empty() {
             return;
         }
-        let text = file::write(layout);
+        let text = saved::write(layout);
         if self.text.as_ref() != Some(&text) {
-            let result = std::fs::create_dir_all(self.path.parent().unwrap_or(&self.path))
-                .and_then(|()| std::fs::write(&self.path, &text));
+            let result = crate::resources::write_replacing(&self.path, text.as_bytes());
             match result {
                 Ok(()) => self.text = Some(text),
                 Err(error) => self.error = self.message(error.to_string()),
@@ -120,30 +137,37 @@ impl LayoutFile {
     }
 
     /// Applies the file when its text changed since it was last read or written.
-    fn read(&mut self, layout: &mut Layout) {
+    fn read(&mut self, layout: &mut Layout) -> bool {
         let text = match std::fs::read_to_string(&self.path) {
             Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-            Err(error) => return self.error = self.message(error.to_string()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
+            Err(error) => {
+                self.error = self.message(error.to_string());
+                return false;
+            }
         };
         if self.text.as_ref() == Some(&text) {
-            return;
+            return false;
         }
         let extensions = &layout.extensions;
         let read = if self.auto {
-            file::read(&text, extensions)
+            saved::read(&text, extensions)
         } else {
             in_config(&text, extensions)
         };
         let read = read.and_then(resolve);
+        self.text = Some(text);
         match read {
             Ok(read) => {
                 apply(layout, read);
                 self.error.clear();
+                true
             }
-            Err(error) => self.error = self.message(error),
+            Err(error) => {
+                self.error = self.message(error);
+                false
+            }
         }
-        self.text = Some(text);
     }
 
     fn message(&self, error: String) -> String {

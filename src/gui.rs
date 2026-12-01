@@ -45,10 +45,11 @@ mod startup;
 const TITLE: &str = "REPL Plugin Player";
 
 pub fn run() -> Result<(), String> {
-    let Some(instance) = crate::single_instance::start()? else {
+    let Some(mut instance) = crate::single_instance::start()? else {
         return Ok(());
     };
     let warning = instance.shared.then(crate::single_instance::warning);
+    let mut register_window = |cc: &eframe::CreationContext<'_>| instance.register_window(cc);
     let config_path = config::path();
     let (config, mut config_errors) = match &config_path {
         Ok(path) => config::read(path),
@@ -80,8 +81,10 @@ pub fn run() -> Result<(), String> {
             ..Default::default()
         },
         Box::new(move |cc| {
+            let main_window = register_window(cc);
             crate::i18n::fonts(&cc.egui_ctx);
             let mut editor = Editor::new(config_errors, settings, layout_file, layout);
+            editor.main_window = main_window;
             editor.open_pane_inputs(crate::status::path().ok());
             editor.dialogs = dialog::Dialogs::starting_with(warning);
             Ok(Box::new(editor))
@@ -100,6 +103,7 @@ pub fn run() -> Result<(), String> {
     Ok(())
 }
 struct Editor {
+    main_window: crate::single_instance::MainWindow,
     control: Option<Control>,
     code: String,
     script_editor: crate::script_editor::ScriptEditor,
@@ -118,10 +122,12 @@ struct Editor {
     /// The first cell of the startup code, run once the host is ready; only with the easy style.
     startup_run: Option<crate::execution::Request>,
     layout: dock::Layout,
+    pane_collapse: dock::collapse::State,
     /// The layout's source, chosen in the settings; `None` keeps the layout in memory
     /// only.
     layout_file: Option<dock::persist::LayoutFile>,
     layout_picker: dock::picker::Picker,
+    preview_inputs: Option<pane_inputs::Selections>,
     config_errors: Vec<String>,
     settings: settings::Settings,
     help: help::Help,
@@ -152,6 +158,7 @@ impl Editor {
             .easy
             .then(|| crate::execution::request(&code, 0, 0, crate::execution::Scope::Cell));
         Self {
+            main_window: crate::single_instance::MainWindow::default(),
             control: None,
             code,
             script_editor,
@@ -168,8 +175,10 @@ impl Editor {
             snippet_execution: snippet_execution::Pending::default(),
             startup_run,
             layout,
+            pane_collapse: dock::collapse::State::default(),
             layout_file,
             layout_picker: dock::picker::Picker::default(),
+            preview_inputs: None,
             config_errors,
             settings,
             help: help::Help::default(),
@@ -188,7 +197,7 @@ impl Editor {
         let result = Log::new().and_then(|log| {
             self.log_path = log.path.clone();
             self.frames = Some(crate::frame_monitor::start(&log.path));
-            Control::open(log, INIT)
+            Control::open(log, INIT, false)
         });
         match result {
             Ok(mut control) => {
@@ -295,6 +304,10 @@ impl Editor {
     }
 }
 impl eframe::App for Editor {
+    fn logic(&mut self, _: &egui::Context, frame: &mut eframe::Frame) {
+        self.main_window.activate_on_show(frame);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         crate::frame_monitor::beat();
         let ctx = ui.ctx().clone();
@@ -302,10 +315,12 @@ impl eframe::App for Editor {
             || ctx.input(|input| input.viewport().close_requested())
             || crate::script_ui::restart_requested();
         if closing {
-            self.layout_picker.cancel(&mut self.layout);
+            self.cancel_layout_preview();
         }
-        if !self.layout_picker.active() && !crate::script_ui::choices::active() {
-            self.script_editor.tab_to_editor(&ctx);
+        if !closing && !self.layout_picker.active() && !crate::script_ui::choices::active() {
+            if self.script_editor.tab_to_editor(&ctx) {
+                self.pane_collapse.reveal_editor();
+            }
             self.settings.shortcut(&ctx);
             self.help.shortcut(&ctx, self.script_editor.snippets_open());
             self.run_key_scripts(&ctx);
@@ -316,10 +331,7 @@ impl eframe::App for Editor {
             && crate::script_ui::take_layout_history_request()
             && !self.layout_picker.active()
         {
-            if let Err(error) = self
-                .layout_picker
-                .open(&self.layout, self.layout_file.as_ref())
-            {
+            if let Err(error) = self.open_layout_preview() {
                 self.error(crate::i18n::t("layout_history_title"), error);
             }
         }
@@ -375,19 +387,18 @@ impl eframe::App for Editor {
             || self.snippet_execution.is_pending()
             || crate::script_ui::choices::active()
             || self.layout_picker.active();
-        self.dock(ui, preparing);
+        self.dock(ui, preparing, closing);
         recording_monitor::show(&ctx);
         self.startup.show_overlay(&ctx);
         self.snippet_execution.show_overlay(&ctx);
         if self.layout_picker.active() {
-            if let Some(file) = &mut self.layout_file {
-                self.layout_picker.show(&ctx, &mut self.layout, file);
-            }
+            self.show_layout_preview(&ctx);
         } else {
             self.settings.show(&ctx, &mut self.extensions);
             if let Some(file) = self.layout_file.as_mut() {
                 if self.settings.take_layout_switch() {
                     file.switch(&mut self.layout);
+                    self.load_layout_inputs();
                 }
             }
             self.help.show(&ctx);
@@ -400,7 +411,11 @@ impl eframe::App for Editor {
         ctx.request_repaint_after(Duration::from_millis(16));
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        self.layout_picker.cancel(&mut self.layout);
+        self.main_window.unregister();
+        self.cancel_layout_preview();
+        if self.uses_auto_layout() {
+            self.layout.inputs = Some(self.input_places(&self.layout));
+        }
         if let Some(file) = &mut self.layout_file {
             if let Err(error) = file.finish(&self.layout) {
                 eprintln!("{error}");

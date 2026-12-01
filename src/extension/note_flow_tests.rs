@@ -51,6 +51,7 @@ fn draw_pitch(pitch: u8, playhead: f64) -> (Vec<Shape>, f32) {
             range: None,
             language: "en",
             audio: None,
+            track_pitches: &[],
             clips: Some(ClipPane {
                 tracks: &tracks,
                 selected: &selected,

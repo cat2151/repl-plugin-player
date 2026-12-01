@@ -77,6 +77,7 @@ fn restart_uses_the_dialog_close_path_and_survives_ui_teardown() {
     assert!(frame.viewport_output[&egui::ViewportId::ROOT]
         .commands
         .contains(&egui::ViewportCommand::Close));
+    frame.drop_without_applying_deltas();
     script_ui::enable(false);
     assert!(script_ui::take_restart_request());
     assert!(!script_ui::take_restart_request());

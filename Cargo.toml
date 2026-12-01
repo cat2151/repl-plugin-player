@@ -29,9 +29,11 @@ cmrt-server-config = { git = "https://github.com/cat2151/clap-mml-play-server" }
 cmrt-patches = { path = "../clap-mml-render-tui/patches" }
 cmrt-tui-core = { path = "../clap-mml-render-tui/tui-core" }
 mmlabc-to-smf = { git = "https://github.com/cat2151/mmlabc-to-smf-rust.git", features = ["parser"], default-features = false }
+tree-sitter = "0.26"
 toml = "=1.2.1"
 egui_tiles = "=0.18.0"
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading"] }
+raw-window-handle = "0.6"
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [patch."https://github.com/cat2151/clap-mml-play-server"]
 cmrt-core = { path = "../clap-mml-play-server/core-lib" }

@@ -71,18 +71,21 @@ impl Control {
         Ok(())
     }
     /// `init` is the cell evaluated once the plugin catalog is scanned.
-    pub fn open(mut log: Log, init: &str) -> Result<Self, String> {
+    pub fn open(mut log: Log, init: &str, silent_output: bool) -> Result<Self, String> {
         let dll = crate::resources::uapmd_host()?;
-        let mut host = UapmdHost::load(&dll)?;
+        let mut host = UapmdHost::load(&dll, silent_output)?;
         let data = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or(crate::i18n::t("m064"))?)
             .join("repl-plugin-player/uapmd");
         std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
         let args =
             json!({"command":"open","data":data,"diagnostics":log.path.with_extension("native")});
-        log.event("startup", json!({"api":"AppModel::instantiate / UapmdJSRuntime::ensureApiBootstrapped","arguments":args,"surgeDataHome":std::env::var_os("SURGE_DATA_HOME").map(|s|s.to_string_lossy().into_owned()),"surgeDataHomeError":crate::surge_home::error(),"defaultSurgeData":"C:/ProgramData/Surge XT","templatesExist":PathBuf::from("C:/ProgramData/Surge XT/patches_factory/Templates").is_dir()}))?;
+        log.event("startup", json!({"api":"AppModel::instantiate / UapmdJSRuntime::ensureApiBootstrapped","arguments":args,"silentOutput":silent_output,"surgeDataHome":std::env::var_os("SURGE_DATA_HOME").map(|s|s.to_string_lossy().into_owned()),"surgeDataHomeError":crate::surge_home::error(),"defaultSurgeData":"C:/ProgramData/Surge XT","templatesExist":PathBuf::from("C:/ProgramData/Surge XT/patches_factory/Templates").is_dir()}))?;
         let opened = host.call(args);
         log.event("bootstrap", reply_value(&opened))?;
         let opened = opened?;
+        if silent_output && opened["deviceOpened"] != true {
+            return Err(crate::i18n::t("silent_output_device_error").into());
+        }
         let sample_rate = opened["sampleRate"].as_f64().unwrap_or(48_000.0) as u32;
         host.enable_scope(sample_rate)?;
         if opened["bootstrap"] != "\"function\"" {

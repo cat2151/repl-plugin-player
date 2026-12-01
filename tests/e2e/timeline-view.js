@@ -30,7 +30,7 @@ uapmd.audio.setEngineEnabled(true); uapmd.sequencer.startPlayback();
 repl.timeline.clearLoop()
 
 // %% loop on track 1
-// Using an initially empty track for a loop also makes it a user-used track.
+// An initially empty track expands when a clip is added.
 include('builtin/lib/midi.js').addFile(1,tvPath);
 repl.timeline.setLoop(0, uapmd.sequencer.getSampleRate()*2);
 

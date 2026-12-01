@@ -192,9 +192,20 @@ fn dispatch(input: &Value) -> Result<Value, String> {
                 "remaining_offset": result.remaining_offset}),
             )
         }
-        "mmlabc_to_smf.pass1_parser.parse_mml" => Ok(json!(
-            mmlabc_to_smf::pass1_parser::parse_mml(argument(input, "mml")?)
-        )),
+        "mmlabc_to_smf.pass1_parser.parse_mml" => {
+            let mml = argument(input, "mml")?;
+            if input["strict"] == true {
+                let mut parser = tree_sitter::Parser::new();
+                parser
+                    .set_language(&mmlabc_to_smf::tree_sitter_mml::language())
+                    .map_err(|error| error.to_string())?;
+                let tree = parser.parse(mml, None).ok_or("Could not parse MML")?;
+                if tree.root_node().has_error() {
+                    return Err("Invalid MML syntax".into());
+                }
+            }
+            Ok(json!(mmlabc_to_smf::pass1_parser::parse_mml(mml)))
+        }
         "mmlabc_to_smf.pass2_ast.tokens_to_ast" => {
             let tokens: Vec<mmlabc_to_smf::types::Token> =
                 serde_json::from_value(input["tokens"].clone()).map_err(|e| e.to_string())?;

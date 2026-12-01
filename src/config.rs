@@ -35,6 +35,12 @@ pub const TEMPLATE: &str = "\
 # width = 1250
 # height = 800
 
+## Optional input overrides. Track positions are zero-based. Use track alone for
+## MIDI panes. For an audio pane use output and bus, and add node for a plugin bus.
+## If more than one plugin has the same name, nth selects its zero-based occurrence.
+# [layout]
+# pane_inputs = [{ view = \"builtin/scope\", instance = \"left\", track = 0, output = true, bus = 0 }]
+
 # [layout.root]
 # row = [{ width = 1, view = \"editor\" }, { width = 1, view = \"main\" }]
 

@@ -3,12 +3,14 @@
 //! `../cat-smf-editor`'s `layout.toml`. Script windows are not written; a fixed pane
 //! or an enabled extension the text leaves out joins the active tabs, and the view of
 //! an extension that is not enabled is left out.
+use super::collapse::saved;
 use super::monitor::{MonitorPlacement, KEY as MONITOR_KEY};
 use super::{Float, Layout, Pane};
 use eframe::egui;
 use egui_tiles::{Container, LinearDir, Tile, TileId, Tiles, Tree};
 
 mod write;
+pub(super) use write::view_name;
 pub(super) use write::write;
 
 /// The panes every layout has; an extension's view is its `<dll>/<pane>` name.
@@ -66,6 +68,11 @@ pub(super) fn read_table(root: &toml::Table, extensions: &[String]) -> Result<La
     };
     for (key, value) in root {
         match (key.as_str(), value) {
+            // The auto layout can still be copied into config.toml.
+            (saved::KEY, _) => {}
+            (super::pane_inputs::KEY, _) => {
+                layout.inputs = Some(super::pane_inputs::read_layout(value.clone())?);
+            }
             ("root", toml::Value::Table(table)) => {
                 if let Some(root) = build(&mut tiles, table, &[], &mut seen)? {
                     layout.tree = Tree::new(egui::Id::unique("dock"), root, tiles);

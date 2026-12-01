@@ -30,12 +30,13 @@
     const audible = pitch => pitch >= 0 && pitch <= 127;
 
     // Chords of `progression` in key C, with their tick ranges.
-    function chords(progression) {
+    function chords(progression, strict = false) {
         check(typeof progression === 'string' && progression.trim(), 'progression is required');
         const resolved = cmrt_chord.resolve_chord_or_mml(progression);
         const source = mmlabc_to_smf.mml_preprocessor.extract_embedded_json(resolved.mml);
         const ast = mmlabc_to_smf.pass2_ast.tokens_to_ast(
-            mmlabc_to_smf.pass1_parser.parse_mml(source.remaining_mml));
+            mmlabc_to_smf.pass1_parser.parse_mml(source.remaining_mml,
+                {strict:strict && !resolved.from_chord}));
         const events = mmlabc_to_smf.pass3_events.ast_to_events(ast, true);
         const starts = new Map();
         let end = 0;
@@ -64,7 +65,7 @@
     }
 
     // The notes of one loop, and its length in ticks (480 per beat).
-    function notes({key, base, type, octaves, offset, noteValue, velocity, progression}) {
+    function notes({key, base, type, octaves, offset, noteValue, velocity, progression}, parts) {
         check(Number.isInteger(key) && key >= 0 && key < 12, 'key must be 0..11');
         check(base === 'progression' || Object.hasOwn(scales, base), 'unknown base: ' + base);
         check(types.includes(type), 'unknown type: ' + type);
@@ -85,7 +86,7 @@
             const loopTicks = steps.length * noteValue;
             return {notes:fill(steps, 0, loopTicks, noteValue, velocity), loopTicks};
         }
-        const parts = chords(progression);
+        parts ??= chords(progression);
         return {
             notes: parts.flatMap(({start, end, tones}) =>
                 fill(pattern(tones.map(pitch => pitch + shift)), start, end, noteValue, velocity)),
@@ -130,10 +131,9 @@
         const sampleRate = uapmd.sequencer.getSampleRate();
         let clipId, clipTempo;
 
-        function update(next) {
+        function update(next, cycle = notes(next)) {
             check(Number.isFinite(next.bpm) && next.bpm > 0, 'bpm must be positive');
             check(loops.includes(next.loop), 'unknown loop: ' + next.loop);
-            const cycle = notes(next);
             // A song's master tempo clips, when the project has any, set the timeline's tempo;
             // `setTempo` would last only until UAPMD applies them again.
             const songTempo = uapmd.timeline.getClips(uapmd.timeline.getMasterTrackId()).length > 0;
@@ -217,8 +217,11 @@
             check(value >= 0, `${id} is not one of the pane's choices: ${settings[id]}`);
             return {id, type:'choice', label, options, value, segmented:segmented === true};
         });
-        const player = play(track, settings);
-        let current = settings;
+        let current = {...settings, progression:settings.progression ?? ''};
+        widgets.splice(2, 0, {id:'progression', type:'text',
+            label:repl.text('arp_progression_input'), value:current.progression});
+        const player = play(track, current);
+        let lastValues;
         const controller = {
             id:pane, track, clipId:player.clipId, settings:() => current,
             close() {
@@ -241,12 +244,37 @@
             try {
                 const {open, values} = repl.ui.poll(pane);
                 if (!open) return controller.close();
+                const textChanged = values.progression !== (lastValues?.progression ?? current.progression);
+                const choicesChanged = list.some(({id}) => values[id] !== lastValues?.[id]);
+                if (!textChanged && !choicesChanged) return;
+                lastValues = values;
                 const next = {...current};
                 for (const {id, values:choices} of list) next[id] = choices[values[id]];
-                if (list.some(({id}) => next[id] !== current[id])) {
-                    player.update(next);
-                    current = next;
+
+                let cycle;
+                if (textChanged) {
+                    try {
+                        const parts = chords(values.progression, true);
+                        if (next.base === 'progression') cycle = notes(next, parts);
+                        next.progression = values.progression;
+                    } catch (_) {
+                        // Keep the previous progression available while the draft is corrected.
+                    }
+                    repl.ui.setTextInvalid(pane, 'progression', values.progression,
+                        next.progression !== values.progression);
                 }
+                if (list.some(({id}) => next[id] !== current[id])
+                    || (next.base === 'progression' && next.progression !== current.progression)) {
+                    if (next.base === 'progression' && !cycle) {
+                        try { cycle = notes(next); }
+                        catch (_) {
+                            repl.ui.setTextInvalid(pane, 'progression', values.progression, true);
+                            return;
+                        }
+                    }
+                    player.update(next, cycle);
+                }
+                current = next;
             } catch (error) {
                 controller.close();
                 throw error;

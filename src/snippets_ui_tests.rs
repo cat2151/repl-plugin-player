@@ -110,12 +110,13 @@ fn long_preview_stays_beside_list_and_survives_pointer_transfer() {
         ..Default::default()
     };
     let (shapes, _) = frame(&ctx, &mut panel, vec![]);
-    let before = text_rect(&shapes, "long-example").0;
+    let row = "User · long-example";
+    let before = text_rect(&shapes, row).0;
     let point = before.center();
     let (shapes, chosen) = frame(&ctx, &mut panel, vec![Event::PointerMoved(point)]);
     assert!(chosen.is_none(), "hover must never execute a snippet");
     assert_eq!(panel.preview, Some(1));
-    assert_eq!(text_rect(&shapes, "long-example   |").0, before);
+    assert_eq!(text_rect(&shapes, row).0, before);
     let (code, clip) = text_rect(&shapes, "long();");
     assert!(
         clip.left() > before.right(),
@@ -128,7 +129,7 @@ fn long_preview_stays_beside_list_and_survives_pointer_transfer() {
     assert!(clip.height() > 450.0 && clip.height() <= 500.0);
     let (shapes, _) = frame(&ctx, &mut panel, vec![Event::PointerMoved(clip.center())]);
     assert_eq!(panel.preview, Some(1));
-    assert_eq!(text_rect(&shapes, "long-example   |").0, before);
+    assert_eq!(text_rect(&shapes, row).0, before);
     text_rect(&shapes, "long();");
     frame(
         &ctx,
@@ -143,7 +144,7 @@ fn long_preview_stays_beside_list_and_survives_pointer_transfer() {
     );
     let (shapes, _) = frame(&ctx, &mut panel, vec![]);
     assert!(text_rect(&shapes, "long();").0.top() < code.top());
-    assert_eq!(text_rect(&shapes, "long-example   |").0, before);
+    assert_eq!(text_rect(&shapes, row).0, before);
     assert_eq!(panel.preview, Some(1));
 
     // A normal row click still inserts/runs the same snippet.
@@ -180,6 +181,9 @@ fn long_preview_stays_beside_list_and_survives_pointer_transfer() {
         "filtering selects the first matching row"
     );
 }
+
+#[path = "snippets_ui_layout_tests.rs"]
+mod layout;
 
 #[test]
 fn window_and_preview_follow_viewport_height() {

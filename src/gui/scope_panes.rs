@@ -27,7 +27,7 @@ pub(super) struct ScopePanes {
     places: Vec<Place>,
     /// The track ids in project order.
     pub track_ids: Vec<String>,
-    selections: HashMap<PaneKey, ScopeInput>,
+    pub(super) selections: HashMap<PaneKey, ScopeInput>,
     /// Where each pane's input was last seen. A pane whose input's IDs are gone, as after
     /// a restart, takes the source at that place once one is there.
     pub saved: HashMap<PaneKey, Place>,
@@ -92,7 +92,7 @@ impl ScopePanes {
 
     /// Notes where each found input is, and moves each input whose IDs are gone to the
     /// source now at its saved place.
-    fn follow_places(&mut self) {
+    pub(super) fn follow_places(&mut self) {
         for (key, input) in &self.selections {
             if let Some(index) = self.position(&input.endpoint) {
                 self.saved.insert(key.clone(), self.places[index].clone());
@@ -304,7 +304,15 @@ impl Editor {
             language: crate::i18n::language(),
             audio: None,
             clips: None,
+            track_pitches: &[],
         };
+        if self.extensions.uses_track_pitches(name) {
+            let track_pitches =
+                super::clip_panes::track_pitches(view, self.timeline_at.elapsed().as_secs_f64());
+            frame.track_pitches = &track_pitches;
+            ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));
+            return;
+        }
         if self.extensions.uses_clips(name) {
             self.clip_pane(ui, name, id, frame, view);
             return;

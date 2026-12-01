@@ -78,7 +78,7 @@ def record(seconds, out):
 
 def run_case():
     existing = set(LOGS.glob("*.jsonl"))
-    with subprocess.Popen([str(EXE), "--lang", "en", "--e2e", CASE], cwd=ROOT,
+    with subprocess.Popen([str(EXE), "--lang", "en", "--e2e", CASE, "--audible"], cwd=ROOT,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           creationflags=subprocess.CREATE_NO_WINDOW) as child:
         try:

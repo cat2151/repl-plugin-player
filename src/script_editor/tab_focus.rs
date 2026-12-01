@@ -5,10 +5,10 @@ use eframe::egui::{self, Key, Modifiers};
 
 /// Runs before any widget of the pass. With `overlay` (the Snippets window or
 /// a modal on top) the key is only swallowed, so focus never lands under it.
-pub(super) fn handle(ctx: &egui::Context, overlay: bool) {
+pub(super) fn handle(ctx: &egui::Context, overlay: bool) -> bool {
     let editor = egui::Id::unique("script_text");
     if ctx.memory(|memory| memory.has_focus(editor)) {
-        return;
+        return false;
     }
     let (back, tab) = ctx.input_mut(|input| {
         let back = keybinds::consume_or_shifted(input, Command::FocusEditor);
@@ -17,7 +17,7 @@ pub(super) fn handle(ctx: &egui::Context, overlay: bool) {
         (back, tab)
     });
     if !back && !tab {
-        return;
+        return false;
     }
     let overlay = overlay || ctx.memory(|memory| memory.top_modal_layer()).is_some();
     ctx.memory_mut(|memory| {
@@ -26,4 +26,5 @@ pub(super) fn handle(ctx: &egui::Context, overlay: bool) {
             memory.request_focus(editor);
         }
     });
+    back && !overlay
 }

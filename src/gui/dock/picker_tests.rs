@@ -3,6 +3,104 @@ use crate::gui::dock::Pane;
 use egui::{Event, Key, Modifiers, RawInput};
 use std::{fs, path::PathBuf};
 
+#[path = "picker/pin_tests.rs"]
+mod pins;
+
+#[test]
+fn preview_and_cancel_restore_the_input_and_confirm_writes_it_with_the_layout() {
+    use crate::gui::{dock::harness::Harness, pane_inputs::Place, Editor};
+    use serde_json::json;
+    let directory = directory("inputs");
+    let view = "builtin/note-flow";
+    let key = (view.into(), None);
+    let enabled = [view.to_owned()];
+    let (source, mut layout) = persist::LayoutFile::open(&directory, true, &enabled);
+    let history = source.history_directory();
+    layout.inputs = Some(
+        [(
+            key.clone(),
+            Place {
+                track: 0,
+                port: None,
+            },
+        )]
+        .into(),
+    );
+    history::save(&history, &layout).unwrap();
+    layout.inputs.as_mut().unwrap().get_mut(&key).unwrap().track = 1;
+    history::save(&history, &layout).unwrap();
+    layout.inputs.as_mut().unwrap().clear();
+    layout.folded_tabs.insert(vec![Pane::Editor]);
+    let status = directory.join("status.json");
+    fs::write(
+        &status,
+        r#"{"pane_inputs":[{"view":"builtin/note-flow","track":0}]}"#,
+    )
+    .unwrap();
+    let mut harness = Harness::with_extensions(&enabled);
+    harness.ctx.set_embed_viewports(true);
+    let editor = &mut harness.editor;
+    editor.layout_file = Some(source);
+    editor.layout = layout;
+    editor.open_pane_inputs(Some(status.clone()));
+    editor.timeline = Some(json!({"tracks": [{"trackId": "first"}, {"trackId": "second"}]}));
+    editor.follow_timeline();
+    assert_eq!(editor.clip_panes.track(&key), None);
+
+    let send = |editor: &mut Editor, key| {
+        let event = |pressed| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        harness
+            .ctx
+            .run_ui(
+                RawInput {
+                    events: vec![event(true), event(false)],
+                    ..Default::default()
+                },
+                |ui| {
+                    editor.show_layout_preview(ui.ctx());
+                },
+            )
+            .drop_without_applying_deltas();
+    };
+    editor.open_layout_preview().unwrap();
+    send(editor, Key::ArrowDown);
+    send(editor, Key::ArrowDown);
+    assert_eq!(editor.clip_panes.track(&key), Some("second"));
+    assert!(editor.layout.folded_tabs.is_empty());
+    assert!(!directory.join("layout-auto.toml").exists());
+    editor.cancel_layout_preview();
+    assert_eq!(editor.clip_panes.track(&key), None);
+    assert_eq!(editor.layout.folded_tabs, [vec![Pane::Editor]].into());
+
+    editor.open_layout_preview().unwrap();
+    send(editor, Key::ArrowDown);
+    send(editor, Key::ArrowDown);
+    send(editor, Key::Enter);
+    assert!(!editor.layout_picker.active());
+    let (source, layout) = persist::LayoutFile::open(&directory, true, &enabled);
+    assert!(layout.folded_tabs.is_empty());
+    editor.layout_file = Some(source);
+    editor.layout = layout;
+    editor.open_pane_inputs(Some(status));
+    assert_eq!(editor.clip_panes.track(&key), Some("second"));
+    let entries = history::entries(&history).unwrap();
+    assert_eq!(entries.len(), 3);
+    // The archive created by confirming the preview explicitly records no input.
+    editor.open_layout_preview().unwrap();
+    send(editor, Key::ArrowDown);
+    send(editor, Key::ArrowDown);
+    assert_eq!(editor.clip_panes.track(&key), None);
+    editor.cancel_layout_preview();
+    assert_eq!(editor.clip_panes.track(&key), Some("second"));
+    fs::remove_dir_all(&directory).unwrap();
+}
+
 const ORIGINAL: &str = r#"
 [main]
 x = 110
@@ -56,8 +154,10 @@ fn frame(
         events,
         ..Default::default()
     };
-    ctx.run_ui(input, |ui| picker.show(ui.ctx(), layout, file))
-        .drop_without_applying_deltas();
+    ctx.run_ui(input, |ui| {
+        picker.show(ui.ctx(), layout, file);
+    })
+    .drop_without_applying_deltas();
 }
 
 fn drawn_labels(ctx: &egui::Context, session: &mut Session) -> Vec<String> {
@@ -123,6 +223,7 @@ fn arrows_preview_escape_restores_and_enter_survives_reopening_the_source() {
     let path = directory.join("layout-auto.toml");
     fs::write(&path, ORIGINAL).unwrap();
     let (mut file, mut layout) = persist::LayoutFile::open(&directory, true, &[]);
+    layout.inputs = Some(Default::default());
     let console = Pane::Console.viewport();
     let moved = egui::Rect::from_min_size(egui::pos2(205.0, 135.0), egui::vec2(320.0, 230.0));
     layout.seen.insert(console, moved);

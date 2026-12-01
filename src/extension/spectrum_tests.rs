@@ -43,6 +43,7 @@ fn draw(peak_hz: usize) -> Vec<Shape> {
                 spectrogram: None,
                 pitches: &[],
             }),
+            track_pitches: &[],
             clips: None,
         };
         extensions.show("builtin/spectrum", ui, &data);

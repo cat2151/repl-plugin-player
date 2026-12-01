@@ -47,6 +47,13 @@ const EDITOR: Page = &[
     ),
     (MOVE, Keys::Bound(Command::Fold), "help_fold"),
     (MOVE, Keys::Bound(Command::FocusEditor), "help_focus_editor"),
+    (SCREEN, Keys::Bound(Command::FoldPane), "pane_fold"),
+    (
+        MOVE,
+        Keys::Pair(Command::FocusNextPane, Command::FocusPreviousPane),
+        "pane_focus_cycle",
+    ),
+    (SCREEN, Keys::Bound(Command::FindPaneFold), "pane_find_fold"),
     (
         SCREEN,
         Keys::Bound(Command::CloseWindow),

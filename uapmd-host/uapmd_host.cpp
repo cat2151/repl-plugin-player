@@ -161,7 +161,6 @@ class ControlLoop final : public remidy::EventLoop {
     }
 };
 struct Session {
-    TimelineView timeline_view;
     PitchTranscription transcription;
     ControlLoop loop;
     remidy::EventLoop* previous{};
@@ -197,7 +196,6 @@ struct Session {
         model.projectLoaded.push_back([this] {
             if (graph_scope) graph_scope->tracksChanged();
         });
-        timeline_view.captureInitial(*model.sequencer().engine());
         windows.attach();
         // Runs on the scan worker, before scanning_done lets scripts read the catalog.
         model.scanningCompleted.push_back([this](bool ok, std::string error) {
@@ -697,7 +695,7 @@ extern "C" __declspec(dllexport) const char* repl_request(const char* request) n
                 auto uiError = session->windows.takeError();
                 if (!uiError.empty()) throw std::runtime_error(repl_format1("uapmd_host_16", "error", uiError));
                 result.setMember("result", value);
-                if (command == "timeline-view") result.setMember("view", session->timeline_view.read(
+                if (command == "timeline-view") result.setMember("view", TimelineView::read(
                     *uapmd_app::AppModel::instance().sequencer().engine()));
             } else throw std::runtime_error(repl_format1("uapmd_host_17", "command", command));
         }

@@ -13,12 +13,17 @@ pub(super) struct Entry {
 
 pub(super) struct Snapshot {
     pub name: Option<String>,
+    pub pinned: bool,
     pub layout: toml::Table,
 }
 
 impl Entry {
     pub fn name(&self) -> Option<&str> {
         self.snapshot.as_ref().ok()?.name.as_deref()
+    }
+
+    pub fn pinned(&self) -> bool {
+        self.snapshot.as_ref().is_ok_and(|snapshot| snapshot.pinned)
     }
 }
 
@@ -28,7 +33,12 @@ fn snapshot(text: &str) -> io::Result<Snapshot> {
         toml::Value::String(name) if !name.trim().is_empty() => Some(name),
         _ => None,
     });
-    Ok(Snapshot { name, layout })
+    let pinned = layout.remove("pinned") == Some(toml::Value::Boolean(true));
+    Ok(Snapshot {
+        name,
+        pinned,
+        layout,
+    })
 }
 
 pub(super) fn entries(directory: &Path) -> Result<Vec<Entry>, String> {
@@ -86,6 +96,14 @@ pub(super) fn rename(directory: &Path, entry: &Entry, name: &str) -> Result<(), 
     replace_name(&entry.path, &current, name).map_err(|error| at(&entry.path, error))
 }
 
+pub(super) fn set_pinned(directory: &Path, entry: &Entry, pinned: bool) -> Result<(), String> {
+    let _lock = lock(directory).map_err(|error| at(directory, error))?;
+    let current = fs::read_to_string(&entry.path).map_err(|error| at(&entry.path, error))?;
+    with_metadata(&current, "pinned", pinned.into(), !pinned)
+        .and_then(|updated| replace(&entry.path, &current, &updated))
+        .map_err(|error| at(&entry.path, error))
+}
+
 fn lock(directory: &Path) -> io::Result<fs::File> {
     fs::create_dir_all(directory)?;
     let lock = fs::OpenOptions::new()
@@ -134,6 +152,10 @@ fn save_text(directory: &Path, stamp: &str, text: &str, name: Option<&str>) -> i
 
 fn replace_name(path: &Path, text: &str, name: &str) -> io::Result<()> {
     let updated = with_name(text, name)?;
+    replace(path, text, &updated)
+}
+
+fn replace(path: &Path, text: &str, updated: &str) -> io::Result<()> {
     if updated != text {
         crate::resources::publish_complete(path, updated.as_bytes(), |temporary| {
             fs::rename(temporary, path)
@@ -143,23 +165,34 @@ fn replace_name(path: &Path, text: &str, name: &str) -> io::Result<()> {
 }
 
 fn with_name(text: &str, name: &str) -> io::Result<String> {
-    #[derive(serde::Deserialize)]
-    struct Metadata {
-        name: Option<toml::Spanned<String>>,
-    }
-    let metadata: Metadata = toml::from_str(text).map_err(io::Error::other)?;
-    let value = toml::Value::String(name.to_owned());
-    if let Some(old) = metadata.name {
-        if old.get_ref() == name {
+    with_metadata(text, "name", name.into(), name.is_empty())
+}
+
+fn with_metadata(
+    text: &str,
+    key: &str,
+    value: toml::Value,
+    omit_if_absent: bool,
+) -> io::Result<String> {
+    let fields: std::collections::BTreeMap<String, toml::Spanned<toml::Value>> =
+        toml::from_str(text).map_err(io::Error::other)?;
+    if let Some(old) = fields.get(key) {
+        if std::mem::discriminant(old.get_ref()) != std::mem::discriminant(&value) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                format!("{key} must be a {}", value.type_str()),
+            ));
+        }
+        if old.get_ref() == &value {
             return Ok(text.into());
         }
         let mut updated = text.to_owned();
         updated.replace_range(old.span(), &value.to_string());
         Ok(updated)
-    } else if name.is_empty() {
+    } else if omit_if_absent {
         Ok(text.into())
     } else {
-        Ok(format!("name = {value}\n{text}"))
+        Ok(format!("{key} = {value}\n{text}"))
     }
 }
 
@@ -237,10 +270,12 @@ mod tests {
         let entry = &saved[0];
         assert_eq!(entry.timestamp, format!("{first}_001"));
         assert_eq!(entry.name(), Some("普段の \"作業\""));
+        set_pinned(&directory, entry, true).unwrap();
         save_text(&directory, later, text, None).unwrap();
         rename(&directory, entry, "別の名前").unwrap();
         let updated = fs::read_to_string(&entry.path).unwrap();
         assert!(updated.ends_with(text));
+        assert!(snapshot(&updated).unwrap().pinned);
         assert_eq!(
             snapshot(&updated).unwrap().name.as_deref(),
             Some("別の名前")

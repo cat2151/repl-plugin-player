@@ -631,6 +631,7 @@ dependencies = [
 name = "builtin"
 version = "0.1.0"
 dependencies = [
+ "cmrt-chord",
  "eframe",
  "repl-extension-api",
 ]
@@ -4331,6 +4332,7 @@ dependencies = [
  "hound",
  "libloading",
  "mmlabc-to-smf",
+ "raw-window-handle",
  "regex",
  "repl-extension-api",
  "rustmigemo",
@@ -4339,6 +4341,7 @@ dependencies = [
  "sha2",
  "syntect",
  "toml",
+ "tree-sitter",
  "windows-sys 0.61.2",
 ]
 

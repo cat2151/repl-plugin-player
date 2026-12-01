@@ -30,8 +30,8 @@ globalThis.mmlabc_to_smf = {
     mml_preprocessor: {extract_embedded_json: function(mml) {
         return __replCall('mmlabc_to_smf.mml_preprocessor.extract_embedded_json', {mml:mml});
     }},
-    pass1_parser: {parse_mml: function(mml) {
-        return __replCall('mmlabc_to_smf.pass1_parser.parse_mml', {mml:mml});
+    pass1_parser: {parse_mml: function(mml, {strict = false} = {}) {
+        return __replCall('mmlabc_to_smf.pass1_parser.parse_mml', {mml, strict});
     }},
     pass2_ast: {tokens_to_ast: function(tokens) {
         return __replCall('mmlabc_to_smf.pass2_ast.tokens_to_ast', {tokens:tokens});
@@ -328,11 +328,17 @@ repl.patchBrowser = {
 
 repl.ui = {
     showLayoutHistory() { __replCall('ui.layoutHistory.show', {}); },
+    // Replace the dock layout with a config-style root tree. A named extension view can
+    // include its input (as in openExtension). Auto-save mode archives the previous layout.
+    replaceLayout(root) { __replCall('ui.replaceLayout', {root}); },
     // Widgets: label, slider and checkbox with binding:{instanceId, parameterId}, and
-    // choice with options:[text...], value (index) and segmented (buttons in a row).
+    // choice with options:[text...], value (index) and segmented (buttons in a row),
+    // and text with value (string, submitted by pressing Enter).
     show: function(definition) { return __replCall('ui.show', {definition:definition}); },
-    // {open, values}: values maps each choice widget's id to its selected index.
+    // {open, values}: values maps widget ids to selected indices and submitted strings.
     poll: function(id) { return __replCall('ui.poll', {id:id}); },
+    // Set the error border for the submitted text, provided it still matches value.
+    setTextInvalid(id, widget, value, invalid) { return __replCall('ui.setTextInvalid', {id, widget, value, invalid}); },
     close: function(id) { return __replCall('ui.close', {id:id}); },
     // True if the view is already active. Otherwise save it for next startup and show the notice after saving.
     enableExtension: function(view, notice) { return __replCall('ui.enableExtension', {view, notice}); },
@@ -340,6 +346,7 @@ repl.ui = {
     // The same view and instance keep their existing pane. Auto layout saves the pane.
     // For builtin/scope, input can select {trackId, nodeId, direction:'input'|'output', bus}.
     // builtin/scope input: {trackId, nodeId, direction, bus, midiNodeId?}.
+    // Omit nodeId for a track's main output (direction:'output', bus:0).
     // midiNodeId reads the last Note On from that node's MIDI input on the same track.
     // builtin/note-flow input: {trackId}, the track whose MIDI clips it shows.
     // builtin/spectrum, builtin/lissajous and builtin/spectrogram input: as builtin/scope.

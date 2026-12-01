@@ -6,6 +6,8 @@ use repl_extension_api::{Extension, Frame, List, EGUI_TYPE_ID, LIST};
 use std::any::TypeId;
 use std::collections::BTreeMap;
 
+pub const TRACK_SCALES: &str = "builtin/track-scales";
+
 /// The load result of every DLL drawn so far, by DLL name.
 #[derive(Default)]
 pub struct Extensions {
@@ -23,6 +25,7 @@ pub fn title(name: &str) -> &str {
     match name {
         "builtin/scope" => crate::i18n::t("pane_scope"),
         "builtin/note-flow" => crate::i18n::t("pane_note_flow"),
+        TRACK_SCALES => crate::i18n::t("pane_track_scales"),
         "builtin/spectrum" => crate::i18n::t("pane_spectrum"),
         "builtin/lissajous" => crate::i18n::t("pane_lissajous"),
         "builtin/spectrogram" => crate::i18n::t("pane_spectrogram"),
@@ -34,6 +37,7 @@ pub fn settings_label(name: &str) -> &str {
     match name {
         "builtin/scope"
         | "builtin/note-flow"
+        | TRACK_SCALES
         | "builtin/spectrum"
         | "builtin/lissajous"
         | "builtin/spectrogram" => title(name),
@@ -47,6 +51,12 @@ fn load(dll: &str) -> Result<&'static [Extension], String> {
     // `repl-extension-api`, so the Rust signature of its `LIST` matches `List`.
     unsafe {
         let library = Library::new(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let list = *library.get::<List>(LIST).map_err(|e| {
+            format!(
+                "{}: incompatible extension API; rebuild the workspace ({e})",
+                path.display()
+            )
+        })?;
         let egui = *library
             .get::<fn() -> TypeId>(EGUI_TYPE_ID)
             .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -56,9 +66,6 @@ fn load(dll: &str) -> Result<&'static [Extension], String> {
                 path.display()
             ));
         }
-        let list = *library
-            .get::<List>(LIST)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
         // Never unloaded: the list, its functions and the state they store in `egui`
         // point into the DLL.
         std::mem::forget(library);
@@ -96,6 +103,10 @@ impl Extensions {
 
     pub fn uses_clips(&mut self, name: &str) -> bool {
         self.declares(name, |extension| extension.clips)
+    }
+
+    pub fn uses_track_pitches(&mut self, name: &str) -> bool {
+        self.declares(name, |extension| extension.track_pitches)
     }
 
     fn declares(&mut self, name: &str, wants: impl Fn(&Extension) -> bool) -> bool {

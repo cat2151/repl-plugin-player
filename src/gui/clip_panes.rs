@@ -3,7 +3,7 @@ use super::{dock::Layout, pane_inputs::PaneKey, Editor};
 use crate::{script_ui::ExtensionInput, timeline::projection::View};
 use eframe::egui;
 use repl_extension_api::{
-    clips::{ClipPane, Note, Track},
+    clips::{note_span, ClipPane, Note, Track, TrackPitches},
     Frame,
 };
 use std::{cell::Cell, collections::HashMap};
@@ -11,7 +11,7 @@ use std::{cell::Cell, collections::HashMap};
 /// The followed track id of each pane, by (view, instance).
 #[derive(Default)]
 pub(super) struct ClipPanes {
-    selections: HashMap<PaneKey, String>,
+    pub(super) selections: HashMap<PaneKey, String>,
     /// The position of each pane's track when last seen. A pane whose track id is gone,
     /// as after a restart, takes the track at that position once there is one.
     pub saved: HashMap<PaneKey, usize>,
@@ -63,29 +63,80 @@ impl ClipPanes {
 
 /// The tracks a pane can follow: every track that is not only audio.
 fn tracks(view: Option<&View>) -> Vec<Track> {
-    let word = if crate::i18n::language() == "ja" {
-        "トラック"
-    } else {
-        "Track"
-    };
     let tracks = view.map_or(&[][..], |view| &view.tracks[..]);
     tracks
         .iter()
         .filter(|track| !track.audio_only())
         .map(|track| Track {
             track_id: track.id.clone(),
-            label: format!("{word} {}", track.index),
+            label: track_label(track.index),
         })
         .collect()
+}
+
+fn track_label(index: usize) -> String {
+    let word = if crate::i18n::language() == "ja" {
+        "トラック"
+    } else {
+        "Track"
+    };
+    format!("{word} {index}")
+}
+
+pub(super) fn track_pitches(view: Option<&View>, elapsed: f64) -> Vec<TrackPitches> {
+    let Some(view) = view else {
+        return Vec::new();
+    };
+    let now = view.playing.then(|| view.playhead_after(elapsed));
+    let repeat = view.loop_start.zip(view.loop_end);
+    view.tracks
+        .iter()
+        .map(|track| {
+            let mut melodic = [0; 128];
+            let mut percussion = [0; 12];
+            let mut active_classes = 0;
+            let mut active_lowest: Option<u8> = None;
+            for note in track_notes(track) {
+                if note.channel == 9 {
+                    percussion[usize::from(note.pitch % 12)] += 1;
+                } else {
+                    melodic[usize::from(note.pitch)] += 1;
+                    if now.is_some_and(|now| {
+                        note_span(note.start, note.end, repeat)
+                            .is_some_and(|(on, off)| on <= now && now < off)
+                    }) {
+                        active_classes |= 1 << (note.pitch % 12);
+                        active_lowest =
+                            Some(active_lowest.map_or(note.pitch, |low| low.min(note.pitch)));
+                    }
+                }
+            }
+            TrackPitches {
+                label: track_label(track.index),
+                melodic,
+                percussion,
+                active_classes,
+                active_lowest,
+            }
+        })
+        .collect()
+}
+
+fn track_notes(
+    track: &crate::timeline::projection::Track,
+) -> impl Iterator<Item = &crate::timeline::projection::Note> {
+    track
+        .clips
+        .iter()
+        .filter(|clip| !clip.muted && clip.audio.is_none())
+        .flat_map(|clip| &clip.notes)
 }
 
 fn notes(view: &View, track_id: &str) -> Vec<Note> {
     let track = view.tracks.iter().find(|track| track.id == track_id);
     track
         .into_iter()
-        .flat_map(|track| &track.clips)
-        .filter(|clip| !clip.muted && clip.audio.is_none())
-        .flat_map(|clip| &clip.notes)
+        .flat_map(track_notes)
         .map(|note| Note {
             pitch: note.pitch,
             start: note.start,
@@ -109,7 +160,23 @@ impl Editor {
     /// Opens the panes scripts asked for with what each starts with, then drops the
     /// selections of panes no longer in `layout`.
     pub(super) fn open_extension_requests(&mut self, layout: &mut Layout) {
-        for (view, instance, input) in layout.open_requested_extensions() {
+        let inputs = layout.open_requested_extensions();
+        if !inputs.is_empty() {
+            self.apply_extension_inputs(inputs);
+            self.follow_input_places();
+        }
+    }
+
+    pub(super) fn sync_extension_inputs(&mut self, layout: &Layout) {
+        self.sync_scope_panes(layout);
+        self.clip_panes.sync(layout);
+    }
+
+    pub(super) fn apply_extension_inputs(
+        &mut self,
+        selections: impl IntoIterator<Item = (String, String, ExtensionInput)>,
+    ) {
+        for (view, instance, input) in selections {
             match input {
                 ExtensionInput::Scope(input) => {
                     self.scope_panes.apply_request(view, instance, input)
@@ -119,8 +186,6 @@ impl Editor {
                 }
             }
         }
-        self.sync_scope_panes(layout);
-        self.clip_panes.sync(layout);
     }
 
     pub(super) fn clip_pane(
@@ -149,6 +214,7 @@ impl Editor {
             range: frame.range,
             language: frame.language,
             audio: None,
+            track_pitches: &[],
             clips: Some(ClipPane {
                 tracks: &tracks,
                 selected: &selected,

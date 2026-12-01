@@ -1,7 +1,15 @@
 //! One GUI per user directory unless `status.json` allows more: GUIs of one directory
 //! share `layout-auto.toml`, and each writes its own layout back over the others'.
 //! The lock is a file opened without sharing, so the OS frees it when the process ends.
-use std::{fs::File, os::windows::fs::OpenOptionsExt, path::Path};
+use std::{
+    fs::File,
+    os::windows::fs::OpenOptionsExt,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+mod window;
+pub use window::MainWindow;
 
 const LOCK: &str = "gui.lock";
 const ERROR_SHARING_VIOLATION: i32 = 32;
@@ -12,6 +20,13 @@ pub struct Guard {
     _lock: Option<File>,
     /// Another GUI of the user directory runs beside this one.
     pub shared: bool,
+    key: Option<window::Key>,
+}
+
+impl Guard {
+    pub fn register_window(&mut self, cc: &eframe::CreationContext<'_>) -> MainWindow {
+        MainWindow::new(cc, self.key.take())
+    }
 }
 
 /// The guard of this GUI, or `None` when another GUI of the user directory runs and
@@ -21,15 +36,41 @@ pub fn start() -> Result<Option<Guard>, String> {
         return Ok(Some(Guard {
             _lock: None,
             shared: false,
+            key: None,
         }));
     };
-    let lock = lock(&directory)?;
-    let shared = lock.is_none();
-    let allowed =
-        || crate::status::path().is_ok_and(|path| crate::status::multiple_instances(&path));
-    Ok((!shared || allowed()).then_some(Guard {
-        _lock: lock,
-        shared,
+    let mut held = lock(&directory)?;
+    if held.is_none() {
+        if crate::status::path().is_ok_and(|path| crate::status::multiple_instances(&path)) {
+            return Ok(Some(Guard {
+                _lock: None,
+                shared: true,
+                key: None,
+            }));
+        }
+        let Some(key) = window::Key::read(&directory.join(LOCK)) else {
+            return Ok(None);
+        };
+        // The owner can still be creating its window, or can close while we wait.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            if key.activate_existing() {
+                return Ok(None);
+            }
+            held = lock(&directory)?;
+            if held.is_some() {
+                break;
+            }
+            if Instant::now() >= deadline {
+                return Ok(None);
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+    Ok(Some(Guard {
+        _lock: held,
+        shared: false,
+        key: window::Key::read(&directory.join(LOCK)),
     }))
 }
 
@@ -69,6 +110,7 @@ mod tests {
         let first = super::lock(&directory).unwrap();
         assert!(first.is_some());
         assert!(super::lock(&directory).unwrap().is_none());
+        assert!(super::window::Key::read(&directory.join(super::LOCK)).is_some());
         drop(first);
         assert!(super::lock(&directory).unwrap().is_some());
         std::fs::remove_dir_all(&directory).unwrap();

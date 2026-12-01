@@ -6,13 +6,21 @@ mod migemo;
 /// Invalid expressions match nothing, including invalid negative expressions.
 /// A term of ASCII letters also matches its Migemo reading (`risa` finds リサジュー).
 #[derive(Default)]
-pub(super) struct Filter {
+pub(crate) struct Filter {
     source: String,
     terms: Option<Vec<(bool, Regex, Option<Regex>)>>,
 }
 
 impl Filter {
     pub fn update(&mut self, source: &str) -> bool {
+        self.update_terms(source, false)
+    }
+
+    pub(crate) fn update_literal(&mut self, source: &str) -> bool {
+        self.update_terms(source, true)
+    }
+
+    fn update_terms(&mut self, source: &str, literal: bool) -> bool {
         if self.source == source {
             return false;
         }
@@ -20,9 +28,12 @@ impl Filter {
         self.terms = source
             .split_whitespace()
             .map(|term| {
-                let (exclude, pattern) = term
-                    .strip_prefix('-')
-                    .map_or((false, term), |pattern| (true, pattern));
+                let (exclude, pattern) = if literal {
+                    (false, term)
+                } else {
+                    term.strip_prefix('-')
+                        .map_or((false, term), |pattern| (true, pattern))
+                };
                 // A lone minus is still being typed; it does not exclude everything.
                 let pattern = if pattern.is_empty() { "-" } else { pattern };
                 let build = |pattern: &str| {
@@ -36,7 +47,12 @@ impl Filter {
                     .all(|b| b.is_ascii_alphabetic())
                     .then(|| build(&migemo::pattern(pattern)))
                     .flatten();
-                build(pattern).map(|regex| (exclude && term != "-", regex, migemo))
+                let regex = if literal {
+                    build(&regex::escape(pattern))
+                } else {
+                    build(pattern)
+                };
+                regex.map(|regex| (exclude && term != "-", regex, migemo))
             })
             .collect();
         true
@@ -47,12 +63,6 @@ impl Filter {
     }
 
     pub fn matches(&self, snippet: &Snippet) -> bool {
-        if self.source.is_empty() {
-            return true;
-        }
-        let Some(terms) = &self.terms else {
-            return false;
-        };
         let mut fields = vec![
             snippet.group,
             snippet.name.as_str(),
@@ -63,6 +73,16 @@ impl Filter {
             fields.push(crate::i18n::snippet_name(&snippet.name));
             fields.push(crate::i18n::english_snippet_name(&snippet.name));
         }
+        self.matches_fields(&fields)
+    }
+
+    pub(crate) fn matches_fields(&self, fields: &[&str]) -> bool {
+        if self.source.is_empty() {
+            return true;
+        }
+        let Some(terms) = &self.terms else {
+            return false;
+        };
         terms.iter().all(|(exclude, regex, migemo)| {
             fields.iter().any(|field| {
                 regex.is_match(field) || migemo.as_ref().is_some_and(|m| m.is_match(field))

@@ -9,7 +9,7 @@
 //!    (`[lib]` with `test = false` and `doctest = false`), and depend on
 //!    `eframe.workspace = true` and `repl-extension-api = { path = "../../extension-api" }`.
 //!    The path counts from the junction (`extensions/<dll>/`), not from the repo's real place.
-//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v3() -> &'static [Extension]`,
+//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v7() -> &'static [Extension]`,
 //!    one [`Extension`] per pane. Panes of one DLL can share its statics.
 //! 4. Turn each pane `<dll>/<pane>` on in the settings (`Ctrl+,`), then restart the app.
 //! 5. Build and test in this repo without `-p` (`cargo build --release`, `cargo test --release`).
@@ -37,6 +37,7 @@ pub struct Frame<'a> {
     pub language: &'a str,
     pub audio: Option<audio::AudioPane<'a>>,
     pub clips: Option<clips::ClipPane<'a>>,
+    pub track_pitches: &'a [clips::TrackPitches],
 }
 
 /// Draws a pane into `ui`.
@@ -50,13 +51,15 @@ pub struct Extension {
     pub audio: bool,
     /// Provide track selection and the selected track's MIDI notes from the timeline.
     pub clips: bool,
+    /// Provide MIDI note counts and active pitch classes for all project tracks.
+    pub track_pitches: bool,
 }
 
 /// The function every extension DLL exports as [`LIST`]: its panes.
 pub type List = fn() -> &'static [Extension];
 
 /// The symbol name of the [`List`] function.
-pub const LIST: &[u8] = b"repl_extensions_v3\0";
+pub const LIST: &[u8] = b"repl_extensions_v7\0";
 
 /// The `TypeId` of `egui::Context` in the build that links this crate. Every DLL exports
 /// it through this crate, so the app can compare it with its own before calling the DLL.

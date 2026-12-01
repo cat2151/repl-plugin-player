@@ -8,7 +8,7 @@
 # A key may be shared only by commands that never listen at the same time: the
 # snippet_ ones listen while the Snippets window is open, the editor ones while
 # the editor has focus, focus_editor while it does not, close_window in a
-# repl.ui window, and snippets / settings / help everywhere.
+# repl.ui window, and snippets / settings / help and dock pane commands across windows.
 
 run_cell = "Ctrl+Enter"
 run_line = "Shift+Enter"
@@ -36,6 +36,12 @@ page_up = "PageUp"
 page_down = "PageDown"
 # In a repl.ui window of its own.
 close_window = "Escape"
+
+# In windows with multiple dock panes.
+fold_pane = "Ctrl+F6"
+focus_next_pane = "F6"
+focus_previous_pane = "Shift+F6"
+find_pane_fold = "Ctrl+Shift+F6"
 
 # Keys that run a snippet file, as include(path) does; snippets/builtin/init.js
 # binds them at startup. Keep this table last: a key below it would belong to it.
