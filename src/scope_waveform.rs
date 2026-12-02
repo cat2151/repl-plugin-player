@@ -1,11 +1,8 @@
 //! Drawing/normalization adapted from cat-plugin-player 24775301b6d9f367c88c93583e4c0bf7d91cfb97.
 use eframe::egui;
 
-pub fn show(ui: &mut egui::Ui, samples: &[[f32; 2]], shift_samples: f64) {
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), 100.0),
-        egui::Sense::hover(),
-    );
+pub fn plot(ui: &mut egui::Ui, samples: &[[f32; 2]], shift_samples: f64, size: egui::Vec2) {
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(15, 20, 24));
     painter.line_segment(

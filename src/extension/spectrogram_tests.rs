@@ -63,6 +63,8 @@ fn draw(pitches: &[u8], clicks: &[&str]) -> Drawn {
                             pitches,
                         }),
                         track_pitches: &[],
+                        signal_graph: None,
+                        audio_comparison: None,
                         clips: None,
                     };
                     extensions.show("builtin/spectrogram", ui, &data);

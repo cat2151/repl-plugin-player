@@ -1,10 +1,7 @@
 //! Rolling stereo window for the Lissajous pane, computed on the scope worker.
 //! Adapted from cat-plugin-player 82091dc `shared/lissajous.rs`, without its correlation meter.
+pub use repl_extension_api::audio::LissajousFrame as Display;
 use std::collections::VecDeque;
-
-pub struct Display {
-    pub samples: Vec<[f32; 2]>,
-}
 
 pub struct Analyzer {
     samples: VecDeque<[f32; 2]>,

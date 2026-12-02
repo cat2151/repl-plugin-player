@@ -31,6 +31,7 @@ mod patch_state;
 mod piano_roll_e2e;
 mod player_download;
 mod preparation;
+mod project_patches;
 mod recording;
 mod resources;
 mod scope;
@@ -88,6 +89,7 @@ fn main() {
     };
     patch_catalog::preload();
     patch_state::preload();
+    project_patches::preload();
     let args = &args[1..];
     let result = if args.is_empty() {
         gui::run()

@@ -1,4 +1,4 @@
-use super::{Editor, Panes};
+use super::{float::WindowAction, Editor, Panes};
 use eframe::egui;
 
 impl Editor {
@@ -49,7 +49,7 @@ impl Editor {
                 }
                 panes.draw_tree(&mut layout.tree, ui, !closing);
             });
-        let back = if std::mem::take(&mut layout.switched) {
+        let window_actions = if std::mem::take(&mut layout.switched) {
             layout.move_main(&ctx);
             vec![]
         } else {
@@ -65,8 +65,11 @@ impl Editor {
         if let Some(tile) = float {
             layout.float(tile);
         }
-        for id in back {
-            layout.dock_window(id);
+        for action in window_actions {
+            match action {
+                WindowAction::Dock(id) => layout.dock_window(id),
+                WindowAction::CloseEffectDiff(id) => layout.close_effect_diff_window(id, &ctx),
+            }
         }
         crate::script_ui::surface::finish_frame();
         let mut polled = None;
@@ -81,9 +84,11 @@ impl Editor {
             if !closing {
                 self.replace_requested_layout(&mut layout);
                 self.open_extension_requests(&mut layout);
+                self.open_effect_comparisons(&mut layout);
             }
         }
         self.sync_extension_inputs(&layout);
+        crate::script_ui::set_extension_panes(layout.extension_instances());
         if !previewing {
             if self.uses_auto_layout() {
                 layout.inputs = Some(self.input_places(&layout));

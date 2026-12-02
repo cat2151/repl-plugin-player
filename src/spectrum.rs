@@ -1,13 +1,9 @@
 //! Fixed-window stereo spectrum, computed on the scope worker. Adapted from cat-plugin-player 82091dc.
+pub use repl_extension_api::audio::SpectrumFrame as Display;
 use std::collections::VecDeque;
 
 pub const FFT_SIZE: usize = 4096;
 pub const FLOOR_DB: f32 = -100.0;
-
-pub struct Display {
-    pub bins: Vec<[f32; 2]>,
-    pub sample_rate: u32,
-}
 
 pub struct Analyzer {
     samples: VecDeque<[f32; 2]>,

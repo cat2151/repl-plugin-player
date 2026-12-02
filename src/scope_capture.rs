@@ -150,14 +150,15 @@ impl Capture {
     }
 }
 
+pub(crate) const UMP_LENGTHS: [usize; 16] = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4];
+
 // UAPMD JR timestamps are absolute offsets within the current audio block.
 pub(crate) fn note_ons(mut events: &[u32]) -> impl Iterator<Item = (usize, u8)> + '_ {
-    const LENGTHS: [usize; 16] = [1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4];
     let mut at = 0;
     std::iter::from_fn(move || {
         while let Some(&word) = events.first() {
             let kind = (word >> 28) as usize;
-            let (message, rest) = events.split_at_checked(LENGTHS[kind])?;
+            let (message, rest) = events.split_at_checked(UMP_LENGTHS[kind])?;
             events = rest;
             if word & 0xFFFF_0000 == 0x0020_0000 {
                 at = (word & 0xFFFF) as usize;

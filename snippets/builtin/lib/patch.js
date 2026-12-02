@@ -81,7 +81,7 @@
             if (preview.instanceId !== undefined) uapmd.instance(preview.instanceId).dispose();
             Object.assign(preview, {instanceId:id, format:event.format, pluginId:event.pluginId});
         }
-        loadState(preview.instanceId, event.stateFile);
+        loadState(preview.instanceId, event.stateFile, event.patch);
         uapmd.sequencer.setPluginBypassed(preview.instanceId, false);
     }
 
@@ -113,7 +113,7 @@
         tracks.info(trackIndex);
         include('builtin/lib/browser.js').run({track:trackIndex, cell:options.cell}, event => {
             const instanceId = instrumentFor(trackIndex, {format:event.format, pluginId:event.pluginId});
-            loadState(instanceId, event.stateFile);
+            loadState(instanceId, event.stateFile, event.patch);
             uapmd.sequencer.setPluginBypassed(instanceId, false);
         });
     }

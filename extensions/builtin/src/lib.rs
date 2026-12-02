@@ -3,19 +3,24 @@
 use eframe::egui;
 use repl_extension_api::{Extension, List};
 
+mod audio_comparison;
 mod audio_input;
+mod gain_delta;
 mod keyboard;
 mod lissajous;
+mod lissajous_overlay;
 mod note_flow;
 mod scope;
+mod signal_graph;
 mod spectrogram;
 mod spectrum;
+mod spectrum_comparison;
 mod track_scales;
 
-const _: List = repl_extensions_v7;
+const _: List = repl_extensions_v17;
 
 #[no_mangle]
-pub fn repl_extensions_v7() -> &'static [Extension] {
+pub fn repl_extensions_v17() -> &'static [Extension] {
     &[
         Extension {
             name: "keyboard",
@@ -63,6 +68,41 @@ pub fn repl_extensions_v7() -> &'static [Extension] {
             name: "spectrogram",
             show: spectrogram::show,
             audio: true,
+            clips: false,
+            track_pitches: false,
+        },
+        Extension {
+            name: "signal-graph",
+            show: signal_graph::show,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+        },
+        Extension {
+            name: "spectrum-overlay",
+            show: spectrum_comparison::show_overlay,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+        },
+        Extension {
+            name: "spectrum-delta",
+            show: spectrum_comparison::show_delta,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+        },
+        Extension {
+            name: "lissajous-overlay",
+            show: lissajous_overlay::show,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+        },
+        Extension {
+            name: "gain-delta",
+            show: gain_delta::show,
+            audio: false,
             clips: false,
             track_pitches: false,
         },

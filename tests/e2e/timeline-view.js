@@ -2,6 +2,27 @@
 // The checks are Rust (`src/timeline/regression.rs`, the projection and the
 // native view); it runs these cells by title.
 
+// %% load a named patch
+{
+    const track = 0;
+    include('builtin/lib/patch.js').use({
+        format:'CLAP', plugin:'Surge XT', patch:'patches_factory/Basses/Attacky.fxp', track
+    });
+}
+
+// %% set mute test gain
+__replCall('timeline.trackMix', {trackId: include('builtin/lib/tracks.js').idOf(1), gain: 0.375})
+
+// %% read mute test mix
+__replCall('timeline.trackMix', {trackId: include('builtin/lib/tracks.js').idOf(1)})
+
+// %% audition note on
+uapmd.audio.setEngineEnabled(true);
+uapmd.sequencer.sendNoteOn(include('builtin/lib/plugins.js').instrumentOn(0), 60);
+
+// %% audition note off
+uapmd.sequencer.sendNoteOff(include('builtin/lib/plugins.js').instrumentOn(0), 60);
+
 // %% add a track
 globalThis.timelineViewJob = uapmd.sequencer.addTrack();
 

@@ -17,6 +17,7 @@
 #include "timeline_api.hpp"
 #include "transcription_api.hpp"
 #include "timeline_view.hpp"
+#include "signal_graph_view.hpp"
 #include "piano_roll_api.hpp"
 #include "project_api.hpp"
 #include "scope_capture.hpp"
@@ -132,7 +133,7 @@ extern "C" const char* repl_script_api(const char* request) {
     if (auto result = transcription_api(request)) return result;
     if (auto result = control_api(request)) return result;
     if (auto result = piano_roll_api(request, session_open())) return result;
-    if (auto result = project_api(request, session_open())) return result;
+    if (auto result = project_api(request, session_open(), script_api)) return result;
     if (!script_api) return "{\"ok\":false,\"error\":\"Script API is not registered\"}";
     return script_api(request);
 }
@@ -297,7 +298,7 @@ std::string reply;
 }
 static bool session_open() { return session != nullptr; }
 
-extern "C" __declspec(dllexport) bool repl_bind_graph_scope_midi(
+extern "C" __declspec(dllexport) bool repl_bind_graph_observers(
         const GraphScopeBinding* bindings, size_t size, const GraphScopeCallbacks* callbacks) noexcept {
     try {
         if (!session) return false;
@@ -534,6 +535,8 @@ static const char* control_api(const char* request) {
         const auto args = choc::json::parse(request);
         const auto api = args["api"].get<std::string>();
         if (api != "control.processEvents" && api != "audio.isProcessing" &&
+            api != "signalGraph.nodePorts" && api != "signalGraph.setGroup" &&
+            api != "signalGraph.pendingPluginMutations" &&
             api != "scope.target" && api != "scope.setTarget" &&
             api != "test.observe" && api != "test.notes" &&
             api != "test.loopTrace" &&
@@ -551,6 +554,18 @@ static const char* control_api(const char* request) {
                 static_cast<uint32_t>(static_cast<uint64_t>(cc) * UINT32_MAX / 127));
             uapmd_ump_t words[] = {static_cast<uapmd_ump_t>(ump >> 32), static_cast<uapmd_ump_t>(ump)};
             uapmd_app::AppModel::instance().sequencer().engine()->enqueueUmp(instance, words, sizeof(words), 0);
+        } else if (api == "signalGraph.nodePorts" || api == "signalGraph.setGroup" ||
+                   api == "signalGraph.pendingPluginMutations") {
+            auto& engine = *uapmd_app::AppModel::instance().sequencer().engine();
+            if (api == "signalGraph.nodePorts")
+                value = repl_signal_graph::ports(engine, args["instanceId"].get<int32_t>());
+            else if (api == "signalGraph.setGroup") {
+                const auto group = args["group"].get<int32_t>();
+                if (group < 0 || group > 255) throw std::runtime_error("Invalid plug-in group");
+                value = choc::value::createBool(engine.commands().setPluginGroup(
+                    args["instanceId"].get<int32_t>(), static_cast<uint8_t>(group)));
+            } else
+                value = choc::value::createBool(engine.timeline().hasPendingPluginMutations());
         } else if (api == "test.observe") {
             value = choc::value::createObject("");
             observe_into(value);
@@ -695,8 +710,12 @@ extern "C" __declspec(dllexport) const char* repl_request(const char* request) n
                 auto uiError = session->windows.takeError();
                 if (!uiError.empty()) throw std::runtime_error(repl_format1("uapmd_host_16", "error", uiError));
                 result.setMember("result", value);
-                if (command == "timeline-view") result.setMember("view", TimelineView::read(
-                    *uapmd_app::AppModel::instance().sequencer().engine()));
+                if (command == "timeline-view") {
+                    auto& engine = *uapmd_app::AppModel::instance().sequencer().engine();
+                    result.setMember("view", TimelineView::read(engine));
+                    if (args["signalGraph"].isBool() && args["signalGraph"].getBool())
+                        result.setMember("signalGraph", repl_signal_graph::read(engine));
+                }
             } else throw std::runtime_error(repl_format1("uapmd_host_17", "command", command));
         }
         reply = choc::json::toString(result, false);

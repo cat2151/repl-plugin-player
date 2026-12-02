@@ -64,7 +64,7 @@
     // `stateFile(id, created)` is the file for the placed instance (null when
     // the preset went in directly), `created` telling it is new; `check()` runs
     // before an instance is created.
-    function place(trackIndex, entry, stateFile, check = () => {}) {
+    function place(trackIndex, entry, stateFile, patch, check = () => {}) {
         const nodes = tracks.info(trackIndex).nodes;
         const same = plugins.effectsOn(trackIndex).find(id => nodes.some(n => n.instanceId === id
             && n.format === entry.format && n.pluginId === entry.pluginId));
@@ -81,7 +81,8 @@
             }
         }
         const file = stateFile(id, created);
-        if (file !== null) plugins.loadState(id, file);
+        if (file !== null) plugins.loadState(id, file, patch);
+        else plugins.rememberPatch(id, patch);
         uapmd.sequencer.setPluginBypassed(id, false);
         return id;
     }
@@ -95,7 +96,8 @@
         const preset = {format:entry.format, pluginId:entry.pluginId, preset:options.preset, value:options.value};
         const fileFor = (id, created) => repl.effectState({...preset, instance:id, created});
         // A preset that cannot be restored fails before any instance is created.
-        return {instanceId:place(trackIndex, entry, fileFor, () => repl.patchCheck(preset)), trackIndex};
+        const selection = {label:options.value || options.preset, path:options.preset, value:options.value};
+        return {instanceId:place(trackIndex, entry, fileFor, selection, () => repl.patchCheck(preset)), trackIndex};
     }
 
     // Each preset chosen in the player's effect browser goes onto the track at
@@ -105,7 +107,7 @@
         const trackIndex = options.track;
         tracks.info(trackIndex);
         include('builtin/lib/browser.js').run({track:trackIndex, kind:'effect', cell:options.cell},
-            event => place(trackIndex, {format:event.format, pluginId:event.pluginId}, () => event.stateFile));
+            event => place(trackIndex, {format:event.format, pluginId:event.pluginId}, () => event.stateFile, event.patch));
     }
 
     return {joinBeforeOutput, use, change};

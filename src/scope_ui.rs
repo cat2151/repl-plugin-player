@@ -6,5 +6,5 @@ pub fn show(ui: &mut egui::Ui, scope: Option<&scope::Scope>) {
     let (samples, shift) = frame.as_ref().map_or((&[][..], 0.0), |frame| {
         (frame.samples.as_slice(), frame.shift_samples)
     });
-    scope_waveform::show(ui, samples, shift);
+    scope_waveform::plot(ui, samples, shift, egui::vec2(ui.available_width(), 100.0));
 }

@@ -1,5 +1,7 @@
 //! Fixed four-cycle Similarity scope, adapted from cat-plugin-player.
 use crate::scope_capture::{Capture, Queue};
+use repl_extension_api::audio::SpectrumFeed;
+pub use repl_extension_api::audio::WaveformFrame as Display;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -24,18 +26,10 @@ const PACE: f64 = 1.02;
 /// (the largest device buffer is 8192 frames).
 const MAX_BACKLOG: usize = crate::scope_capture::CAPACITY / 2;
 
-pub struct Display {
-    pub samples: Vec<[f32; 2]>,
-    pub note: u8,
-    pub sample_rate: u32,
-    pub shift_samples: f64,
-    pub first_sample: u64,
-}
-
 struct Shared {
     stop: AtomicBool,
     display: Mutex<VecDeque<Arc<Display>>>,
-    spectrum: Mutex<Option<Arc<crate::spectrum::Display>>>,
+    spectrum: SpectrumFeed,
     lissajous: Mutex<Option<Arc<crate::lissajous::Display>>>,
     spectrogram: Mutex<Option<Arc<crate::spectrogram::Display>>>,
 }
@@ -59,7 +53,7 @@ impl Scope {
         let shared = Arc::new(Shared {
             stop: AtomicBool::new(false),
             display: Mutex::new(VecDeque::with_capacity(HISTORY + 1)),
-            spectrum: Mutex::new(None),
+            spectrum: SpectrumFeed::default(),
             lissajous: Mutex::new(None),
             spectrogram: Mutex::new(None),
         });
@@ -87,7 +81,11 @@ impl Scope {
     }
 
     pub fn spectrum(&self) -> Option<Arc<crate::spectrum::Display>> {
-        self.shared.spectrum.try_lock().ok()?.clone()
+        self.shared.spectrum.latest()
+    }
+
+    pub fn spectrum_feed(&self) -> SpectrumFeed {
+        self.shared.spectrum.clone()
     }
 
     pub fn lissajous(&self) -> Option<Arc<crate::lissajous::Display>> {
@@ -141,7 +139,7 @@ fn run(queue: Arc<Queue>, shared: Arc<Shared>, sample_rate: u32, graph: bool) {
             let gap = serial.is_some_and(|s: u64| sample.serial != s.wrapping_add(1));
             if gap {
                 spectrum.clear();
-                *shared.spectrum.lock().unwrap() = None;
+                shared.spectrum.publish(None);
                 lissajous.clear();
                 *shared.lissajous.lock().unwrap() = None;
                 held = None;
@@ -170,7 +168,7 @@ fn run(queue: Arc<Queue>, shared: Arc<Shared>, sample_rate: u32, graph: bool) {
                 *shared.lissajous.lock().unwrap() = Some(Arc::new(frame));
             }
             if let Some(frame) = spectrum.display().map(Arc::new) {
-                *shared.spectrum.lock().unwrap() = Some(Arc::clone(&frame));
+                shared.spectrum.publish(Some(Arc::clone(&frame)));
                 held = Some((frame, Instant::now()));
             }
         }

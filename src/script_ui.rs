@@ -10,6 +10,8 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
 };
 
+mod extension_panes;
+pub(crate) use extension_panes::{set_extension_panes, take_extension_actions, ExtensionAction};
 pub(crate) mod layout;
 mod parameter;
 mod text_input;
@@ -61,6 +63,7 @@ pub struct ExtensionRequest {
 /// What a pane opened by a script starts with.
 pub enum ExtensionInput {
     Scope(ScopeInput),
+    Comparison([Endpoint; 2]),
     /// The track id `builtin/note-flow` follows.
     Track(String),
 }
@@ -74,7 +77,7 @@ pub struct EnableExtension {
 struct Registry {
     enabled: bool,
     enabled_extensions: Vec<String>,
-    extension_requests: Vec<ExtensionRequest>,
+    extension_panes: extension_panes::State,
     extension_enables: BTreeMap<String, Dialog>,
     restart_requested: bool,
     recording_monitor: bool,
@@ -91,7 +94,7 @@ pub fn enable(enabled: bool) {
     surface::clear();
     REGISTRY.with_borrow_mut(|registry| {
         registry.enabled = enabled;
-        registry.extension_requests.clear();
+        registry.extension_panes = extension_panes::State::default();
         registry.extension_enables.clear();
         if registry.recording_monitor {
             crate::recording::close_monitor();
@@ -107,10 +110,6 @@ pub fn enable(enabled: bool) {
 
 pub fn set_enabled_extensions(extensions: &[String]) {
     REGISTRY.with_borrow_mut(|registry| registry.enabled_extensions = extensions.to_vec());
-}
-
-pub fn take_extension_requests() -> Vec<ExtensionRequest> {
-    REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.extension_requests))
 }
 
 pub(crate) fn take_layout_history_request() -> bool {
@@ -166,11 +165,27 @@ fn extension_input(view: &str, input: &Value) -> Result<Option<ExtensionInput>, 
             scope_input(input).map(|input| Some(ExtensionInput::Scope(input)))
         }
         "builtin/note-flow" => Ok(Some(ExtensionInput::Track(string(input, "trackId")?))),
+        view if crate::extension::EFFECT_COMPARISONS.contains(&view) => {
+            Ok(Some(ExtensionInput::Comparison([
+                audio_endpoint(&input["pre"])?,
+                audio_endpoint(&input["post"])?,
+            ])))
+        }
         _ => Err(t("ui_extension_input").into()),
     }
 }
 
 fn scope_input(input: &Value) -> Result<ScopeInput, String> {
+    Ok(ScopeInput {
+        endpoint: audio_endpoint(input)?,
+        midi_node_id: input
+            .get("midiNodeId")
+            .map(|_| string(input, "midiNodeId"))
+            .transpose()?,
+    })
+}
+
+fn audio_endpoint(input: &Value) -> Result<Endpoint, String> {
     let direction = match input["direction"].as_str() {
         Some("input") => Direction::Input,
         Some("output") => Direction::Output,
@@ -182,17 +197,11 @@ fn scope_input(input: &Value) -> Result<ScopeInput, String> {
     } else {
         Some(string(input, "nodeId")?)
     };
-    Ok(ScopeInput {
-        endpoint: Endpoint {
-            track_id: string(input, "trackId")?,
-            node_id,
-            direction,
-            bus,
-        },
-        midi_node_id: input
-            .get("midiNodeId")
-            .map(|_| string(input, "midiNodeId"))
-            .transpose()?,
+    Ok(Endpoint {
+        track_id: string(input, "trackId")?,
+        node_id,
+        direction,
+        bus,
     })
 }
 
@@ -285,24 +294,9 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 }
                 Ok(Value::Bool(active))
             }
-            "ui.openExtension" => {
-                let view = string(input, "view")?;
-                let instance = string(input, "instance")?;
-                if instance.trim().is_empty() {
-                    return Err(render("ui_string", &[("key", "instance".into())]));
-                }
-                if !registry.enabled_extensions.contains(&view) {
-                    let label = crate::extension::settings_label(&view);
-                    return Err(render("ui_extension_disabled", &[("view", label.into())]));
-                }
-                let input = extension_input(&view, &input["input"])?;
-                registry.extension_requests.push(ExtensionRequest {
-                    view,
-                    instance,
-                    input,
-                });
-                Ok(Value::Null)
-            }
+            "ui.openExtension" | "ui.listExtensionPanes" | "ui.closeExtension" => registry
+                .extension_panes
+                .dispatch(api, input, &registry.enabled_extensions),
             "ui.recordingMonitor.show" => {
                 if !registry.recording_monitor {
                     crate::recording::open_monitor()?;

@@ -124,3 +124,80 @@ fn polling_without_a_browser_reports_it_closed_with_an_error() {
     );
     assert!(dispatch("patchBrowser.answer", &json!({"error":null})).is_err());
 }
+
+#[test]
+fn signal_flow_kit_keeps_browsing_the_replaced_node_until_close() {
+    start_with(start);
+    let request = NodeBrowser {
+        request: 7,
+        master: false,
+        plugin: selected("kit").plugin,
+        event_input: true,
+        drum_track: Some(2),
+        preset: None,
+    };
+    open_node(42, 1, request.clone()).unwrap();
+    let name = last_launched();
+    let target = request.kit_target().unwrap();
+    let reopen = NodeBrowser {
+        request: 8,
+        preset: Some(crate::resident_ipc::NodePreset {
+            label: "Current kit".into(),
+            path: Some("X:/kits/current.sfz".into()),
+            value: None,
+        }),
+        ..request.clone()
+    };
+    let expected = reopen.clone();
+    let player = std::thread::spawn(move || {
+        let (mut out, mut input) = resident_ipc::connect(&name).unwrap();
+        assert_eq!(
+            input.receive::<ToPlayer>().unwrap(),
+            Some(ToPlayer::OpenNode(request))
+        );
+        for patch in ["First kit", "Second kit"] {
+            let state = out.share(patch.as_bytes()).unwrap();
+            let mut offer = selected(patch);
+            offer.target = target;
+            offer.state = state.reference.clone();
+            out.send(&ToEditor::Selected(offer)).unwrap();
+            assert_eq!(
+                input.receive::<ToPlayer>().unwrap(),
+                Some(ToPlayer::Applied(Ok(())))
+            );
+        }
+        out.send(&ToEditor::BrowserClosed { target }).unwrap();
+        assert_eq!(
+            input.receive::<ToPlayer>().unwrap(),
+            Some(ToPlayer::OpenNode(expected))
+        );
+    });
+    let until = Instant::now() + Duration::from_secs(5);
+    let next = || loop {
+        if let Some(event) = poll_node() {
+            break event;
+        }
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    for (instance, patch) in [(42, "First kit"), (43, "Second kit")] {
+        let (location, node, events) = next();
+        assert_eq!(location, (instance, 1));
+        assert!(node.matches_target(target));
+        let [Event::Selected(offer)] = events.as_slice() else {
+            panic!("expected a kit selection");
+        };
+        assert_eq!(offer.preset_name.as_deref(), Some(patch));
+        assert_eq!(
+            resident_ipc::read_state(&offer.state).unwrap(),
+            patch.as_bytes()
+        );
+        move_node(node.request, instance + 1, &offer.plugin);
+        answer_node(Ok(())).unwrap();
+    }
+    let (_, _, events) = next();
+    assert!(matches!(&events[..], [Event::Hidden(open)] if *open == target));
+    assert!(BROWSER.with_borrow(|browser| browser.node_instance.is_none()));
+    open_node(42, 1, reopen).unwrap();
+    player.join().unwrap();
+}

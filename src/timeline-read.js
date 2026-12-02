@@ -7,6 +7,7 @@
     pendingRecording: repl.recording.pending(),
     scopeTarget: repl.scope.target(),
     projectLoads: repl.project.loads,
+    signalPatches: Object.fromEntries(__replSignalPatches),
     sequence: repl.sequence.view || null,
     evolve: (() => {
         const pool = globalThis.evolvePool;

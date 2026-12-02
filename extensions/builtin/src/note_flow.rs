@@ -1,7 +1,7 @@
 //! Notes flow from right to left; the vertical center line is now.
 use eframe::egui::{self, Color32, Rect, Stroke};
 use repl_extension_api::{
-    clips::{note_span, Note},
+    clips::{note_span, Note, NoteFlow},
     Frame,
 };
 
@@ -51,13 +51,21 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
                 }
             });
         if selected == clips.selected.replace(selected) && selected.is_some() {
-            view = Some(clips);
-            if clips.playing {
-                ui.ctx().request_repaint();
-            }
+            view = Some(clips.note_flow());
         }
     }
     let size = egui::vec2(ui.available_width(), ui.available_height().max(160.0));
+    plot(ui, view.as_ref(), size);
+}
+
+pub(crate) fn plot(
+    ui: &mut egui::Ui,
+    view: Option<&NoteFlow<impl AsRef<[Note]>>>,
+    size: egui::Vec2,
+) {
+    if view.is_some_and(|view| view.playing) {
+        ui.ctx().request_repaint();
+    }
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, BACKGROUND);
@@ -69,9 +77,10 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
         beat += 1.0;
     }
     if let Some(clips) = view {
-        if let Some((low, high)) = pitch_range(clips.notes) {
+        let notes = clips.notes.as_ref();
+        if let Some((low, high)) = pitch_range(notes) {
             let row = rect.height() / f32::from(high - low + 1);
-            for (note, start, end) in visible(clips.notes, clips.repeat, now) {
+            for (note, start, end) in visible(notes, clips.repeat, now) {
                 let top = rect.top() + f32::from(high - note.pitch) * row;
                 let shape = Rect::from_x_y_ranges(x(start)..=x(end), top..=top + row)
                     .shrink2(egui::vec2(1.0, row.min(8.0) * 0.12));

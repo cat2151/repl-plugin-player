@@ -87,11 +87,11 @@ def main():
             assert any(e["event"] == "cleanup" and e["details"]["result"]["ok"] for e in events), paths[0]
             calls = [e for e in events if e["event"] == "api"]
             note_on = [e for e in calls if e["details"]["call"]["api"] == "uapmd.sequencer.sendNoteOn"]
-            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "timeline-view", "piano-roll-cut-paste", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
+            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "piano-roll-cut-paste", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
                 assert not note_on, f"{case}: unexpected NoteOn"
             elif case in ("tutorials", "demo-play", "easy", "browser-change", "evolve"):
                 pass  # Built-in snippets and lib playback may play notes however they are written.
-            elif case == "stop-run":
+            elif case in ("stop-run", "timeline-view"):
                 assert len(note_on) == 2, paths[0]
             elif case == "scale-snap":
                 assert not note_on, paths[0]

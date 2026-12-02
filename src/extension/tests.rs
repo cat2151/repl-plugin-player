@@ -11,10 +11,14 @@ const BLACK: Color32 = Color32::from_gray(35);
 mod lissajous;
 #[path = "note_flow_tests.rs"]
 mod note_flow;
+#[path = "signal_graph_tests.rs"]
+mod signal_graph;
 #[path = "spectrogram_tests.rs"]
 mod spectrogram;
 #[path = "spectrum_tests.rs"]
 mod spectrum;
+#[path = "spectrum_comparison_tests.rs"]
+mod spectrum_comparison;
 #[path = "track_scales_tests.rs"]
 mod track_scales;
 
@@ -89,6 +93,8 @@ fn keyboard<'a>(
             language: &language,
             audio: None,
             track_pitches: &[],
+            signal_graph: None,
+            audio_comparison: None,
             clips: None,
         };
         extensions.show("builtin/keyboard", ui, &frame);
@@ -108,7 +114,12 @@ fn builtin_dll_lists_its_panes() {
             "track-scales",
             "spectrum",
             "lissajous",
-            "spectrogram"
+            "spectrogram",
+            "signal-graph",
+            "spectrum-overlay",
+            "spectrum-delta",
+            "lissajous-overlay",
+            "gain-delta"
         ]
     );
 }
@@ -274,6 +285,8 @@ fn every_extension_in_the_workspace_loads_and_draws() {
                 language: "en",
                 audio: None,
                 track_pitches: &[],
+                signal_graph: None,
+                audio_comparison: None,
                 clips: None,
             };
             let shapes = frame(&ctx, 0.0, vec![], |ui| {
@@ -296,6 +309,8 @@ fn missing_pane_names_the_panes_the_dll_has() {
         language: "en",
         audio: None,
         track_pitches: &[],
+        signal_graph: None,
+        audio_comparison: None,
         clips: None,
     };
     let shapes = frame(&ctx, 0.0, vec![], |ui| {

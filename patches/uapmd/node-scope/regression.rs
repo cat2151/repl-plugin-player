@@ -72,6 +72,8 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     }
     app(harness).run(script.cell("start note")?)?;
     let processed = wait_for_signals(harness, &input, &output, None, None)?;
+    let pair = crate::graph_scopes::Pair([input.endpoint.clone(), output.endpoint.clone()]);
+    compare_spectrum(harness, pair)?;
     app(harness).run(&script.call("bypass", &json!({"instance": addresses["instance"]}))?)?;
     let bypassed = wait_for_signals(harness, &input, &output, Some(processed), None)?;
 
@@ -103,6 +105,19 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     let listed = chosen_in_list(harness, script, &dry, 55)?;
     let replaced = follows_replaced_instrument(harness, script, &dry, 62)?;
 
+    let master = app(harness).eval(
+        script.cell("prepare master comparison")?,
+        "E2E: add Master effect for spectrum comparison",
+    )?;
+    let node_id: String = serde_json::from_str(&master).map_err(|error| error.to_string())?;
+    let master = [Direction::Input, Direction::Output].map(|direction| Endpoint {
+        track_id: String::new(),
+        node_id: Some(node_id.clone()),
+        direction,
+        bus: 0,
+    });
+    compare_spectrum(harness, crate::graph_scopes::Pair(master))?;
+
     // The built-in is user-editable. The fixture above owns all content assertions.
     let snippet = crate::snippets::Library::default().source("builtin/try-dual-scope.js")?;
     let request = crate::execution::request(&snippet, 0, 0, crate::execution::Scope::All);
@@ -111,6 +126,14 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
         "scope_delay_verified",
         json!({"processed":processed, "bypassed":bypassed, "unpitched":unpitched, "live_note":played, "clip_note":clip, "listed":listed, "replaced":replaced}),
     )
+}
+
+fn compare_spectrum(harness: &mut Harness, pair: crate::graph_scopes::Pair) -> Result<(), String> {
+    let (control, result) =
+        super::check_effect_spectrum(harness.editor.control.take().unwrap(), pair);
+    harness.editor.control = Some(control);
+    crate::script_ui::set_enabled_extensions(&harness.editor.layout.extensions);
+    result
 }
 
 /// Panes whose input is chosen in their list, the instrument's output and the track's

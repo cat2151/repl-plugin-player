@@ -38,7 +38,7 @@ mod dexed;
 mod floe;
 mod into;
 mod roots;
-mod surge_fx;
+pub(crate) mod surge_fx;
 
 #[cfg(test)]
 use roots::locate;

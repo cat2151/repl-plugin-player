@@ -38,6 +38,7 @@ mod player_download;
 mod recording_monitor;
 mod scope_panes;
 mod settings;
+pub(crate) mod signal_graph;
 mod snippet_execution;
 mod startup;
 
@@ -112,6 +113,7 @@ struct Editor {
     last_observation: Instant,
     performance: performance::Performance,
     timeline: Option<serde_json::Value>,
+    signal_graph: Option<repl_extension_api::signal_graph::Graph>,
     /// When `timeline` was read.
     timeline_at: Instant,
     timeline_error: String,
@@ -167,6 +169,7 @@ impl Editor {
             last_observation: Instant::now(),
             performance: performance::Performance::default(),
             timeline: None,
+            signal_graph: None,
             timeline_at: Instant::now(),
             timeline_error: String::new(),
             startup: startup::Startup::default(),
@@ -209,14 +212,23 @@ impl Editor {
     }
     fn refresh_timeline(&mut self) {
         if let Some(control) = &self.control {
-            match control.read_timeline() {
-                Ok(snapshot) => {
+            let wants_graph = self.layout.extensions.iter().any(|name| {
+                name == crate::extension::SIGNAL_GRAPH
+                    || crate::extension::EFFECT_COMPARISONS.contains(&name.as_str())
+            });
+            match control.read_timeline_with_signal_graph(wants_graph) {
+                Ok(mut snapshot) => {
+                    self.signal_graph = snapshot
+                        .as_object_mut()
+                        .and_then(|snapshot| snapshot.remove("signalGraph"))
+                        .and_then(|graph| serde_json::from_value(graph).ok());
                     self.timeline = Some(snapshot);
                     self.timeline_at = Instant::now();
                     self.timeline_error.clear();
                 }
                 Err(error) => {
                     self.timeline = None;
+                    self.signal_graph = None;
                     self.timeline_error = error;
                 }
             }
@@ -388,6 +400,9 @@ impl eframe::App for Editor {
             || crate::script_ui::choices::active()
             || self.layout_picker.active();
         self.dock(ui, preparing, closing);
+        if !preparing && !closing {
+            self.update_signal_graph();
+        }
         recording_monitor::show(&ctx);
         self.startup.show_overlay(&ctx);
         self.snippet_execution.show_overlay(&ctx);

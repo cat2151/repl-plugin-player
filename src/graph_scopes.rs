@@ -2,15 +2,23 @@ use crate::{
     scope,
     scope_capture::{self, Capture, CAPACITY, GRAPH_OUTPUT},
 };
-use repl_extension_api::audio::{Direction, Endpoint};
+use repl_extension_api::audio::{ComparisonFrame, Endpoint, SpectrumFeed};
 use std::{
     cell::UnsafeCell,
-    collections::{HashMap, HashSet},
-    ffi::{c_char, c_void, CString},
+    collections::HashMap,
+    ffi::{c_char, c_void},
     sync::Arc,
 };
 
-struct Producer(UnsafeCell<ProducerState>);
+mod activity;
+mod bindings;
+mod comparison;
+pub use comparison::Pair;
+
+enum Producer {
+    Scope(UnsafeCell<ProducerState>),
+    Activity(activity::Capture),
+}
 // SAFETY: UAPMD assigns each observed track to one processor per block and
 // joins the previous batch before launching another. Each producer belongs to
 // one endpoint. Scope reads the separate SPSC queue.
@@ -70,6 +78,7 @@ struct Binding {
     midi_node_id: *const c_char,
     bus: u32,
     input: u32,
+    activity: u32,
     capture: *const Producer,
 }
 
@@ -77,6 +86,17 @@ struct Binding {
 struct Callbacks {
     record: unsafe extern "C" fn(*const Producer, *const c_void, *const c_void, usize, u32, u64),
     midi: unsafe extern "C" fn(*const Producer, *const u32, usize, usize, u64),
+    activity_audio: unsafe extern "C" fn(
+        *const Producer,
+        *const c_char,
+        u32,
+        u32,
+        *const *const c_void,
+        usize,
+        usize,
+        u32,
+    ) -> bool,
+    activity_events: unsafe extern "C" fn(*const Producer, u32, i64, *const u32, usize, usize, u32),
     finish: unsafe extern "C" fn(*const Producer, u64),
     retain: unsafe extern "C" fn(*const Producer),
     release: unsafe extern "C" fn(*const Producer),
@@ -88,112 +108,31 @@ pub struct GraphScopes {
     sample_rate: u32,
     bind: Bind,
     subscriptions: HashMap<Input, Subscription>,
+    comparisons: HashMap<Pair, comparison::Subscription>,
     midi_sources: HashMap<(String, String), Arc<MidiSource>>,
+    activity: activity::Subscriptions,
 }
 
 impl GraphScopes {
     pub fn new(library: &libloading::Library, sample_rate: u32) -> Result<Self, String> {
-        let bind = *unsafe { library.get::<Bind>(b"repl_bind_graph_scope_midi\0") }
+        let bind = *unsafe { library.get::<Bind>(b"repl_bind_graph_observers\0") }
             .map_err(|error| error.to_string())?;
         Ok(Self {
             sample_rate,
             bind,
             subscriptions: HashMap::new(),
+            comparisons: HashMap::new(),
             midi_sources: HashMap::new(),
+            activity: activity::Subscriptions::default(),
         })
     }
 
-    pub fn sync(&mut self, targets: HashSet<&Input>) -> Result<(), String> {
-        if targets.len() == self.subscriptions.len()
-            && targets
-                .iter()
-                .all(|target| self.subscriptions.contains_key(*target))
-        {
-            return Ok(());
-        }
-        let mut added = HashMap::new();
-        let mut midi_sources = HashMap::new();
-        let mut requests = Vec::with_capacity(targets.len());
-        for &target in &targets {
-            let endpoint = &target.endpoint;
-            let track_id =
-                CString::new(endpoint.track_id.as_str()).map_err(|err| err.to_string())?;
-            let node_id = endpoint
-                .node_id
-                .as_deref()
-                .map(CString::new)
-                .transpose()
-                .map_err(|err| err.to_string())?;
-            let midi_node_id = target
-                .midi_node_id
-                .as_deref()
-                .map(CString::new)
-                .transpose()
-                .map_err(|err| err.to_string())?;
-            let midi = target.midi_node_id.as_ref().map(|node| {
-                let key = (endpoint.track_id.clone(), node.clone());
-                Arc::clone(midi_sources.entry(key.clone()).or_insert_with(|| {
-                    self.midi_sources
-                        .get(&key)
-                        .cloned()
-                        .unwrap_or_else(|| Arc::new(MidiSource::new()))
-                }))
-            });
-            let subscription = if let Some(subscription) = self.subscriptions.get(target) {
-                subscription
-            } else {
-                let (capture, scope) = scope::Scope::start_graph(self.sample_rate)?;
-                added.entry(target.clone()).or_insert(Subscription {
-                    producer: Arc::new(Producer(UnsafeCell::new(ProducerState {
-                        capture,
-                        block: midi.map(|midi| Block {
-                            audio_at: None,
-                            audio: Vec::with_capacity(CAPACITY),
-                            midi,
-                        }),
-                    }))),
-                    scope,
-                })
-            };
-            requests.push((
-                endpoint,
-                track_id,
-                node_id,
-                midi_node_id,
-                Arc::as_ptr(&subscription.producer),
-            ));
-        }
-        let bindings: Vec<_> = requests
-            .iter()
-            .map(
-                |(target, track_id, node_id, midi_node_id, capture)| Binding {
-                    track_id: track_id.as_ptr(),
-                    node_id: node_id.as_ref().map_or(std::ptr::null(), |id| id.as_ptr()),
-                    midi_node_id: midi_node_id
-                        .as_ref()
-                        .map_or(std::ptr::null(), |id| id.as_ptr()),
-                    bus: target.bus,
-                    input: u32::from(target.direction == Direction::Input),
-                    capture: *capture,
-                },
-            )
-            .collect();
-        // The native snapshots retain their own references before returning.
-        let callbacks = Callbacks {
-            record,
-            midi,
-            finish,
-            retain,
-            release,
-        };
-        if !unsafe { (self.bind)(bindings.as_ptr(), bindings.len(), &callbacks) } {
-            return Err("Could not bind Oscilloscope observation points".into());
-        }
-        self.subscriptions
-            .retain(|target, _| targets.contains(target));
-        self.subscriptions.extend(added);
-        self.midi_sources = midi_sources;
-        Ok(())
+    pub fn read_activity(&mut self, graph: &mut repl_extension_api::signal_graph::Graph) {
+        self.activity.read(graph);
+    }
+
+    pub fn has_subscription(&self, input: &Input) -> bool {
+        self.subscriptions.contains_key(input)
     }
 
     pub fn display(&self, input: &Input) -> Option<Arc<scope::Display>> {
@@ -202,6 +141,14 @@ impl GraphScopes {
 
     pub fn spectrum(&self, input: &Input) -> Option<Arc<crate::spectrum::Display>> {
         self.subscriptions.get(input)?.scope.spectrum()
+    }
+
+    pub fn spectrum_feed(&self, input: &Input) -> Option<SpectrumFeed> {
+        Some(self.subscriptions.get(input)?.scope.spectrum_feed())
+    }
+
+    pub fn comparison(&self, pair: &Pair) -> Option<Arc<ComparisonFrame>> {
+        self.comparisons.get(pair)?.latest()
     }
 
     pub fn spectrogram(&self, input: &Input) -> Option<Arc<crate::spectrogram::Display>> {
@@ -246,7 +193,10 @@ unsafe extern "C" fn record(
     doubles: u32,
     first_sample: u64,
 ) {
-    let state = unsafe { &mut *(*capture).0.get() };
+    let Producer::Scope(state) = (unsafe { &*capture }) else {
+        return;
+    };
+    let state = unsafe { &mut *state.get() };
     let audio = unsafe { scope_capture::planar_samples(left, right, frames, doubles != 0) };
     if let Some(block) = &mut state.block {
         block.audio_at = Some(first_sample);
@@ -264,7 +214,10 @@ unsafe extern "C" fn midi(
     frames: usize,
     first_sample: u64,
 ) {
-    let state = unsafe { &mut *(*capture).0.get() };
+    let Producer::Scope(state) = (unsafe { &*capture }) else {
+        return;
+    };
+    let state = unsafe { &mut *state.get() };
     let Some(block) = &state.block else { return };
     let midi = unsafe { &mut *block.midi.0.get() };
     if midi.at == Some(first_sample) {
@@ -290,7 +243,10 @@ unsafe extern "C" fn midi(
 }
 
 unsafe extern "C" fn finish(capture: *const Producer, first_sample: u64) {
-    let state = unsafe { &mut *(*capture).0.get() };
+    let Producer::Scope(state) = (unsafe { &*capture }) else {
+        return;
+    };
+    let state = unsafe { &mut *state.get() };
     let Some(block) = &mut state.block else {
         return;
     };
@@ -321,7 +277,7 @@ mod tests {
 
     fn subscription(source: &Arc<MidiSource>) -> (Producer, Arc<Queue>) {
         let queue = Queue::new();
-        let producer = Producer(UnsafeCell::new(ProducerState {
+        let producer = Producer::Scope(UnsafeCell::new(ProducerState {
             capture: Capture::new_graph(Arc::clone(&queue)),
             block: Some(Block {
                 audio_at: None,

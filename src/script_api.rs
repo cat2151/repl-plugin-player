@@ -235,6 +235,8 @@ fn dispatch(input: &Value) -> Result<Value, String> {
         }
         "patchCheck" => crate::patch_state::check(&named(input)?).map(|()| Value::Null),
         "patchState" | "effectState" => patch_state(input),
+        "project.patchReferences.load" => Ok(crate::project_patches::load(input)),
+        "project.patchReferences.save" => Ok(crate::project_patches::save(input)),
         "sourceRoot" => Ok(json!(crate::resources::source_root())),
         "file.read" => {
             let path = argument(input, "filepath")?;

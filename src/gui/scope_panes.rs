@@ -1,6 +1,7 @@
 use super::{
     dock::Layout,
     pane_inputs::{PaneKey, Place, Port},
+    signal_graph::observations::PreviewInput,
     Editor,
 };
 use crate::{
@@ -10,7 +11,7 @@ use crate::{
 };
 use eframe::egui;
 use repl_extension_api::{
-    audio::{AudioPane, Direction, Endpoint, Lissajous, Source, Spectrogram, Spectrum, Waveform},
+    audio::{AudioPane, Direction, Endpoint, Lissajous, Source},
     Frame,
 };
 use serde_json::Value;
@@ -19,6 +20,9 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
+
+mod bindings;
+mod comparisons;
 
 #[derive(Default)]
 pub(super) struct ScopePanes {
@@ -31,15 +35,22 @@ pub(super) struct ScopePanes {
     /// Where each pane's input was last seen. A pane whose input's IDs are gone, as after
     /// a restart, takes the source at that place once one is there.
     pub saved: HashMap<PaneKey, Place>,
-    paired: HashMap<ScopeInput, Option<Arc<Display>>>,
+    pub(super) paired: HashMap<ScopeInput, Option<Arc<Display>>>,
     /// The plugin that receives each track's MIDI, by track id. A source chosen in a pane's
     /// list reads its notes there, so the window follows the pitch being played.
     midi_nodes: HashMap<String, String>,
+    signal_graph_visible: bool,
+    pub(super) signal_graph_preview: Option<PreviewInput>,
+    comparisons: comparisons::Comparisons,
     error: Option<String>,
 }
 
 impl ScopePanes {
-    pub fn update_sources(&mut self, snapshot: Option<&Value>) {
+    pub fn update_sources(
+        &mut self,
+        snapshot: Option<&Value>,
+        graph: Option<&repl_extension_api::signal_graph::Graph>,
+    ) {
         let track = if crate::i18n::language() == "ja" {
             "トラック"
         } else {
@@ -88,6 +99,7 @@ impl ScopePanes {
         }
         self.follow_replaced_instruments(&previous);
         self.follow_places();
+        self.comparisons.update_sources(&self.sources, graph);
     }
 
     /// Notes where each found input is, and moves each input whose IDs are gone to the
@@ -238,6 +250,7 @@ impl ScopePanes {
     /// Each pane takes the source at its saved place once one is there.
     pub fn forget_selections(&mut self) {
         self.selections.clear();
+        self.comparisons.clear();
     }
 
     /// A script's choice replaces the saved place until its source is seen.
@@ -247,7 +260,7 @@ impl ScopePanes {
         self.selections.insert(key, input);
     }
 
-    fn selected_index(&self, pane: &PaneKey) -> Option<usize> {
+    pub(super) fn selected_index(&self, pane: &PaneKey) -> Option<usize> {
         self.position(&self.selections.get(pane)?.endpoint)
     }
 }
@@ -256,6 +269,7 @@ impl Editor {
     pub(super) fn prepare_scope_displays(&mut self) {
         let panes = &mut self.scope_panes;
         panes.paired.clear();
+        panes.signal_graph_visible = false;
         let Some(scopes) = self
             .control
             .as_mut()
@@ -305,7 +319,18 @@ impl Editor {
             audio: None,
             clips: None,
             track_pitches: &[],
+            signal_graph: None,
+            audio_comparison: None,
         };
+        if name == crate::extension::SIGNAL_GRAPH {
+            if !self.scope_panes.signal_graph_visible && ui.is_visible() {
+                self.read_signal_graph_observations(view);
+                self.scope_panes.signal_graph_visible = true;
+            }
+            frame.signal_graph = self.signal_graph.as_ref();
+            ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));
+            return;
+        }
         if self.extensions.uses_track_pitches(name) {
             let track_pitches =
                 super::clip_panes::track_pitches(view, self.timeline_at.elapsed().as_secs_f64());
@@ -315,6 +340,10 @@ impl Editor {
         }
         if self.extensions.uses_clips(name) {
             self.clip_pane(ui, name, id, frame, view);
+            return;
+        }
+        if crate::extension::EFFECT_COMPARISONS.contains(&name) {
+            self.audio_comparison_pane(ui, name, id, frame);
             return;
         }
         if !self.extensions.uses_audio(name) {
@@ -339,11 +368,9 @@ impl Editor {
         let spectrum = input.and_then(|input| scopes.as_ref()?.spectrum(input));
         let lissajous = input.and_then(|input| scopes.as_ref()?.lissajous(input));
         let spectrogram = input.and_then(|input| scopes.as_ref()?.spectrogram(input));
-        let columns: Vec<_> = spectrogram
-            .iter()
-            .flat_map(|frame| &frame.columns)
-            .map(|column| column.as_ref().map(|column| &column.bins[..]))
-            .collect();
+        let columns = spectrogram
+            .as_deref()
+            .map_or_else(Vec::new, |frame| frame.bins());
         let pitches = match (view, input) {
             (Some(view), Some(input)) => super::clip_panes::pitches(view, &input.endpoint.track_id),
             _ => Vec::new(),
@@ -351,23 +378,12 @@ impl Editor {
         frame.audio = Some(AudioPane {
             sources: &panes.sources,
             selected: &selected,
-            waveform: display.as_ref().map(|frame| Waveform {
-                first_sample: frame.first_sample,
-                samples: &frame.samples,
-                shift_samples: frame.shift_samples,
-            }),
-            spectrum: spectrum.as_ref().map(|frame| Spectrum {
-                bins: &frame.bins,
-                sample_rate: frame.sample_rate,
-            }),
+            waveform: display.as_deref().map(Display::view),
+            spectrum: spectrum.as_deref().map(|frame| frame.view()),
             lissajous: lissajous.as_ref().map(|frame| Lissajous {
                 samples: &frame.samples,
             }),
-            spectrogram: spectrogram.as_ref().map(|frame| Spectrogram {
-                columns: &columns,
-                newest: frame.newest,
-                sample_rate: frame.sample_rate,
-            }),
+            spectrogram: spectrogram.as_deref().map(|frame| frame.view(&columns)),
             pitches: &pitches,
         });
         ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));
@@ -386,41 +402,6 @@ impl Editor {
                 panes.selections.remove(&key);
                 panes.saved.remove(&key);
             }
-        }
-    }
-
-    pub(super) fn sync_scope_panes(&mut self, layout: &Layout) {
-        let panes = &mut self.scope_panes;
-        if !panes.selections.is_empty() || !panes.saved.is_empty() {
-            let instances = layout.extension_instances();
-            let shown = |(name, id): &PaneKey| instances.contains(&(name.as_str(), id.as_deref()));
-            panes.selections.retain(|key, _| shown(key));
-            panes.saved.retain(|key, _| shown(key));
-        }
-        let Some(scopes) = self
-            .control
-            .as_mut()
-            .and_then(crate::control::Control::graph_scopes)
-        else {
-            return;
-        };
-        let targets = panes
-            .selections
-            .values()
-            .filter(|input| {
-                panes
-                    .sources
-                    .iter()
-                    .any(|source| source.endpoint == input.endpoint)
-            })
-            .collect();
-        match scopes.sync(targets) {
-            Ok(()) => panes.error = None,
-            Err(error) if panes.error.as_ref() != Some(&error) => {
-                panes.error = Some(error.clone());
-                self.error(crate::i18n::t("pane_scope"), error);
-            }
-            Err(_) => {}
         }
     }
 }

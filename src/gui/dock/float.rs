@@ -5,6 +5,11 @@ use super::{Float, Labels, Layout, Pane, Panes, Window};
 use eframe::egui;
 use egui_tiles::{Container, Tile, TileId};
 
+pub(super) enum WindowAction {
+    Dock(egui::ViewportId),
+    CloseEffectDiff(egui::ViewportId),
+}
+
 impl Pane {
     pub(super) fn viewport(&self) -> egui::ViewportId {
         egui::ViewportId::from_hash_of(("dock", self))
@@ -60,16 +65,32 @@ impl Layout {
     /// Puts every pane of window `id` back in the tree; the window's last place is kept
     /// for the next window with its id.
     pub(super) fn dock_window(&mut self, id: egui::ViewportId) {
-        let Some(index) = self.floating.iter().position(|float| float.id == id) else {
-            return;
-        };
-        let float = self.floating.remove(index);
+        if let Some(window) = self.take_window(id) {
+            for pane in window.panes() {
+                self.dock(pane);
+            }
+        }
+    }
+
+    pub(super) fn close_effect_diff_window(&mut self, id: egui::ViewportId, ctx: &egui::Context) {
+        if let Some(window) = self.take_window(id) {
+            for pane in window
+                .panes()
+                .into_iter()
+                .filter(|pane| !pane.is_effect_diff())
+            {
+                self.dock(pane);
+            }
+            self.focus_signal_flow(ctx);
+        }
+    }
+
+    fn take_window(&mut self, id: egui::ViewportId) -> Option<Float> {
+        let index = self.floating.iter().position(|float| float.id == id)?;
         if let Some(rect) = self.seen.remove(&id) {
             self.placed.insert(id, rect);
         }
-        for pane in float.panes() {
-            self.dock(pane);
-        }
+        Some(self.floating.remove(index))
     }
 
     /// Puts a pane as the active tab of the active tabs container.
@@ -119,15 +140,15 @@ impl Float {
     fn size(&self, windows: &[Window]) -> egui::Vec2 {
         match &self.panes()[..] {
             [pane] => pane.window_size(windows),
+            panes if panes.iter().all(Pane::is_effect_diff) => egui::Vec2::splat(620.0),
             _ => egui::vec2(620.0, 600.0),
         }
     }
 }
 
 impl Panes<'_> {
-    /// Draws every OS window with its tree and returns the windows asked back into the
-    /// main tree (its button, or the OS window's close). The OS window's close closes
-    /// its script windows instead. The `fresh` windows are brought to the front: a
+    /// Draws every OS window and returns its close or dock action. Script windows
+    /// receive close in the script registry. The `fresh` windows are brought to the front: a
     /// window opened by a cell run from the keyboard otherwise opens behind the main
     /// window.
     pub(super) fn windows(
@@ -135,8 +156,8 @@ impl Panes<'_> {
         ctx: &egui::Context,
         layout: &mut Layout,
         fresh: &[egui::ViewportId],
-    ) -> Vec<egui::ViewportId> {
-        let mut back = vec![];
+    ) -> Vec<WindowAction> {
+        let mut actions = vec![];
         let mut titles = vec![];
         let previewing = self.editor.layout_picker.active();
         // The picker keeps focus when a different layout opens new OS windows.
@@ -150,6 +171,7 @@ impl Panes<'_> {
         } = layout;
         for float in floating.iter_mut() {
             let id = float.id;
+            let had_effect_diff = float.panes().iter().any(Pane::is_effect_diff);
             if fresh.contains(&id) {
                 ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Focus);
             }
@@ -220,11 +242,13 @@ impl Panes<'_> {
                     .filter(|pane| pane.is_script())
                     .for_each(|p| self.close(p));
             }
-            if docked || (closed && !panes.iter().all(Pane::is_script)) {
-                back.push(id);
+            if had_effect_diff && (closed || panes.is_empty()) {
+                actions.push(WindowAction::CloseEffectDiff(id));
+            } else if docked || (closed && !panes.iter().all(Pane::is_script)) {
+                actions.push(WindowAction::Dock(id));
             }
         }
         super::owner::own(super::super::TITLE, &titles);
-        back
+        actions
     }
 }

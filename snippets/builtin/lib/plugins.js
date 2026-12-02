@@ -90,9 +90,18 @@
     }
 
     // uapmd reports a failed load as a result, not an exception.
-    function loadState(instanceId, file) {
+    function loadState(instanceId, file, patch) {
         const result = uapmd.instance(instanceId).loadState(file);
         if (!result.success) throw new Error(result.error);
+        rememberPatch(instanceId, patch);
+    }
+
+    function rememberPatch(instanceId, patch) {
+        if (typeof patch === 'string') patch = {label:patch, path:patch};
+        if (patch?.label) {
+            __replCancelSignalPreset(instanceId);
+            __replSignalPatches.set(instanceId, {selection:patch});
+        }
     }
 
     // A patch that cannot be restored fails here, before any instance is created.
@@ -103,8 +112,9 @@
     // Puts the catalog patch into the instance; `created` tells the instance is new.
     function loadPatch(instanceId, created, entry, patch) {
         const file = repl.patchState({format:entry.format, pluginId:entry.pluginId, patch, instance:instanceId, created});
-        if (file !== null) loadState(instanceId, file);
+        if (file !== null) loadState(instanceId, file, patch);
+        else rememberPatch(instanceId, patch);
     }
 
-    return {trackFor, catalogEntry, pluginEnd, connectionsOf, instrumentOn, effectsOn, joinAlone, ensureInstrument, loadState, checkPatch, loadPatch};
+    return {trackFor, catalogEntry, pluginEnd, connectionsOf, instrumentOn, effectsOn, joinAlone, ensureInstrument, loadState, rememberPatch, checkPatch, loadPatch};
 })();

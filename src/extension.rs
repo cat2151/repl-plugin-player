@@ -7,6 +7,19 @@ use std::any::TypeId;
 use std::collections::BTreeMap;
 
 pub const TRACK_SCALES: &str = "builtin/track-scales";
+pub const SIGNAL_GRAPH: &str = "builtin/signal-graph";
+pub const SPECTRUM: &str = "builtin/spectrum";
+pub const EFFECT_COMPARISONS: [&str; 4] = [
+    "builtin/spectrum-overlay",
+    "builtin/spectrum-delta",
+    "builtin/lissajous-overlay",
+    "builtin/gain-delta",
+];
+pub const EFFECT_DIFF_INSTANCE: &str = "effect-diff";
+
+pub fn is_pane_closable(view: &str, instance: Option<&str>) -> bool {
+    instance.is_some() || view == SIGNAL_GRAPH
+}
 
 /// The load result of every DLL drawn so far, by DLL name.
 #[derive(Default)]
@@ -26,7 +39,12 @@ pub fn title(name: &str) -> &str {
         "builtin/scope" => crate::i18n::t("pane_scope"),
         "builtin/note-flow" => crate::i18n::t("pane_note_flow"),
         TRACK_SCALES => crate::i18n::t("pane_track_scales"),
-        "builtin/spectrum" => crate::i18n::t("pane_spectrum"),
+        SIGNAL_GRAPH => crate::i18n::t("pane_signal_graph"),
+        SPECTRUM => crate::i18n::t("pane_spectrum"),
+        "builtin/spectrum-overlay" => crate::i18n::t("pane_spectrum_overlay"),
+        "builtin/spectrum-delta" => crate::i18n::t("pane_spectrum_delta"),
+        "builtin/lissajous-overlay" => crate::i18n::t("pane_lissajous_overlay"),
+        "builtin/gain-delta" => crate::i18n::t("pane_gain_delta"),
         "builtin/lissajous" => crate::i18n::t("pane_lissajous"),
         "builtin/spectrogram" => crate::i18n::t("pane_spectrogram"),
         _ => split(name).map_or(name, |(_, pane)| pane),
@@ -38,7 +56,12 @@ pub fn settings_label(name: &str) -> &str {
         "builtin/scope"
         | "builtin/note-flow"
         | TRACK_SCALES
-        | "builtin/spectrum"
+        | SIGNAL_GRAPH
+        | SPECTRUM
+        | "builtin/spectrum-overlay"
+        | "builtin/spectrum-delta"
+        | "builtin/lissajous-overlay"
+        | "builtin/gain-delta"
         | "builtin/lissajous"
         | "builtin/spectrogram" => title(name),
         _ => name,

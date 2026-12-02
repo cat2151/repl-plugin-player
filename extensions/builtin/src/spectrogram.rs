@@ -47,6 +47,15 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
     };
     let spectrogram = audio.and_then(|audio| audio.spectrogram.as_ref());
     let size = egui::vec2(ui.available_width(), ui.available_height().max(100.0));
+    plot(ui, spectrogram, pitches, size);
+}
+
+pub(crate) fn plot(
+    ui: &mut egui::Ui,
+    spectrogram: Option<&Spectrogram>,
+    pitches: &[u8],
+    size: egui::Vec2,
+) {
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, BACKGROUND);

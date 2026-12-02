@@ -8,6 +8,8 @@ use repl_extension_api::{
 };
 use std::{cell::Cell, collections::HashMap};
 
+const PERCUSSION_CHANNEL: u8 = 9;
+
 /// The followed track id of each pane, by (view, instance).
 #[derive(Default)]
 pub(super) struct ClipPanes {
@@ -97,7 +99,7 @@ pub(super) fn track_pitches(view: Option<&View>, elapsed: f64) -> Vec<TrackPitch
             let mut active_classes = 0;
             let mut active_lowest: Option<u8> = None;
             for note in track_notes(track) {
-                if note.channel == 9 {
+                if note.channel == PERCUSSION_CHANNEL {
                     percussion[usize::from(note.pitch % 12)] += 1;
                 } else {
                     melodic[usize::from(note.pitch)] += 1;
@@ -132,7 +134,19 @@ fn track_notes(
         .flat_map(|clip| &clip.notes)
 }
 
-fn notes(view: &View, track_id: &str) -> Vec<Note> {
+/// Same channel-10 convention as Track Scales, over unmuted MIDI clips.
+pub(super) fn is_drum_track(view: &View, track_id: &str) -> bool {
+    view.tracks
+        .iter()
+        .find(|track| track.id == track_id)
+        .is_some_and(|track| {
+            let mut channels = track_notes(track).map(|note| note.channel);
+            channels.next() == Some(PERCUSSION_CHANNEL)
+                && channels.all(|channel| channel == PERCUSSION_CHANNEL)
+        })
+}
+
+pub(super) fn notes(view: &View, track_id: &str) -> Vec<Note> {
     let track = view.tracks.iter().find(|track| track.id == track_id);
     track
         .into_iter()
@@ -181,6 +195,9 @@ impl Editor {
                 ExtensionInput::Scope(input) => {
                     self.scope_panes.apply_request(view, instance, input)
                 }
+                ExtensionInput::Comparison(endpoints) => {
+                    self.apply_comparison_input(view, instance, endpoints);
+                }
                 ExtensionInput::Track(track) => {
                     self.clip_panes.apply_request(view, instance, track)
                 }
@@ -215,6 +232,8 @@ impl Editor {
             language: frame.language,
             audio: None,
             track_pitches: &[],
+            signal_graph: None,
+            audio_comparison: None,
             clips: Some(ClipPane {
                 tracks: &tracks,
                 selected: &selected,

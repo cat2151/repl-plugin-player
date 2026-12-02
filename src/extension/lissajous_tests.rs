@@ -37,6 +37,8 @@ fn draw(samples: &[[f32; 2]]) -> Vec<Pos2> {
                 pitches: &[],
             }),
             track_pitches: &[],
+            signal_graph: None,
+            audio_comparison: None,
             clips: None,
         };
         extensions.show("builtin/lissajous", ui, &data);

@@ -5,7 +5,7 @@
 use crate::{
     i18n::t,
     patch_browser::{self, Event, Kind, Link},
-    resident_ipc::{self, Selected},
+    resident_ipc::{self, NodeBrowser, Selected},
     snippets::Snippet,
 };
 use serde_json::{json, Value};
@@ -22,6 +22,8 @@ struct Browser {
     offered: Option<Snippet>,
     /// The cell of the last selection answered without an error.
     accepted: Option<Snippet>,
+    /// Node instance and project load count for the GUI's open request.
+    node_instance: Option<(i32, u64)>,
 }
 
 thread_local! {
@@ -32,6 +34,7 @@ thread_local! {
         cell: true,
         offered: None,
         accepted: None,
+        node_instance: None,
     });
 }
 
@@ -64,7 +67,7 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 }
             };
             let cell = input["cell"].as_bool().unwrap_or(true);
-            browser.open(track, kind, cell).map(|()| Value::Null)
+            browser.open(track, kind, cell, None).map(|()| Value::Null)
         }
         "patchBrowser.poll" => Ok(Value::Array(browser.poll())),
         "patchBrowser.answer" => {
@@ -83,12 +86,78 @@ pub fn take_cell() -> Option<Snippet> {
     BROWSER.with_borrow_mut(|b| b.accepted.take())
 }
 
+pub fn open_node(instance: i32, project_loads: u64, node: NodeBrowser) -> Result<(), String> {
+    BROWSER.with_borrow_mut(|browser| {
+        browser.open(0, Kind::Patch, false, Some(node))?;
+        browser.node_instance = Some((instance, project_loads));
+        Ok(())
+    })
+}
+
+/// Node browsing is driven by the GUI even when no REPL script is running.
+pub fn poll_node() -> Option<((i32, u64), NodeBrowser, Vec<Event>)> {
+    BROWSER.with_borrow_mut(|browser| {
+        let instance = browser.node_instance?;
+        let link = browser.link.as_mut()?;
+        let events = link.poll();
+        if events.is_empty() {
+            return None;
+        }
+        let node = link.node.clone()?;
+        for event in &events {
+            match event {
+                Event::Hidden(target) if node.matches_target(*target) => {
+                    browser.node_instance = None;
+                }
+                Event::Closed(error) => {
+                    let error = error.clone().or_else(|| {
+                        browser
+                            .node_instance
+                            .is_some()
+                            .then(|| t("patch_browse_01").to_owned())
+                    });
+                    browser.node_instance = None;
+                    browser.link = None;
+                    return Some((instance, node, vec![Event::Closed(error)]));
+                }
+                _ => {}
+            }
+        }
+        Some((instance, node, events))
+    })
+}
+
+pub fn answer_node(result: Result<(), String>) -> Result<(), String> {
+    BROWSER.with_borrow_mut(|browser| browser.answer(result))
+}
+
+pub fn move_node(request: usize, instance: i32, plugin: &crate::host::PluginKey) {
+    BROWSER.with_borrow_mut(|browser| {
+        let Some(node) = browser.link.as_mut().and_then(|link| link.node.as_mut()) else {
+            return;
+        };
+        if node.request == request {
+            node.plugin = plugin.clone();
+            if let Some((active, _)) = &mut browser.node_instance {
+                *active = instance;
+            }
+        }
+    });
+}
+
 impl Browser {
-    fn open(&mut self, track: i64, kind: Kind, cell: bool) -> Result<(), String> {
+    fn open(
+        &mut self,
+        track: i64,
+        kind: Kind,
+        cell: bool,
+        node: Option<NodeBrowser>,
+    ) -> Result<(), String> {
         self.track = track;
         self.cell = cell;
         self.offered = None;
         self.accepted = None;
+        self.node_instance = None;
         if let Some(link) = self.link.as_mut() {
             // Anything left from an earlier browse that ended early is stale.
             let mut gone = false;
@@ -97,11 +166,12 @@ impl Browser {
                     Event::Selected(_) => {
                         gone |= link.answer(Err(t("patch_browse_01").into())).is_err()
                     }
-                    Event::Hidden => {}
+                    Event::Hidden(_) => {}
                     Event::Closed(_) => gone = true,
                 }
             }
             link.kind = kind;
+            link.node = node.clone();
             if !gone && link.show().is_ok() {
                 return Ok(());
             }
@@ -109,18 +179,26 @@ impl Browser {
         }
         let mut link = (self.start)()?;
         link.kind = kind;
+        link.node = node;
         self.link = Some(link);
         Ok(())
     }
 
     fn poll(&mut self) -> Vec<Value> {
-        let Some(link) = self.link.as_mut() else {
+        let Some(link) = self.link.as_mut().filter(|_| self.node_instance.is_none()) else {
             return vec![json!({"kind":"closed","error":t("patch_browse_01")})];
         };
         let (kind, cell) = (link.kind, self.cell.then_some(self.track));
         let mut events = Vec::new();
         for event in link.poll() {
             match event {
+                Event::Selected(selected) if selected.target != kind.open() => {
+                    if let Err(error) = link.answer(Err(t("patch_browse_01").into())) {
+                        self.link = None;
+                        events.push(json!({"kind":"closed","error":error}));
+                        return events;
+                    }
+                }
                 Event::Selected(selected) => match offer(kind, cell, &selected) {
                     Ok((snippet, file)) => {
                         self.offered = snippet;
@@ -137,7 +215,10 @@ impl Browser {
                         }
                     }
                 },
-                Event::Hidden => events.push(json!({"kind":"closed","error":null})),
+                Event::Hidden(target) if target == kind.open() => {
+                    events.push(json!({"kind":"closed","error":null}));
+                }
+                Event::Hidden(_) => {}
                 Event::Closed(error) => {
                     self.link = None;
                     events.push(json!({"kind":"closed","error":error}));
@@ -179,7 +260,7 @@ fn offer(
 
 /// The selection's state, copied out of the player's shared memory, which the
 /// player frees once it has the answer.
-fn state_file(selected: &Selected) -> Result<PathBuf, String> {
+pub(crate) fn state_file(selected: &Selected) -> Result<PathBuf, String> {
     let bytes = resident_ipc::read_state(&selected.state).map_err(|e| e.to_string())?;
     let path = std::env::temp_dir()
         .join("repl-plugin-player")

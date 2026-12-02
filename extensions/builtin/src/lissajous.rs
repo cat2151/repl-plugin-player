@@ -8,14 +8,24 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
     let samples = crate::audio_input::select(ui, frame)
         .and_then(|audio| audio.lissajous.as_ref())
         .map_or(&[][..], |lissajous| lissajous.samples);
-    plot(ui, samples);
+    let size = egui::vec2(ui.available_width(), ui.available_height().max(100.0));
+    plot(ui, samples, size);
 }
 
-fn plot(ui: &mut egui::Ui, samples: &[[f32; 2]]) {
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), ui.available_height().max(100.0)),
-        egui::Sense::hover(),
+pub(crate) fn plot(ui: &mut egui::Ui, samples: &[[f32; 2]], size: egui::Vec2) {
+    plot_traces(
+        ui,
+        size,
+        &[(samples, egui::Stroke::new(1.0, egui::Color32::LIGHT_GREEN))],
     );
+}
+
+pub(crate) fn plot_traces(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    traces: &[(&[[f32; 2]], egui::Stroke)],
+) {
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(15, 20, 24));
     let side = (rect.width().min(rect.height()) - 24.0).max(0.0);
@@ -55,43 +65,35 @@ fn plot(ui: &mut egui::Ui, samples: &[[f32; 2]]) {
         font,
         egui::Color32::LIGHT_BLUE,
     );
-    let points: Vec<_> = normalized_points(samples)
-        .into_iter()
-        .map(|[x, y]| plot.center() + egui::vec2(x, -y) * side * 0.46)
-        .collect();
-    if let Some(point) = points.last() {
-        painter.circle_filled(*point, 1.5, egui::Color32::LIGHT_GREEN);
-    }
-    if points.len() >= 2 {
-        painter.add(egui::Shape::line(
-            points,
-            egui::Stroke::new(1.0_f32, egui::Color32::LIGHT_GREEN),
-        ));
-    }
-}
-
-/// Every sample divided by the largest absolute value of both channels, then rotated.
-/// Silence and non-finite values land on the center.
-fn normalized_points(samples: &[[f32; 2]]) -> Vec<[f32; 2]> {
-    let peak = samples
+    let peak = traces
         .iter()
+        .flat_map(|(samples, _)| samples.iter())
         .flatten()
         .copied()
         .filter(|v| v.is_finite())
         .map(f32::abs)
         .fold(0.0, f32::max);
-    samples
-        .iter()
-        .map(|s| {
-            rotated_point(s.map(|v| {
-                if peak > 0.0 && v.is_finite() {
-                    v / peak
-                } else {
-                    0.0
-                }
-            }))
-        })
-        .collect()
+    for (samples, stroke) in traces {
+        let points: Vec<_> = samples
+            .iter()
+            .map(|&sample| {
+                let [x, y] = rotated_point(sample.map(|value| {
+                    if peak > 0.0 && value.is_finite() {
+                        value / peak
+                    } else {
+                        0.0
+                    }
+                }));
+                plot.center() + egui::vec2(x, -y) * side * 0.46
+            })
+            .collect();
+        if let Some(point) = points.last() {
+            painter.circle_filled(*point, 1.5, stroke.color);
+        }
+        if points.len() >= 2 {
+            painter.add(egui::Shape::line(points, *stroke));
+        }
+    }
 }
 
 /// A 45-degree rotation, uniformly reduced so that full-scale stereo stays in the plot.

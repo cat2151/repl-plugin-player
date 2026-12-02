@@ -633,7 +633,11 @@ version = "0.1.0"
 dependencies = [
  "cmrt-chord",
  "eframe",
+ "image",
  "repl-extension-api",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -4314,6 +4318,7 @@ name = "repl-extension-api"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "serde",
 ]
 
 [[package]]
@@ -4343,6 +4348,7 @@ dependencies = [
  "toml",
  "tree-sitter",
  "windows-sys 0.61.2",
+ "xmltree",
 ]
 
 [[package]]

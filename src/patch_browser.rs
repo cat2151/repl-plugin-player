@@ -1,4 +1,4 @@
-//! The app's one resident cat-plugin-player, used only for its patch and effect
+//! The app's one resident cat-plugin-player, used for its patch, effect and drum kit
 //! browsers: started by the first request, then only asked to show a browser again.
 //! Dropping the link (or ending this process) closes the pipes, which ends the
 //! player.
@@ -25,7 +25,7 @@ pub enum Kind {
 
 impl Kind {
     /// The player keeps its own track list, so one target per browser suffices.
-    fn open(self) -> Open {
+    pub(crate) fn open(self) -> Open {
         match self {
             Kind::Patch => Open::Patch { track: 0 },
             Kind::Effect => Open::Effect {
@@ -45,7 +45,7 @@ pub type Launch = fn(executable: &Path, name: &str) -> std::io::Result<Option<Ch
 pub enum Event {
     Selected(Box<Selected>),
     /// The user hid the browser; the player stays for the next [`Link::show`].
-    Hidden,
+    Hidden(Open),
     /// The player has gone; the text is the error to show, if any.
     Closed(Option<String>),
 }
@@ -58,12 +58,13 @@ pub struct Link {
     sender: Option<Sender>,
     /// The browser [`Link::show`] brings to the front.
     pub kind: Kind,
+    pub node: Option<resident_ipc::NodeBrowser>,
 }
 
 enum Incoming {
     Connected(Sender),
     Selected(Box<Selected>),
-    Hidden,
+    Hidden(Open),
     Closed(Option<String>),
 }
 
@@ -138,8 +139,12 @@ impl Link {
                     Ok(Some(ToEditor::Selected(selected))) => {
                         Incoming::Selected(Box::new(selected))
                     }
-                    Ok(Some(ToEditor::BrowserClosed { .. })) => Incoming::Hidden,
-                    // Kit, pane and cursor notices concern browsers this app never opens.
+                    Ok(Some(
+                        ToEditor::BrowserClosed { target }
+                        | ToEditor::BrowserConfirmed { target }
+                        | ToEditor::KitClosed { target },
+                    )) => Incoming::Hidden(target),
+                    // Pane and cursor notices belong to the player's own browsing state.
                     Ok(Some(_)) => continue,
                     Ok(None) => Incoming::Closed(None),
                     Err(error) => Incoming::Closed(Some(error.to_string())),
@@ -156,15 +161,20 @@ impl Link {
             child,
             sender: None,
             kind: Kind::Patch,
+            node: None,
         })
     }
 
     /// Brings the browser of [`Link::kind`] to the front; before the player
     /// connects, it is shown on connection instead.
     pub fn show(&mut self) -> Result<(), String> {
+        let message = self
+            .node
+            .clone()
+            .map_or_else(|| ToPlayer::Open(self.kind.open()), ToPlayer::OpenNode);
         match &mut self.sender {
             Some(sender) => sender
-                .send(&ToPlayer::Open(self.kind.open()))
+                .send(&message)
                 .map_err(|e| render("patch_browser_02", &[("error", e.to_string())])),
             None => Ok(()),
         }
@@ -202,7 +212,7 @@ impl Link {
                     }
                 }
                 Incoming::Selected(selected) => events.push(Event::Selected(selected)),
-                Incoming::Hidden => events.push(Event::Hidden),
+                Incoming::Hidden(target) => events.push(Event::Hidden(target)),
                 Incoming::Closed(error) => {
                     let error = error.map(|e| render("patch_browser_03", &[("error", e)]));
                     events.push(Event::Closed(error));

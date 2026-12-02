@@ -35,6 +35,25 @@ pub struct ClipPane<'a> {
     pub repeat: Option<(f64, f64)>,
 }
 
+/// The timeline content shown by Note Flow, shared by its pane and port preview.
+pub struct NoteFlow<Notes> {
+    pub notes: Notes,
+    pub playhead: f64,
+    pub playing: bool,
+    pub repeat: Option<(f64, f64)>,
+}
+
+impl<'a> ClipPane<'a> {
+    pub fn note_flow(&self) -> NoteFlow<&'a [Note]> {
+        NoteFlow {
+            notes: self.notes,
+            playhead: self.playhead,
+            playing: self.playing,
+            repeat: self.repeat,
+        }
+    }
+}
+
 /// Note-on counts for a project track's unmuted MIDI clips.
 pub struct TrackPitches {
     pub label: String,

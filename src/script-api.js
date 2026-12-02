@@ -53,6 +53,47 @@ function getGeneratedMidiPath() {
 
 globalThis.repl = {text: function(key, values) { return __replCall('text', {key:key, values:values}); }};
 
+// Names attached to the live instance. Only explicit selections are written back.
+const __replSignalPatches = new Map();
+const __replSignalPresetJobs = new Map();
+function __replCancelSignalPreset(instanceId) {
+    repl.tasks.cancel('signal-preset:' + instanceId);
+    __replSignalPresetJobs.delete(instanceId);
+}
+function __replFinishSignalPreset(instanceId) {
+    const pending = __replSignalPresetJobs.get(instanceId);
+    const job = uapmd.mutations.getJob(pending.jobId);
+    if (job?.state === 'pending') return;
+    __replCancelSignalPreset(instanceId);
+    if (job?.state !== 'completed') return;
+    const preset = pending.instance.getPresets().find(preset => preset.index === pending.index);
+    if (preset?.name) __replSignalPatches.set(instanceId, {selection:{label:preset.name}});
+    else __replSignalPatches.delete(instanceId);
+}
+(() => {
+    const prototype = Object.getPrototypeOf(uapmd.instance(-1));
+    for (const method of ['loadState', 'dispose']) {
+        const original = prototype[method];
+        prototype[method] = function(...args) {
+            const result = original.apply(this, args);
+            if (result?.success !== false) {
+                __replCancelSignalPreset(this.instanceId);
+                __replSignalPatches.delete(this.instanceId);
+            }
+            return result;
+        };
+    }
+    const loadPreset = prototype.loadPreset;
+    prototype.loadPreset = function(index) {
+        const result = loadPreset.call(this, index);
+        if (result?.jobId === undefined) return result;
+        const instanceId = this.instanceId;
+        __replSignalPresetJobs.set(instanceId, {jobId:result.jobId, instance:this, index});
+        repl.tasks.every('signal-preset:' + instanceId, 25, () => __replFinishSignalPreset(instanceId));
+        return result;
+    };
+})();
+
 repl.processEvents = function() {
     const result = __replCall('control.processEvents', {});
     const errors = __replTick();
@@ -153,7 +194,13 @@ repl.audio = {
 // UAPMD archive with MIDI and plugin states. Recordings reference external WAVs.
 repl.project = {
     directory: function() { return __replCall('projectsDirectory', {}); },
-    saveArchive: function(filepath) { return __replCall('project.saveArchive', {filepath:filepath}); },
+    saveArchive: function(filepath) {
+        for (const instance of __replSignalPresetJobs.keys()) __replFinishSignalPreset(instance);
+        const patches = Object.fromEntries([...__replSignalPatches]
+            .filter(([instance, patch]) => patch.selection && !__replSignalPresetJobs.has(instance))
+            .map(([instance, patch]) => [instance, patch.selection]));
+        return __replCall('project.saveArchive', {filepath, patches});
+    },
     // How many loads were started; the panes take their inputs from their places after one.
     loads: 0,
     // Returns after UAPMD has restored the timeline and plugin states.
@@ -168,7 +215,12 @@ repl.project = {
             : previousTracks.find(track => track.nodes.some(node => node.instanceId === previousId));
         const previousNode = previousTrack
             && previousTrack.nodes.find(node => node.instanceId === previousId);
-        const path = __replCall('project.load', {filepath:filepath});
+        const loaded = __replCall('project.load', {filepath:filepath});
+        for (const instance of __replSignalPresetJobs.keys()) __replCancelSignalPreset(instance);
+        __replSignalPatches.clear();
+        for (const [instance, patch] of Object.entries(loaded.patches || {})) {
+            __replSignalPatches.set(Number(instance), patch);
+        }
         repl.recording.cancel();
         delete globalThis.loopParts;
         // Instances are recreated, but document track/node identities survive a load.
@@ -182,7 +234,7 @@ repl.project = {
                 target = plugins.instrumentOn(track);
         }
         repl.scope.setTarget(target);
-        return path;
+        return loaded.path;
     }
 };
 // read: the whole file as byte numbers. list: one directory level as [{name, directory}] in name order.
@@ -350,7 +402,14 @@ repl.ui = {
     // midiNodeId reads the last Note On from that node's MIDI input on the same track.
     // builtin/note-flow input: {trackId}, the track whose MIDI clips it shows.
     // builtin/spectrum, builtin/lissajous and builtin/spectrogram input: as builtin/scope.
+    // Spectrum Overlay, Spectrum Delta, Lissajous Overlay and Gain Delta input:
+    // {pre, post}, each a scope endpoint ({trackId, nodeId, direction, bus}).
     openExtension: function(view, instance, input) { return __replCall('ui.openExtension', {view, instance, input}); },
+    // Extension panes in the current dock and floating windows, as {view, instance, closable}.
+    // Unnamed panes have instance: null.
+    listExtensionPanes() { return __replCall('ui.listExtensionPanes', {}); },
+    // Close the pane identified by instance (null for an unnamed pane) if closable and present.
+    closeExtension(view, instance) { __replCall('ui.closeExtension', {view, instance}); },
     // One central modal. Poll returns selected option indices and an apply/cancel action.
     choices: {
         open: function(fields) { return __replCall('ui.choices.open', {fields}); },

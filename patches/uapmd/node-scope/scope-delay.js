@@ -78,3 +78,17 @@
     const node = uapmd.sequencer.getTrackInfos()[track].nodes.find(node => node.instanceId === instanceId);
     return {previous, instanceId, nodeId:node.nodeId};
 }
+
+// %% prepare master comparison
+{
+    const plugins = include('builtin/lib/plugins.js');
+    const {format, pluginId} = plugins.catalogEntry('CLAP', 'Surge XT Effects');
+    const preset = 'Delay/Rhythmic 1.srgfx';
+    const instance = uapmd.instancing.create(format, pluginId, uapmd.timeline.getMasterTrackId());
+    if (instance < 0) throw new Error('Could not add a Master effect');
+    const file = repl.effectState({format, pluginId, preset, value:preset, instance, created:true});
+    if (file !== null) plugins.loadState(instance, file);
+    const ports = __replCall('signalGraph.nodePorts', {instanceId:instance});
+    if (!ports?.nodeId) throw new Error('Could not resolve the Master effect');
+    ports.nodeId;
+}

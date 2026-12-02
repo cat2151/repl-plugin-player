@@ -1,17 +1,10 @@
 //! The last spectra of an input, one column per spectrum tick of the scope worker.
 use crate::spectrum;
+pub use repl_extension_api::audio::SpectrogramFrame as Display;
 use std::{collections::VecDeque, sync::Arc};
 
 /// Columns kept: 5 s at the worker's column tick.
 pub const COLUMNS: usize = 300;
-
-/// Oldest first, always `COLUMNS` long. `None` is a tick without a full fresh window.
-pub struct Display {
-    pub columns: Vec<Option<Arc<spectrum::Display>>>,
-    /// How many columns have been pushed; the last of `columns` is this one.
-    pub newest: u64,
-    pub sample_rate: u32,
-}
 
 pub struct History {
     columns: VecDeque<Option<Arc<spectrum::Display>>>,

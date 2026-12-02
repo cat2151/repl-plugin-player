@@ -1,8 +1,8 @@
 //! `layout-auto.toml` and the `[layout]` of `config.toml`: the main tree and each OS
 //! window's tree as text, in the `row`/`column`/`tabs`/`view` form of
 //! `../cat-smf-editor`'s `layout.toml`. Script windows are not written; a fixed pane
-//! or an enabled extension the text leaves out joins the active tabs, and the view of
-//! an extension that is not enabled is left out.
+//! or an enabled extension the text leaves out joins the active tabs. Signal Flow
+//! can be closed, so it stays absent if omitted. Disabled extensions are left out.
 use super::collapse::saved;
 use super::monitor::{MonitorPlacement, KEY as MONITOR_KEY};
 use super::{Float, Layout, Pane};
@@ -125,6 +125,7 @@ pub(super) fn read_table(root: &toml::Table, extensions: &[String]) -> Result<La
     let fixed = VIEWS.into_iter().map(|(_, pane)| pane);
     let enabled = extensions
         .iter()
+        .filter(|name| !crate::extension::is_pane_closable(name, None))
         .filter(|name| {
             !seen
                 .panes
@@ -170,13 +171,22 @@ fn view(
     };
     let pane = match fixed {
         Some((_, pane)) => pane.clone(),
-        None if seen.extensions.iter().any(|enabled| enabled == name) => match instance {
-            Some(id) => Pane::ExtensionInstance {
-                name: name.into(),
-                id: id.clone(),
-            },
-            None => Pane::Extension(name.into()),
-        },
+        None if seen.extensions.iter().any(|enabled| enabled == name)
+            || (crate::extension::EFFECT_COMPARISONS.contains(&name)
+                && instance.is_some_and(|id| id == crate::extension::EFFECT_DIFF_INSTANCE)
+                && seen
+                    .extensions
+                    .iter()
+                    .any(|enabled| enabled == crate::extension::SIGNAL_GRAPH)) =>
+        {
+            match instance {
+                Some(id) => Pane::ExtensionInstance {
+                    name: name.into(),
+                    id: id.clone(),
+                },
+                None => Pane::Extension(name.into()),
+            }
+        }
         None if crate::extension::split(name).is_some_and(|(dll, _)| {
             crate::resources::extension_names()
                 .iter()

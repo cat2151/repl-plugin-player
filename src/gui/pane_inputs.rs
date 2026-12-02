@@ -308,7 +308,8 @@ impl Editor {
             }
             self.project_loads = loads;
         }
-        self.scope_panes.update_sources(self.timeline.as_ref());
+        self.scope_panes
+            .update_sources(self.timeline.as_ref(), self.signal_graph.as_ref());
         (self.clip_panes).follow_places(&self.scope_panes.track_ids);
     }
 

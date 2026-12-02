@@ -3,49 +3,106 @@
 use eframe::egui;
 use repl_extension_api::{audio::Spectrum, Frame};
 
-const MIN_HZ: f32 = 20.0;
+pub(crate) const MIN_HZ: f32 = 20.0;
 const SPLIT_HZ: f32 = 1_000.0;
-const MAX_HZ: f32 = 20_000.0;
-const FLOOR_DB: f32 = -100.0;
+pub(crate) const MAX_HZ: f32 = 20_000.0;
+pub(crate) const DBFS_TICKS: &[i32] = &[0, -20, -40, -60, -80, -100];
 
 pub fn show(ui: &mut egui::Ui, frame: &Frame) {
     let spectrum = crate::audio_input::select(ui, frame).and_then(|audio| audio.spectrum.as_ref());
-    plot(ui, spectrum);
+    let size = egui::vec2(ui.available_width(), ui.available_height().max(100.0));
+    plot(ui, spectrum, size);
 }
 
-fn plot(ui: &mut egui::Ui, frame: Option<&Spectrum>) {
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), ui.available_height().max(100.0)),
-        egui::Sense::hover(),
-    );
+pub(crate) fn plot(ui: &mut egui::Ui, frame: Option<&Spectrum>, size: egui::Vec2) {
+    let max_hz = frame.map_or(MAX_HZ, |f| MAX_HZ.min(f.sample_rate as f32 / 2.0));
+    let Some(axis) = axes(ui, size, max_hz, DBFS_TICKS, "dBFS") else {
+        return;
+    };
+    let Some(frame) = frame.filter(|frame| frame.bins.len() >= 2) else {
+        return;
+    };
+    let bin_hz = frame.sample_rate as f32 / ((frame.bins.len() - 1) * 2) as f32;
+    let painter = axis.painter.with_clip_rect(axis.rect);
+    for (channel, color) in [egui::Color32::LIGHT_GREEN, egui::Color32::LIGHT_BLUE]
+        .into_iter()
+        .enumerate()
+    {
+        // Keep the largest bin per screen column so narrow harmonics remain
+        // visible when the high-frequency linear region compresses bins.
+        let mut points: Vec<egui::Pos2> = Vec::new();
+        let mut previous_column = None;
+        for (i, bin) in frame.bins.iter().enumerate().skip(1) {
+            let hz = i as f32 * bin_hz;
+            if !(MIN_HZ..=max_hz).contains(&hz) {
+                continue;
+            }
+            let position = egui::pos2(axis.x(hz), axis.y(bin[channel]));
+            let column = position.x.floor() as i32;
+            if previous_column == Some(column) {
+                let last = points.last_mut().unwrap();
+                last.y = last.y.min(position.y);
+            } else {
+                points.push(position);
+                previous_column = Some(column);
+            }
+        }
+        painter.add(egui::Shape::line(points, egui::Stroke::new(1.0_f32, color)));
+    }
+}
+
+pub(crate) struct Axes {
+    pub rect: egui::Rect,
+    pub painter: egui::Painter,
+    pub max_hz: f32,
+    range: [f32; 2],
+}
+
+impl Axes {
+    pub fn x(&self, hz: f32) -> f32 {
+        self.rect.left() + frequency_position(hz, self.max_hz) * self.rect.width()
+    }
+
+    pub fn y(&self, db: f32) -> f32 {
+        let [min, max] = self.range;
+        self.rect.bottom() - (db.clamp(min, max) - min) / (max - min) * self.rect.height()
+    }
+}
+
+pub(crate) fn axes(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    max_hz: f32,
+    ticks: &[i32],
+    unit: &str,
+) -> Option<Axes> {
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(15, 20, 24));
     let plot = egui::Rect::from_min_max(
         rect.min + egui::vec2(36.0, 8.0),
         rect.max - egui::vec2(12.0, 23.0),
     );
-    if !plot.is_positive() {
-        return;
+    if !plot.is_positive() || max_hz <= MIN_HZ {
+        return None;
     }
-    let max_hz = frame.map_or(MAX_HZ, |f| MAX_HZ.min(f.sample_rate as f32 / 2.0));
-    if max_hz <= MIN_HZ {
-        return;
-    }
-    let x = |hz| plot.left() + frequency_position(hz, max_hz) * plot.width();
-    let y =
-        |db: f32| plot.bottom() - (db.clamp(FLOOR_DB, 0.0) - FLOOR_DB) / -FLOOR_DB * plot.height();
+    let axis = Axes {
+        rect: plot,
+        painter,
+        max_hz,
+        range: [*ticks.last().unwrap() as f32, ticks[0] as f32],
+    };
+    let painter = &axis.painter;
     let grid = egui::Stroke::new(1.0_f32, egui::Color32::from_gray(45));
     let font = egui::FontId::proportional(10.0);
-    for db in [0, -20, -40, -60, -80, -100] {
+    for &db in ticks {
+        let y = axis.y(db as f32);
         painter.line_segment(
-            [
-                egui::pos2(plot.left(), y(db as f32)),
-                egui::pos2(plot.right(), y(db as f32)),
-            ],
+            [egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)],
             grid,
         );
         painter.text(
-            egui::pos2(plot.left() - 4.0, y(db as f32)),
+            egui::pos2(plot.left() - 4.0, y),
             egui::Align2::RIGHT_CENTER,
             db.to_string(),
             font.clone(),
@@ -55,7 +112,7 @@ fn plot(ui: &mut egui::Ui, frame: Option<&Spectrum>) {
     painter.text(
         rect.min + egui::vec2(2.0, 2.0),
         egui::Align2::LEFT_TOP,
-        "dBFS",
+        unit,
         font.clone(),
         egui::Color32::GRAY,
     );
@@ -75,7 +132,7 @@ fn plot(ui: &mut egui::Ui, frame: Option<&Spectrum>) {
         if hz > max_hz {
             continue;
         }
-        let position = x(hz);
+        let position = axis.x(hz);
         painter.line_segment(
             [
                 egui::pos2(position, plot.top()),
@@ -101,36 +158,7 @@ fn plot(ui: &mut egui::Ui, frame: Option<&Spectrum>) {
         font,
         egui::Color32::GRAY,
     );
-    let Some(frame) = frame.filter(|frame| frame.bins.len() >= 2) else {
-        return;
-    };
-    let bin_hz = frame.sample_rate as f32 / ((frame.bins.len() - 1) * 2) as f32;
-    let painter = painter.with_clip_rect(plot);
-    for (channel, color) in [egui::Color32::LIGHT_GREEN, egui::Color32::LIGHT_BLUE]
-        .into_iter()
-        .enumerate()
-    {
-        // Keep the largest bin per screen column so narrow harmonics remain
-        // visible when the high-frequency linear region compresses bins.
-        let mut points: Vec<egui::Pos2> = Vec::new();
-        let mut previous_column = None;
-        for (i, bin) in frame.bins.iter().enumerate().skip(1) {
-            let hz = i as f32 * bin_hz;
-            if !(MIN_HZ..=max_hz).contains(&hz) {
-                continue;
-            }
-            let position = egui::pos2(x(hz), y(bin[channel]));
-            let column = position.x.floor() as i32;
-            if previous_column == Some(column) {
-                let last = points.last_mut().unwrap();
-                last.y = last.y.min(position.y);
-            } else {
-                points.push(position);
-                previous_column = Some(column);
-            }
-        }
-        painter.add(egui::Shape::line(points, egui::Stroke::new(1.0_f32, color)));
-    }
+    Some(axis)
 }
 
 fn frequency_position(hz: f32, max_hz: f32) -> f32 {

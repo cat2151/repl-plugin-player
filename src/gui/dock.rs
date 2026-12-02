@@ -206,7 +206,7 @@ impl Default for Layout {
 /// Editor on the left; the right column stacks main over the fixed-height sections, with
 /// the console at the bottom right.
 /// Shares are pixels (tab bar included) at the default 1250×800 window. The enabled
-/// `extensions`, in order under main, and scope get their whole drawing; log and
+/// fixed extensions, in order under main, and scope get their whole drawing; log and
 /// reference start scrolled.
 pub(super) fn initial(extensions: &[String]) -> Layout {
     let mut tiles = Tiles::default();
@@ -216,6 +216,7 @@ pub(super) fn initial(extensions: &[String]) -> Layout {
     };
     let sections = extensions
         .iter()
+        .filter(|name| !crate::extension::is_pane_closable(name, None))
         .map(|name| (Pane::Extension(name.clone()), 126.0));
     let column: Vec<_> = [(Pane::Main, 250.0)]
         .into_iter()
@@ -296,7 +297,7 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
     }
 
     fn is_tab_closable(&self, tiles: &Tiles<Pane>, tile: TileId) -> bool {
-        matches!(tiles.get(tile), Some(Tile::Pane(pane)) if pane.is_script() || matches!(pane, Pane::ExtensionInstance { .. }))
+        matches!(tiles.get(tile), Some(Tile::Pane(pane)) if pane.is_script() || pane.is_closable_extension())
     }
 
     fn on_tab_close(&mut self, tiles: &mut Tiles<Pane>, tile: TileId) -> bool {

@@ -8,6 +8,9 @@ use super::Control;
 use crate::resources::Source;
 use serde_json::{json, Map, Value};
 
+#[path = "signal_graph.rs"]
+mod signal_graph;
+
 pub static TIMELINE_READ: Source =
     Source::new("src/timeline-read.js", include_str!("../timeline-read.js"));
 pub static TIMELINE_MIDI: Source =
@@ -22,12 +25,24 @@ pub(super) struct KeptMidi {
 
 impl Control {
     pub fn read_timeline(&self) -> Result<Value, String> {
+        self.read_timeline_with_signal_graph(false)
+    }
+
+    pub fn read_timeline_with_signal_graph(&self, signal_graph: bool) -> Result<Value, String> {
         // Public clip data plus private, read-only playback/display metadata.
         let reply = self
             .host
-            .call(json!({"command":"timeline-view", "code":TIMELINE_READ.text()?}))?;
+            .call(json!({"command":"timeline-view", "code":TIMELINE_READ.text()?, "signalGraph":signal_graph}))?;
         let mut snapshot = parse_result(&reply)?;
         snapshot["view"] = reply["view"].clone();
+        if signal_graph {
+            let mut graph = reply["signalGraph"].clone();
+            signal_graph::describe(&mut graph, &snapshot);
+            snapshot["signalGraph"] = graph;
+        }
+        if let Some(snapshot) = snapshot.as_object_mut() {
+            snapshot.remove("signalPatches");
+        }
         let revision = self.host.call(json!({"command":"project-revision"}))?["revision"].clone();
         let key = (revision, snapshot["projectLoads"].clone());
         let mut kept = self.kept_midi.borrow_mut();

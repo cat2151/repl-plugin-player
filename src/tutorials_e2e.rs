@@ -19,13 +19,16 @@ use std::{
 
 pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     app.enable_gui();
-    crate::script_ui::set_enabled_extensions(&[
+    let mut extensions = vec![
         "builtin/scope".into(),
         "builtin/note-flow".into(),
         "builtin/spectrum".into(),
         "builtin/lissajous".into(),
         "builtin/spectrogram".into(),
-    ]);
+        crate::extension::SIGNAL_GRAPH.into(),
+    ];
+    extensions.extend(crate::extension::EFFECT_COMPARISONS.map(String::from));
+    crate::script_ui::set_enabled_extensions(&extensions);
     let ctx = eframe::egui::Context::default();
     crate::patch_browse::start_with(|| Link::start(Path::new("stand-in"), launch));
     let entries = Library::default().load()?;

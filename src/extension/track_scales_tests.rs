@@ -50,6 +50,8 @@ fn track_rows_use_the_project_scale_and_show_notes_and_keys_on_hover() {
         audio: None,
         clips: None,
         track_pitches: &tracks,
+        signal_graph: None,
+        audio_comparison: None,
     };
     let mut draw = |ui: &mut egui::Ui| extensions.show("builtin/track-scales", ui, &data);
     let summary = frame(&ctx, 0.0, vec![], &mut draw);
@@ -141,6 +143,8 @@ fn project_row_shows_tied_leaders_only_on_hover() {
         audio: None,
         clips: None,
         track_pitches: &tracks,
+        signal_graph: None,
+        audio_comparison: None,
     };
     let mut draw = |ui: &mut egui::Ui| extensions.show("builtin/track-scales", ui, &data);
     let summary = frame(&ctx, 0.0, vec![], &mut draw);
@@ -212,6 +216,8 @@ fn all_diatonic_chords_match_their_scale_steps_and_degree_labels() {
                     audio: None,
                     clips: None,
                     track_pitches: &tracks,
+                    signal_graph: None,
+                    audio_comparison: None,
                 };
                 let shapes = frame(&ctx, 0.0, vec![], |ui| {
                     extensions.show("builtin/track-scales", ui, &data)

@@ -206,7 +206,137 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     if cell.is_some() {
         return Err(format!("changeEffect wrote a cell: {cell:?}"));
     }
+    replace_signal_graph_node(app, script)?;
     app.log
         .event("signal_check", json!({"browserChange":true}))?;
+    Ok(())
+}
+
+fn edge_keys(state: &Value, replace: Option<(i64, i64)>) -> Vec<String> {
+    let mut edges: Vec<_> = state["graph"]["connections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|edge| {
+            let end = |end: &Value| {
+                let id = end["instanceId"].as_f64().unwrap_or(-1.) as i64;
+                let id = replace
+                    .filter(|(old, _)| *old == id)
+                    .map_or(id, |(_, new)| new);
+                json!([end["type"], id, end["busIndex"]])
+            };
+            json!([edge["busType"], end(&edge["source"]), end(&edge["target"])]).to_string()
+        })
+        .collect();
+    edges.sort();
+    edges
+}
+
+fn replace_signal_graph_node(app: &mut Control, script: &Script) -> Result<(), String> {
+    let read = |app: &mut Control, title: &str| -> Result<Value, String> {
+        serde_json::from_str(&app.eval(script.cell(title)?, title)?)
+            .map_err(|error| error.to_string())
+    };
+    let setup = read(app, "signal graph branch")?;
+    check_signal_graph_bypass(app, &setup)?;
+    let before = read(app, "signal graph state")?;
+    let file = crate::patch_state::file("CLAP", DEXED.1, LAVITAR)?;
+    let mut arguments = json!({
+        "instance": setup["left"], "trackId": setup["track"], "file": file,
+        "patch": {"label":LAVITAR, "path":LAVITAR}, "replacement":key(DEXED, String::new()),
+    });
+    let apply = crate::gui::signal_graph::eval_preset;
+    let rejection = match apply(app, &arguments) {
+        Ok(_) => {
+            return Err("Replacing an effect input with a synth audio output was accepted".into())
+        }
+        Err(error) => error,
+    };
+    let detail = crate::i18n::render(
+        "signal_graph_replace_port",
+        &[
+            ("plugin", DEXED.0.into()),
+            ("signal", "audio".into()),
+            ("direction", "in".into()),
+            ("bus", "0".into()),
+        ],
+    );
+    if !rejection.starts_with(&detail)
+        || rejection.contains(&crate::i18n::render(
+            "signal_graph_replace_rollback",
+            &[("error", String::new())],
+        ))
+    {
+        return Err(format!(
+            "Unexpected error for an incompatible replacement: {rejection}"
+        ));
+    }
+    let rejected = read(app, "signal graph state")?;
+    if edge_keys(&before, None) != edge_keys(&rejected, None)
+        || before["nodes"] != rejected["nodes"]
+    {
+        return Err(format!(
+            "Incompatible replacement changed the graph: {rejected}"
+        ));
+    }
+    arguments["instance"] = setup["source"].clone();
+    let next = apply(app, &arguments)?;
+    let switched = read(app, "signal graph state")?;
+    let old = setup["source"].as_f64().ok_or("Missing test instrument")? as i64;
+    if edge_keys(&before, Some((old, next as i64))) != edge_keys(&switched, None)
+        || switched["scope"].as_f64() != Some(next as f64)
+        || !switched["nodes"].as_array().unwrap().iter().any(|node| {
+            node["pluginId"] == DEXED.1 && node["instanceId"].as_f64() == Some(next as f64)
+        })
+    {
+        return Err(format!(
+            "Replacement did not keep the original branches: {switched}"
+        ));
+    }
+    app.eval(script.cell("signal graph undo")?, "signal graph undo")?;
+    let restored = read(app, "signal graph state")?;
+    let restored_id = restored["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["pluginId"] == SURGE.1)
+        .and_then(|node| node["instanceId"].as_f64())
+        .ok_or("Undo did not restore the original instrument")? as i64;
+    if edge_keys(&before, Some((old, restored_id))) != edge_keys(&restored, None) {
+        return Err(format!(
+            "Undo did not restore the original branches: {restored}"
+        ));
+    }
+    Ok(())
+}
+
+fn check_signal_graph_bypass(app: &mut Control, setup: &Value) -> Result<(), String> {
+    let read = |app: &mut Control| -> Result<repl_extension_api::signal_graph::Graph, String> {
+        let mut snapshot = app.read_timeline_with_signal_graph(true)?;
+        serde_json::from_value(snapshot["signalGraph"].take()).map_err(|error| error.to_string())
+    };
+    let left = setup["left"].as_f64().ok_or("Missing test effect")? as i32;
+    let right = setup["right"].as_f64().ok_or("Missing sibling effect")? as i32;
+    let loads = read(app)?.project_loads;
+    for (project_loads, bypassed) in [(loads + 1, false), (loads, true), (loads, false)] {
+        app.toggle_signal_graph_bypass(left, project_loads)?;
+        let graph = read(app)?;
+        let track = graph
+            .tracks
+            .iter()
+            .find(|track| Some(track.id.as_str()) == setup["track"].as_str())
+            .ok_or("Missing test track")?;
+        for (instance, expected) in [(left, bypassed), (right, false)] {
+            if !track
+                .nodes
+                .iter()
+                .any(|node| node.instance_id == Some(instance) && node.bypassed == expected)
+            {
+                return Err(format!(
+                    "Signal Flow effect {instance} should have bypass={expected}"
+                ));
+            }
+        }
+    }
     Ok(())
 }

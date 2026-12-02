@@ -4,13 +4,177 @@ use super::{
     Pane,
 };
 use crate::{control::Control, e2e_script::Script};
-use eframe::egui::{self, PointerButton, Shape};
+use eframe::egui::{self, Event, PointerButton, Shape};
 use std::time::{Duration, Instant};
 
 const NAME: &str = "builtin/scope";
 #[path = "../../../patches/uapmd/node-scope/regression.rs"]
 mod delay;
 pub(crate) use delay::run as run_delay;
+
+pub(super) fn check_effect_spectrum(
+    app: Control,
+    pair: crate::graph_scopes::Pair,
+) -> (Control, Result<(), String>) {
+    let enabled = [crate::extension::SIGNAL_GRAPH.to_owned()];
+    let mut harness = Harness::with_extensions(&enabled);
+    harness
+        .ctx
+        .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    harness.editor.control = Some(app);
+    let result = (|| {
+        harness.editor.layout = file::read("[root]\nview = 'builtin/signal-graph'", &enabled)?;
+        harness.editor.refresh_timeline();
+        harness.settle(DEFAULT);
+        let master = pair.0[0].track_id.is_empty();
+        let button = harness
+            .text_rects("d")
+            .into_iter()
+            .max_by(|a, b| {
+                let order = a.center().x.total_cmp(&b.center().x);
+                if master {
+                    order
+                } else {
+                    order.reverse()
+                }
+            })
+            .ok_or("No comparison button in Signal Flow")?;
+        harness.frame(DEFAULT, vec![Event::PointerMoved(button.center())]);
+        wait_for_effect_spectra(&mut harness, &pair, true)?;
+        if harness.editor.layout.extension_instances().len() != 1 {
+            return Err("Hovering d changed the layout".into());
+        }
+        harness.frame(DEFAULT, vec![Event::PointerGone]);
+        harness.settle(DEFAULT);
+        if harness.text("dBFS").is_some()
+            || harness.text("dB").is_some()
+            || harness.text("Lissajous Overlay").is_some()
+            || harness.text("リサジューオーバーレイ").is_some()
+            || harness.text("Gain Delta").is_some()
+            || harness.editor.scope_panes.signal_graph_preview.is_some()
+            || harness
+                .editor
+                .control
+                .as_mut()
+                .and_then(Control::graph_scopes)
+                .and_then(|scopes| scopes.comparison(&pair))
+                .is_some()
+        {
+            return Err("Leaving d kept the tooltip or its comparison active".into());
+        }
+        harness.click(button.center(), PointerButton::Primary);
+        let panes = harness.editor.layout.extension_instances();
+        for view in crate::extension::EFFECT_COMPARISONS {
+            if !panes.contains(&(view, Some(crate::extension::EFFECT_DIFF_INSTANCE))) {
+                return Err(format!("Missing {view} after clicking d"));
+            }
+        }
+        harness.settle(DEFAULT);
+        let window = harness
+            .editor
+            .layout
+            .floating
+            .iter()
+            .find(|window| window.panes().iter().any(Pane::is_effect_diff))
+            .ok_or("No floating comparison window")?;
+        let panels = crate::extension::EFFECT_COMPARISONS.map(|view| {
+            let pane = Pane::ExtensionInstance {
+                name: view.into(),
+                id: crate::extension::EFFECT_DIFF_INSTANCE.into(),
+            };
+            window
+                .tree
+                .tiles
+                .find_pane(&pane)
+                .and_then(|tile| window.tree.tiles.rect(tile))
+        });
+        if !in_two_rows(panels) {
+            return Err(format!(
+                "The comparison panes are not in a 2×2 layout: {panels:?}"
+            ));
+        }
+        wait_for_effect_spectra(&mut harness, &pair, false)
+    })();
+    (harness.editor.control.take().unwrap(), result)
+}
+
+fn in_two_rows(rects: [Option<egui::Rect>; 4]) -> bool {
+    let [Some(tl), Some(tr), Some(bl), Some(br)] = rects else {
+        return false;
+    };
+    let aligned = |a: f32, b: f32| (a - b).abs() <= 1.0;
+    aligned(tl.top(), tr.top())
+        && aligned(bl.top(), br.top())
+        && aligned(tl.left(), bl.left())
+        && aligned(tr.left(), br.left())
+        && tl.right() <= tr.left()
+        && bl.right() <= br.left()
+        && tl.bottom() <= bl.top()
+        && tr.bottom() <= br.top()
+}
+
+fn wait_for_effect_spectra(
+    harness: &mut Harness,
+    pair: &crate::graph_scopes::Pair,
+    tooltip: bool,
+) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        harness.frame(DEFAULT, vec![]);
+        let frame = if tooltip {
+            let graph = harness.editor.signal_graph.as_ref().unwrap();
+            let labels = crate::extension::EFFECT_COMPARISONS
+                .map(|view| harness.text(crate::extension::title(view)));
+            graph
+                .effect_preview
+                .as_ref()
+                .filter(|_| in_two_rows(labels))
+                .map(|(_, frame)| frame.clone())
+        } else {
+            let app = harness.editor.control.as_mut().unwrap();
+            app.graph_scopes()
+                .and_then(|scopes| scopes.comparison(pair))
+        };
+        if let Some(frame) = frame
+            .as_deref()
+            .filter(|frame| {
+                frame
+                    .gain
+                    .iter()
+                    .any(|&[pre, post]| pre > -60.0 && post > -60.0)
+                    && frame.lissajous.iter().all(|trace| {
+                        trace
+                            .samples
+                            .iter()
+                            .flatten()
+                            .any(|sample| sample.abs() > 0.001)
+                    })
+            })
+            .and_then(|frame| frame.spectra.as_ref())
+        {
+            let audible = |bin: &[f32; 2]| bin[0].max(bin[1]) > -55.0;
+            if frame.pre.bins.iter().any(audible)
+                && frame.post.bins.iter().any(audible)
+                && frame
+                    .pre
+                    .bins
+                    .iter()
+                    .zip(&frame.post.bins)
+                    .any(|(pre, post)| (pre[0].max(pre[1]) - post[0].max(post[1])).abs() > 2.0)
+            {
+                return Ok(());
+            }
+        }
+        if Instant::now() >= deadline {
+            let view = if tooltip { "tooltip" } else { "panes" };
+            return Err(format!(
+                "The comparison {view} did not show live effect levels and distinct spectra"
+            ));
+        }
+        crate::frame_monitor::beat();
+        std::thread::sleep(Duration::from_millis(15));
+    }
+}
 
 const LAYOUT: &str = r#"
 [root]

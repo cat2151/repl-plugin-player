@@ -40,6 +40,34 @@ pub fn connect(host: Option<HostCalls>) {
     HOST.set(host);
 }
 
+/// Reads the descriptor of the live instance on the control thread.
+pub(crate) fn is_effect(instance: i32) -> Option<bool> {
+    use clap_sys::{
+        plugin::clap_plugin,
+        plugin_features::{CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_INSTRUMENT},
+    };
+
+    let host = HOST.get()?;
+    // SAFETY: The live CLAP instance owns its immutable descriptor and its
+    // NUL-terminated feature list for the duration of this control-thread call.
+    unsafe {
+        let plugin = (host.plugin)(instance).cast::<clap_plugin>().as_ref()?;
+        let mut features = plugin.desc.as_ref()?.features;
+        if features.is_null() {
+            return None;
+        }
+        let mut instrument = false;
+        let mut effect = false;
+        while !(*features).is_null() {
+            let feature = CStr::from_ptr(*features);
+            instrument |= feature == CLAP_PLUGIN_FEATURE_INSTRUMENT;
+            effect |= feature == CLAP_PLUGIN_FEATURE_AUDIO_EFFECT;
+            features = features.add(1);
+        }
+        (instrument != effect).then_some(effect)
+    }
+}
+
 /// The state a new instance of the plugin saves, from an instance made and
 /// destroyed for this call. Runs on the control (CLAP main) thread.
 pub(super) fn fresh_state(format: &str, plugin_id: &str) -> Result<Vec<u8>, String> {
