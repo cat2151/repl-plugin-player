@@ -1,7 +1,8 @@
 //! Headless frames of `Editor::dock`: pointer events in, drawn text shapes out.
-use super::Pane;
+use super::{Layout, Pane};
 use crate::gui::Editor;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect, Shape, Vec2};
+use egui_tiles::{Container, Tile, TileId, Tiles, Tree};
 
 pub(super) const DEFAULT: Vec2 = egui::vec2(1250.0, 800.0);
 
@@ -16,6 +17,59 @@ pub(super) fn with_keyboard() -> Vec<String> {
     vec!["builtin/keyboard".into()]
 }
 
+/// Every fixed pane at once, for tests that need many panes on screen: editor on the
+/// left; the right column stacks main over the fixed-height sections, with the console
+/// at the bottom right. Shares are pixels (tab bar included) at the default 1250×800
+/// window. The enabled fixed extensions sit in order under main.
+pub(super) fn every_pane(extensions: &[String]) -> Layout {
+    let mut tiles = Tiles::default();
+    let tab = |tiles: &mut Tiles<Pane>, pane| {
+        let pane = tiles.insert_pane(pane);
+        tiles.insert_tab_tile(vec![pane])
+    };
+    let sections = extensions
+        .iter()
+        .filter(|name| !crate::extension::is_pane_closable(name, None))
+        .map(|name| (Pane::Extension(name.clone()), 126.0));
+    let column: Vec<_> = [(Pane::Main, 90.0), (Pane::Timeline, 160.0)]
+        .into_iter()
+        .chain(sections)
+        .chain([
+            (Pane::Scope, 144.0),
+            (Pane::Log, 96.0),
+            (Pane::Reference, 84.0),
+            (Pane::Console, 98.0),
+        ])
+        .map(|(pane, share)| (tab(&mut tiles, pane), share))
+        .collect();
+    let editor = tab(&mut tiles, Pane::Editor);
+    let right = tiles.insert_vertical_tile(column.iter().map(|(id, _)| *id).collect());
+    share(&mut tiles, right, &column);
+    let root = tiles.insert_horizontal_tile(vec![editor, right]);
+    share(&mut tiles, root, &[(editor, 630.0), (right, 620.0)]);
+    Layout {
+        tree: Tree::new(egui::Id::unique("dock"), root, tiles),
+        extensions: extensions.to_vec(),
+        ..Layout::default()
+    }
+}
+
+fn share(tiles: &mut Tiles<Pane>, linear: TileId, shares: &[(TileId, f32)]) {
+    if let Some(Tile::Container(Container::Linear(linear))) = tiles.get_mut(linear) {
+        for &(child, share) in shares {
+            linear.shares.set_share(child, share);
+        }
+    }
+}
+
+/// `layout-auto.toml` in `directory` with every pane, for a source test that needs them.
+#[cfg(test)]
+pub(super) fn write_every_pane(directory: &std::path::Path, extensions: &[String]) {
+    std::fs::create_dir_all(directory).unwrap();
+    let text = super::file::write(&every_pane(extensions));
+    std::fs::write(directory.join("layout-auto.toml"), text).unwrap();
+}
+
 pub(super) struct Harness {
     pub ctx: egui::Context,
     pub editor: Editor,
@@ -27,12 +81,12 @@ pub(super) struct Harness {
 }
 
 impl Harness {
-    /// The first layout with keyboard, the extension `config.toml` starts with.
+    /// Every pane with keyboard, the extension `config.toml` starts with.
     pub fn new() -> Self {
         Self::with_extensions(&with_keyboard())
     }
 
-    /// The first layout with the enabled `extensions`.
+    /// Every pane with the enabled `extensions`.
     pub fn with_extensions(extensions: &[String]) -> Self {
         let ctx = egui::Context::default();
         crate::i18n::fonts(&ctx);
@@ -41,7 +95,7 @@ impl Harness {
             Ok(missing.join("status.json")),
             Ok(missing.join("config.toml")),
         );
-        let layout = super::initial(extensions);
+        let layout = every_pane(extensions);
         let editor = Editor::new(vec![], settings, None, layout);
         Self {
             ctx,
@@ -66,6 +120,7 @@ impl Harness {
                 editor.take_global_keys(&ctx);
                 editor.run_key_scripts(&ctx);
                 editor.run_queued(&ctx);
+                editor.apply_extension_enables();
                 editor.dock(ui, editor.snippet_execution.is_pending(), false);
                 editor.snippet_execution.show_overlay(&ctx);
                 editor.help.show(&ctx);

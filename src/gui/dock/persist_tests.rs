@@ -1,4 +1,4 @@
-use super::super::harness::{keyboard, with_keyboard};
+use super::super::harness::{keyboard, with_keyboard, write_every_pane};
 use super::*;
 use eframe::egui;
 
@@ -18,6 +18,7 @@ fn poll(file: &mut LayoutFile, layout: &mut Layout) {
 #[test]
 fn the_file_is_written_read_back_and_kept_while_broken() {
     let path = directory("layout-file").join("layout-auto.toml");
+    write_every_pane(path.parent().unwrap(), &with_keyboard());
     let (mut file, mut layout) = LayoutFile::open(path.parent().unwrap(), true, &with_keyboard());
     assert!(layout.floating.is_empty());
     poll(&mut file, &mut layout);
@@ -67,6 +68,7 @@ view = \"builtin/keyboard\"
 #[test]
 fn normal_exit_archives_the_manual_layout_once() {
     let directory = directory("layout-exit");
+    write_every_pane(&directory, &[]);
     let (mut file, layout) = LayoutFile::open(&directory, false, &[]);
     file.finish(&layout).unwrap();
     assert!(!file.history_directory().exists());
@@ -92,6 +94,7 @@ fn normal_exit_archives_the_manual_layout_once() {
 #[test]
 fn fold_restoration_belongs_to_auto_and_requires_the_same_tab_members() {
     let directory = directory("layout-folds");
+    write_every_pane(&directory, &[]);
     let (mut file, mut layout) = LayoutFile::open(&directory, true, &[]);
     layout.folded_tabs.insert(vec![Pane::Editor]);
     file.switch(&mut layout);
@@ -154,14 +157,15 @@ fn config_layout_is_read_and_never_written_and_switching_keeps_both() {
     file.switch(&mut layout);
     assert!(layout.floating.is_empty());
     let auto = directory.join("layout-auto.toml");
-    layout.float(layout.tree.tiles.find_pane(&keyboard()).unwrap());
+    layout.float(layout.tree.tiles.find_pane(&Pane::Editor).unwrap());
     file.switch(&mut layout);
     assert_eq!(layout.floating_panes(), [Pane::Scope]);
-    assert!(std::fs::read_to_string(&auto)
-        .unwrap()
-        .contains("view = \"builtin/keyboard\""));
+    assert!(std::fs::read_to_string(&auto).unwrap().contains(
+        "[[window]]
+view = \"editor\""
+    ));
     file.switch(&mut layout);
-    assert_eq!(layout.floating_panes(), [keyboard()]);
+    assert_eq!(layout.floating_panes(), [Pane::Editor]);
     std::fs::remove_dir_all(&directory).unwrap();
 }
 
@@ -266,7 +270,6 @@ fn named_extension_is_saved_only_in_the_manual_layout() {
     assert_eq!(layout.floating_panes(), [keyboard()]);
     let (file, restored) = LayoutFile::open(&directory, true, &enabled);
     assert!(file.error.is_empty(), "{}", file.error);
-    assert!(restored.tree.tiles.find_pane(&keyboard()).is_some());
     assert!(restored.tree.tiles.find_pane(&instance).is_some());
     crate::script_ui::enable(false);
     std::fs::remove_dir_all(&directory).unwrap();

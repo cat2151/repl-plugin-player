@@ -23,6 +23,10 @@ impl State {
     pub(in crate::gui) fn reveal_editor(&mut self) {
         self.reveal_editor = true;
     }
+
+    pub(super) fn revealing_editor(&self) -> bool {
+        self.reveal_editor
+    }
 }
 
 #[derive(Default)]

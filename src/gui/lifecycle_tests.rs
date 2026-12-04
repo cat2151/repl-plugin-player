@@ -3,7 +3,7 @@ use crate::script_ui;
 use serde_json::{json, Value};
 
 #[test]
-fn enabling_an_extension_saves_it_for_the_next_startup_before_showing_the_notice() {
+fn enabling_an_extension_turns_it_on_at_once_and_saves_it_for_the_next_startup() {
     let directory =
         std::env::temp_dir().join(format!("rpp-script-extension-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
@@ -20,41 +20,36 @@ fn enabling_an_extension_saves_it_for_the_next_startup_before_showing_the_notice
         let layout = dock::initial(settings.extensions());
         Editor::new(vec![], settings, None, layout)
     };
+    let scope = "builtin/scope";
+    let enable = || {
+        script_ui::dispatch("ui.enableExtension", &json!({"view":scope})).unwrap();
+    };
+    // The rest of the same cell can show the pane.
+    let show = || script_ui::dispatch("ui.showPane", &json!({"name":scope}));
+    let on = [String::from("builtin/keyboard"), scope.into()];
     let mut editor = start();
     script_ui::enable(true);
-    let enable = || {
-        script_ui::dispatch(
-            "ui.enableExtension",
-            &json!({"view":"builtin/scope", "notice":{"title":"Restart", "text":"Apply scope"}}),
-        )
-        .unwrap()
-    };
+    assert!(show().is_err());
     for _ in 0..2 {
-        assert_eq!(enable(), false);
+        enable();
+        assert!(show().is_ok());
         editor.apply_extension_enables();
-        assert_eq!(script_ui::take_dialog().unwrap().title, "Restart");
-        assert_eq!(editor.settings.extensions(), ["builtin/keyboard"]);
+        assert!(script_ui::take_dialog().is_none());
+        assert_eq!(editor.settings.extensions(), on);
+        assert_eq!(editor.layout.extensions, on);
     }
     let saved = crate::status::read(&status).unwrap();
-    assert_eq!(
-        saved["extensions"],
-        json!(["builtin/keyboard", "builtin/scope"])
-    );
+    assert_eq!(saved["extensions"], json!(on));
     assert_eq!(saved["easy"], false);
-
-    let mut restarted = start();
-    assert_eq!(enable(), true);
-    restarted.apply_extension_enables();
-    assert!(script_ui::take_dialog().is_none());
 
     let malformed = "{";
     std::fs::write(&status, malformed).unwrap();
     let mut editor = start();
-    assert_eq!(enable(), false);
+    enable();
     editor.apply_extension_enables();
     assert!(!editor.error.is_empty());
     assert_eq!(std::fs::read_to_string(&status).unwrap(), malformed);
-    assert!(script_ui::take_dialog().is_none());
+    assert!(editor.layout.extensions.iter().any(|name| name == scope));
     script_ui::enable(false);
     std::fs::remove_file(&status).unwrap();
     std::fs::remove_dir(&directory).unwrap();

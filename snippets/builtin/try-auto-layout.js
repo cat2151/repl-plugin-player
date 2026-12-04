@@ -24,6 +24,9 @@
             ...audioViews.map(([view, width]) => ({view, instance, input:output, width}))
         ]};
     });
-    const editor = {tabs:[{view:'editor', active:true}, {view:'main'}, {view:'console'}]};
+    const keyboard = repl.ui.listExtensionPanes().filter(({view, instance}) =>
+        view === 'builtin/keyboard' && instance === null).map(({view}) => ({view}));
+    const editor = {tabs:[{view:'editor', active:true}, {view:'main'}, {view:'console'},
+        {view:'timeline'}, {view:'scope'}, {view:'log'}, {view:'reference'}, ...keyboard]};
     repl.ui.replaceLayout(column.length ? {row:[{...editor, width:1}, {column, width:3}]} : editor);
 }

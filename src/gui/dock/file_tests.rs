@@ -1,5 +1,6 @@
-use super::super::harness::{keyboard, with_keyboard};
+use super::super::harness::{every_pane, keyboard, with_keyboard};
 use super::*;
+use egui_tiles::{Container, Tile};
 
 fn read(text: &str) -> Result<Layout, String> {
     super::read(text, &with_keyboard())
@@ -17,14 +18,23 @@ fn panes(layout: &Layout) -> Vec<Pane> {
 }
 
 #[test]
-fn the_first_layout_reads_back_as_written() {
-    let first = super::super::initial(&with_keyboard());
+fn every_pane_reads_back_as_written() {
+    let first = every_pane(&with_keyboard());
     let text = write(&first);
     println!("{text}");
     let read = read(&text).unwrap();
     assert_eq!(write(&read), text);
     assert!(read.floating.is_empty());
     assert_eq!(panes(&read), panes(&first));
+}
+
+#[test]
+fn a_layout_with_every_pane_closed_reads_back_as_the_editor_alone() {
+    let mut layout = every_pane(&with_keyboard());
+    layout.close_all_panes();
+    let read = read(&write(&layout)).unwrap();
+    assert!(read.floating.is_empty());
+    assert_eq!(panes(&read), [Pane::Editor]);
 }
 
 #[test]
@@ -62,8 +72,8 @@ view = "builtin/keyboard"
     };
     assert_eq!(tabs.active, Some(log));
     assert!(
-        tiles.find_pane(&Pane::Reference).is_some(),
-        "left out, joins the tree"
+        tiles.find_pane(&Pane::Reference).is_none(),
+        "left out, stays closed"
     );
     let again = write(&layout);
     println!("{again}");
@@ -170,7 +180,7 @@ height_percent = 100
 
 #[test]
 fn script_windows_are_not_written() {
-    let mut layout = super::super::initial(&with_keyboard());
+    let mut layout = every_pane(&with_keyboard());
     layout
         .floating
         .push(Float::single(Pane::Script("w".into())));

@@ -12,8 +12,9 @@ fn scripts_list_and_close_closable_extension_panes_in_both_trees() {
     let spectrum = "builtin/spectrum";
     let scope = "builtin/scope";
     let enabled = [spectrum.into(), scope.into(), SIGNAL_GRAPH.into()];
-    let mut layout =
-        super::super::file::read("[[window]]\nview = 'builtin/signal-graph'", &enabled).unwrap();
+    let text = "[root]\ncolumn = [{view = 'editor'}, {view = 'builtin/scope'}, \
+        {view = 'builtin/spectrum'}]\n[[window]]\nview = 'builtin/signal-graph'";
+    let mut layout = super::super::file::read(text, &enabled).unwrap();
     layout.open_extension(spectrum, "second", false);
     layout.open_extension(scope, "second", false);
     let floating = Pane::ExtensionInstance {

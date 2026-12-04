@@ -3,7 +3,7 @@
 use super::{pane_inputs, Editor};
 use crate::{script_ui::Window, timeline::projection::View};
 use eframe::egui;
-use egui_tiles::{Container, Tile, TileId, Tiles, Tree, UiResponse};
+use egui_tiles::{Tile, TileId, Tiles, Tree, UiResponse};
 use std::collections::{HashMap, HashSet};
 use title::Labels;
 
@@ -218,49 +218,15 @@ impl Default for Layout {
     }
 }
 
-/// Editor on the left; the right column stacks main over the fixed-height sections, with
-/// the console at the bottom right.
-/// Shares are pixels (tab bar included) at the default 1250×800 window. The enabled
-/// fixed extensions, in order under main, and scope get their whole drawing; log and
-/// reference start scrolled.
+/// The editor alone: the layout without a file, and of a file without a tree.
 pub(super) fn initial(extensions: &[String]) -> Layout {
     let mut tiles = Tiles::default();
-    let tab = |tiles: &mut Tiles<Pane>, pane| {
-        let pane = tiles.insert_pane(pane);
-        tiles.insert_tab_tile(vec![pane])
-    };
-    let sections = extensions
-        .iter()
-        .filter(|name| !crate::extension::is_pane_closable(name, None))
-        .map(|name| (Pane::Extension(name.clone()), 126.0));
-    let column: Vec<_> = [(Pane::Main, 90.0), (Pane::Timeline, 160.0)]
-        .into_iter()
-        .chain(sections)
-        .chain([
-            (Pane::Scope, 144.0),
-            (Pane::Log, 96.0),
-            (Pane::Reference, 84.0),
-            (Pane::Console, 98.0),
-        ])
-        .map(|(pane, share)| (tab(&mut tiles, pane), share))
-        .collect();
-    let editor = tab(&mut tiles, Pane::Editor);
-    let right = tiles.insert_vertical_tile(column.iter().map(|(id, _)| *id).collect());
-    share(&mut tiles, right, &column);
-    let root = tiles.insert_horizontal_tile(vec![editor, right]);
-    share(&mut tiles, root, &[(editor, 630.0), (right, 620.0)]);
+    let pane = tiles.insert_pane(Pane::Editor);
+    let root = tiles.insert_tab_tile(vec![pane]);
     Layout {
         tree: Tree::new(egui::Id::unique("dock"), root, tiles),
         extensions: extensions.to_vec(),
         ..Layout::default()
-    }
-}
-
-fn share(tiles: &mut Tiles<Pane>, linear: TileId, shares: &[(TileId, f32)]) {
-    if let Some(Tile::Container(Container::Linear(linear))) = tiles.get_mut(linear) {
-        for &(child, share) in shares {
-            linear.shares.set_share(child, share);
-        }
     }
 }
 
@@ -312,7 +278,7 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
     }
 
     fn is_tab_closable(&self, tiles: &Tiles<Pane>, tile: TileId) -> bool {
-        matches!(tiles.get(tile), Some(Tile::Pane(pane)) if pane.is_script() || pane.is_closable_extension())
+        matches!(tiles.get(tile), Some(Tile::Pane(_)))
     }
 
     fn on_tab_close(&mut self, tiles: &mut Tiles<Pane>, tile: TileId) -> bool {

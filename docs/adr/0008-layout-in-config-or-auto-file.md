@@ -14,7 +14,7 @@
 - 使っている側のファイルの中身が最後に読んだ／書いた文と違えば読み直して反映する。`config.toml` に `[layout]` が無ければ最初の配置にする。
 - 配置ツリーとウィンドウ位置の形式は両方同じ。`root` に tree を `row`・`column`・`tabs`・`grid`・`view`（`width`・`height` は比率、tabs の子の `active = true`）で書き、dock window は `window` の配列に、同じ形の tree と外枠の位置 `x`・`y`・内寸 `width`・`height` で書く。代わりに `[window.monitor_placement]`（`monitor` は `"left"`・`"center"`・`"right"` か DISPLAY 番号、`left_percent`・`top_percent`・`width_percent`・`height_percent` はそのモニタの作業領域に対する外寸の百分率）でも書ける。両方は書けない。`config.toml` では `[layout.root]`・`[[layout.window]]`・`[layout.window.monitor_placement]` になる。
 - `monitor_placement` は配置を読んだときにモニタへ当てはめ、window が開いてから数 frame の間だけ物理 pixel で動かす。自動保存でも `monitor_placement` はそのまま書き出し、手で動かした位置では上書きしない。
-- 読めない配置（toml の誤り・無い view・同じ view が2か所・不明な key・つながっていないモニタ・位置が1つに決まらないモニタ）は反映せず、直前の配置のまま main の欄にファイル名つきの赤字で出し、自動保存でも直るまで書き出さない。書かれなかった既定の欄は active なタブの列へ足す。
+- 読めない配置（toml の誤り・無い view・同じ view が2か所・不明な key・つながっていないモニタ・位置が1つに決まらないモニタ）は反映せず、直前の配置のまま main の欄にファイル名つきの赤字で出し、自動保存でも直るまで書き出さない。書かれなかった欄は閉じたままにする（閉じた欄が読み直しで戻らないように）。tree を1つも書いていない配置は最初の配置にする。設定で有効にしたばかりの拡張も、配置に書かれるまでは欄を持たない。
 - console は独立した欄にし、最初の配置では右の列の一番下の tile にする。
 - `repl.ui` の窓は書かない。
 - snippet から DLL のペインを追加したいという user の要望に対し、追加先を選択中の配置とする。手で動かした配置では通常の自動保存に含める。`config.toml` の配置では表示中だけ追加し、ファイルを読み直すと定義から配置を作り直す。

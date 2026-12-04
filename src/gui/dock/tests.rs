@@ -1,5 +1,4 @@
-//! Headless frames of `Editor::dock` without native code: the first layout,
-//! a window resize, a border drag and a pane's trip to its own window and back.
+//! Headless frames of `Editor::dock` without native code: a window resize, a border drag and a pane's trip to its own window and back.
 use super::harness::{keyboard, with_keyboard, Harness, DEFAULT};
 use super::*;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
@@ -47,32 +46,6 @@ fn press(pos: Pos2, pressed: bool) -> Event {
         pressed,
         modifiers: Modifiers::NONE,
     }
-}
-
-#[test]
-fn first_layout_puts_editor_left_sections_under_main_and_console_bottom_right() {
-    let mut harness = Harness::new();
-    harness.settle(DEFAULT);
-    harness.report("1250x800");
-    let editor = harness.rect(&Pane::Editor);
-    let main = harness.rect(&Pane::Main);
-    assert!(editor.right() <= main.left(), "{editor:?} {main:?}");
-    assert!((editor.width() - 630.0).abs() < 20.0, "{editor:?}");
-    for pair in column().windows(2) {
-        let (upper, lower) = (harness.rect(&pair[0]), harness.rect(&pair[1]));
-        assert!(
-            upper.bottom() <= lower.top(),
-            "{pair:?}: {upper:?} {lower:?}"
-        );
-        assert_eq!(upper.x_range(), lower.x_range(), "{pair:?}");
-    }
-    // The keyboard and scope drawings (82 and 100 high plus the frame margin) are not
-    // cut.
-    assert!(harness.rect(&keyboard()).height() >= 98.0);
-    assert!(harness.rect(&Pane::Scope).height() >= 116.0);
-    assert!(harness.editor.layout.floating.is_empty());
-    let console = harness.rect(&Pane::Console);
-    assert_eq!(console.max, DEFAULT.to_pos2(), "{console:?}");
 }
 
 #[test]
@@ -278,7 +251,7 @@ fn a_pane_window_is_brought_to_the_front_once_when_it_opens() {
 
 #[test]
 fn a_window_from_the_file_holds_a_tree_whose_border_drags_and_goes_back_whole() {
-    let text = "[[window]]\ncolumn = [{ view = \"builtin/keyboard\" }, { view = \"scope\" }]\nx = 0\ny = 0\nwidth = 600\nheight = 500\n";
+    let text = "[root]\nview = \"editor\"\n[[window]]\ncolumn = [{ view = \"builtin/keyboard\" }, { view = \"scope\" }]\nx = 0\ny = 0\nwidth = 600\nheight = 500\n";
     let mut harness = Harness::new();
     harness.editor.layout = super::file::read(text, &with_keyboard()).unwrap();
     harness.settle(DEFAULT);

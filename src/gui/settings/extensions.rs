@@ -1,15 +1,18 @@
-//! The extensions section of the settings overlay: a checkbox for each `<dll>/<pane>`,
-//! whose choice applies at the next startup.
+//! The extensions section of the settings overlay: a checkbox for each `<dll>/<pane>`.
+//! Turning one on applies at once; turning one off applies at the next startup, since a
+//! loaded DLL stays loaded.
 use crate::extension::Extensions;
 use eframe::egui;
 
 pub(super) struct Chooser {
-    /// On at startup: what this run shows.
+    /// On in this run: on at startup, or turned on since.
     pub running: Vec<String>,
     /// On for the next startup.
     pub chosen: Vec<String>,
     /// The DLLs there are, listed when the section is first drawn.
     dlls: Option<Vec<String>>,
+    /// Turned on by a checkbox in this run, for the layout to take and show.
+    pub turned_on: Vec<String>,
 }
 
 impl Chooser {
@@ -18,6 +21,7 @@ impl Chooser {
             chosen: running.clone(),
             running,
             dlls: None,
+            turned_on: Vec::new(),
         }
     }
 
@@ -70,9 +74,25 @@ impl Chooser {
             return false;
         }
         match on {
-            true => self.chosen.push(name.to_owned()),
+            true => {
+                if self.turn_on(name) {
+                    self.turned_on.push(name.to_owned());
+                }
+            }
             false => self.chosen.retain(|chosen| chosen != name),
         }
+        true
+    }
+
+    /// Chooses `name` and turns it on in this run; whether it was off in this run.
+    pub fn turn_on(&mut self, name: &str) -> bool {
+        if !self.chosen.iter().any(|chosen| chosen == name) {
+            self.chosen.push(name.to_owned());
+        }
+        if self.running.iter().any(|running| running == name) {
+            return false;
+        }
+        self.running.push(name.to_owned());
         true
     }
 

@@ -239,6 +239,7 @@ row = [
   { width = 1, view = "editor" },
   { width = 1, tabs = [
     { view = "main" },
+    { view = "timeline" },
     { view = "scope" },
     { view = "log" },
     { view = "reference" },

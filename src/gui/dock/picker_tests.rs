@@ -14,7 +14,8 @@ fn preview_and_cancel_restore_the_input_and_confirm_writes_it_with_the_layout() 
     let view = "builtin/note-flow";
     let key = (view.into(), None);
     let enabled = [view.to_owned()];
-    let (source, mut layout) = persist::LayoutFile::open(&directory, true, &enabled);
+    let (source, _) = persist::LayoutFile::open(&directory, true, &enabled);
+    let mut layout = crate::gui::dock::harness::every_pane(&enabled);
     let history = source.history_directory();
     layout.inputs = Some(
         [(

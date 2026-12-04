@@ -142,6 +142,7 @@ fn a_folded_pane_draws_as_a_strip_after_restarting_the_editor() {
     use eframe::App as _;
     let directory = std::env::temp_dir().join(format!("rpp-fold-restart-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
+    crate::gui::dock::harness::write_every_pane(&directory, &[]);
     let (file, layout) = LayoutFile::open(&directory, true, &[]);
     let mut first = Harness::with_extensions(&[]);
     first.editor.layout_file = Some(file);

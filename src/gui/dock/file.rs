@@ -1,20 +1,20 @@
 //! `layout-auto.toml` and the `[layout]` of `config.toml`: the main tree and each OS
 //! window's tree as text, in the `row`/`column`/`tabs`/`view` form of
-//! `../cat-smf-editor`'s `layout.toml`. Script windows are not written; a fixed pane
-//! or an enabled extension the text leaves out joins the active tabs. Signal Flow
-//! can be closed, so it stays absent if omitted. Disabled extensions are left out.
+//! `../cat-smf-editor`'s `layout.toml`. Script windows are not written; a pane the text
+//! leaves out stays closed, and a text without a tree has the first layout. Disabled
+//! extensions are left out.
 use super::collapse::saved;
 use super::monitor::{MonitorPlacement, KEY as MONITOR_KEY};
 use super::{Float, Layout, Pane};
 use eframe::egui;
-use egui_tiles::{Container, LinearDir, Tile, TileId, Tiles, Tree};
+use egui_tiles::{LinearDir, TileId, Tiles, Tree};
 
 mod write;
 pub(super) use write::view_name;
 pub(super) use write::write;
 
-/// The panes every layout has; an extension's view is its `<dll>/<pane>` name.
-const VIEWS: [(&str, Pane); 7] = [
+/// The views of the fixed panes; an extension's view is its `<dll>/<pane>` name.
+pub(super) const VIEWS: [(&str, Pane); 7] = [
     ("editor", Pane::Editor),
     ("main", Pane::Main),
     ("timeline", Pane::Timeline),
@@ -63,9 +63,13 @@ pub(super) fn read_table(root: &toml::Table, extensions: &[String]) -> Result<La
         panes: vec![],
         extensions,
     };
-    let mut layout = Layout {
-        extensions: extensions.to_vec(),
-        ..Layout::default()
+    let mut layout = if root.contains_key("root") || root.contains_key("window") {
+        Layout {
+            extensions: extensions.to_vec(),
+            ..Layout::default()
+        }
+    } else {
+        super::initial(extensions)
     };
     for (key, value) in root {
         match (key.as_str(), value) {
@@ -116,33 +120,6 @@ pub(super) fn read_table(root: &toml::Table, extensions: &[String]) -> Result<La
             }
             _ => return Err(crate::i18n::render("layout_key", &[("key", key.clone())])),
         }
-    }
-    let target = layout.target();
-    let active = |layout: &Layout| match target.and_then(|t| layout.tree.tiles.get(t)) {
-        Some(Tile::Container(Container::Tabs(tabs))) => tabs.active,
-        _ => None,
-    };
-    let chosen = active(&layout);
-    let fixed = VIEWS.into_iter().map(|(_, pane)| pane);
-    let enabled = extensions
-        .iter()
-        .filter(|name| !crate::extension::is_pane_closable(name, None))
-        .filter(|name| {
-            !seen
-                .panes
-                .iter()
-                .any(|pane| pane.extension().is_some_and(|(id, _)| id == *name))
-        })
-        .map(|name| Pane::Extension(name.clone()));
-    for pane in fixed.chain(enabled) {
-        if !seen.panes.contains(&pane) {
-            layout.dock(pane);
-        }
-    }
-    if let (Some(chosen), Some(Tile::Container(Container::Tabs(tabs)))) =
-        (chosen, target.and_then(|t| layout.tree.tiles.get_mut(t)))
-    {
-        tabs.set_active(chosen);
     }
     Ok(layout)
 }

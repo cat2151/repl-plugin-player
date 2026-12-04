@@ -1,9 +1,11 @@
 //! `repl.ui.showPane` on a layout whose Timeline tab is behind another, with an audio clip
 //! in the timeline: the named tab comes to the front, Timeline draws the clip's waveform
-//! and pitch, and Execution draws no timeline.
+//! and pitch, and Execution draws no timeline. Every pane closes by its tab and opens again
+//! by name. An extension a cell turns on opens in the same cell. `closeAllPanes` closes
+//! the panes of both trees and the script windows, and a pane shown in the same cell stays.
 use super::super::{
     file,
-    harness::{Harness, DEFAULT},
+    harness::{keyboard, with_keyboard, Harness, DEFAULT},
     voicevox_regression::{drawn, Drawn, HIDDEN_TIMELINE},
     Pane,
 };
@@ -96,7 +98,7 @@ fn show_pane_brings_the_hidden_timeline_and_execution_to_the_front() {
     );
     assert!(harness.text(FIT).is_some());
 
-    show(&mut harness, "execution");
+    show(&mut harness, "main");
     let tree = &harness.editor.layout.tree;
     let main = tree.tiles.find_pane(&Pane::Main).unwrap();
     assert!(tree.active_tiles().contains(&main));
@@ -105,11 +107,13 @@ fn show_pane_brings_the_hidden_timeline_and_execution_to_the_front() {
     assert_eq!(drawn(&harness, &Pane::Main), Some(Drawn::default()));
     assert_eq!(harness.text(FIT), None);
 
-    let refused = script_ui::dispatch("ui.showPane", &json!({"name": "console"})).unwrap_err();
+    let refused = script_ui::dispatch("ui.showPane", &json!({"name": "nothing"})).unwrap_err();
     assert!(
-        refused.contains("timeline") && refused.contains("execution"),
+        refused.contains("timeline") && refused.contains("main"),
         "{refused}"
     );
+    let disabled = json!({"name": "builtin/keyboard"});
+    assert!(script_ui::dispatch("ui.showPane", &disabled).is_err());
     script_ui::enable(false);
     // Without the GUI the cell goes on, and no pane is asked for.
     assert_eq!(
@@ -148,4 +152,114 @@ fn show_pane_brings_up_the_window_of_a_floating_timeline() {
     let focus = (id, egui::ViewportCommand::Focus);
     assert!(harness.commands.contains(&focus), "{:?}", harness.commands);
     assert_eq!(harness.editor.layout.floating_panes(), [Pane::Timeline]);
+}
+
+#[test]
+fn every_pane_closes_by_its_tab_and_opens_again_by_name() {
+    let mut harness = Harness::new();
+    script_ui::enable(true);
+    script_ui::set_enabled_extensions(&with_keyboard());
+    harness.settle(DEFAULT);
+    let t = crate::i18n::t;
+    let panes = [
+        (t("pane_reference"), Pane::Reference, "reference"),
+        ("JavaScript", Pane::Editor, "editor"),
+        (t("m001"), Pane::Main, "main"),
+        (t("m002"), Pane::Timeline, "timeline"),
+        ("Console", Pane::Console, "console"),
+        (t("pane_scope"), Pane::Scope, "scope"),
+        (t("m008"), Pane::Log, "log"),
+        ("keyboard", keyboard(), "builtin/keyboard"),
+    ];
+    for (title, pane, _) in &panes {
+        harness
+            .click_text(title, egui::PointerButton::Middle)
+            .unwrap();
+        harness.settle(DEFAULT);
+        assert!(!harness.in_tree(pane), "{title} is still open");
+        if *pane == Pane::Reference {
+            // A closed pane stays closed when the layout is read back.
+            let text = file::write(&harness.editor.layout);
+            let read = file::read(&text, &with_keyboard()).unwrap();
+            assert!(read.tree.tiles.find_pane(pane).is_none(), "{text}");
+            assert!(
+                read.tree.tiles.find_pane(&Pane::Console).is_some(),
+                "{text}"
+            );
+        }
+    }
+
+    for (title, pane, view) in &panes {
+        show(&mut harness, view);
+        assert!(harness.in_tree(pane), "{title} did not open again");
+    }
+    script_ui::enable(false);
+}
+
+#[test]
+fn an_extension_enabled_by_a_cell_opens_in_the_same_cell() {
+    let mut harness = Harness::new();
+    // Nothing to save to, so the shared absent directory stays absent.
+    let none = || Err("no status in this test".to_owned());
+    harness.editor.settings = crate::gui::settings::Settings::new(none(), none());
+    script_ui::enable(true);
+    harness.settle(DEFAULT);
+    let scope = "builtin/scope";
+    let call = |api, input: Value| script_ui::dispatch(api, &input);
+    call("ui.enableExtension", json!({"view": scope})).unwrap();
+    call(
+        "ui.openExtension",
+        json!({"view": scope, "instance": "probe"}),
+    )
+    .unwrap();
+    call("ui.showPane", json!({"name": scope})).unwrap();
+    harness.settle(DEFAULT);
+    let named = Pane::ExtensionInstance {
+        name: scope.into(),
+        id: "probe".into(),
+    };
+    assert!(harness.in_tree(&named));
+    assert!(harness.in_tree(&Pane::Extension(scope.into())));
+    assert!(harness
+        .editor
+        .layout
+        .extensions
+        .iter()
+        .any(|name| name == scope));
+    script_ui::enable(false);
+}
+
+#[test]
+fn close_all_panes_empties_both_trees_and_the_script_windows() {
+    let mut harness = Harness::new();
+    let none = || Err("no status in this test".to_owned());
+    harness.editor.settings = crate::gui::settings::Settings::new(none(), none());
+    script_ui::enable(true);
+    harness.settle(DEFAULT);
+    let call = |api, input: Value| script_ui::dispatch(api, &input).unwrap();
+    call(
+        "ui.show",
+        json!({"definition": {"id": "probe", "title": "probe", "widgets": []}}),
+    );
+    harness.settle(DEFAULT);
+    let layout = &mut harness.editor.layout;
+    layout.float(layout.tree.tiles.find_pane(&Pane::Log).unwrap());
+    harness.settle(DEFAULT);
+    assert!(!harness.editor.layout.floating.is_empty());
+
+    call("ui.closeAllPanes", json!({}));
+    harness.settle(DEFAULT);
+    let layout = &harness.editor.layout;
+    assert!(layout.tree.tiles.iter().next().is_none() && layout.floating.is_empty());
+    assert_eq!(
+        call("ui.poll", json!({"id": "probe"}))["open"],
+        json!(false)
+    );
+
+    call("ui.closeAllPanes", json!({}));
+    call("ui.showPane", json!({"name": "editor"}));
+    harness.settle(DEFAULT);
+    assert_eq!(harness.editor.layout.tree.tiles.iter().count(), 2);
+    assert!(harness.in_tree(&Pane::Editor));
+    script_ui::enable(false);
 }

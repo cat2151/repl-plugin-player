@@ -75,22 +75,21 @@ pub enum ExtensionInput {
     },
 }
 
-pub struct EnableExtension {
-    pub view: String,
-    pub notice: Dialog,
-}
-
 #[derive(Default)]
 struct Registry {
     enabled: bool,
     enabled_extensions: Vec<String>,
     extension_panes: extension_panes::State,
-    extension_enables: BTreeMap<String, Dialog>,
+    /// The views `repl.ui.enableExtension` turned on, for the GUI to save and to add to
+    /// its layout.
+    extension_enables: Vec<String>,
     restart_requested: bool,
     recording_monitor: bool,
     layout_history: bool,
     /// The fixed pane `repl.ui.showPane` asked to bring to the front, by its name there.
     shown_pane: Option<String>,
+    /// `repl.ui.closeAllPanes` was called since the GUI last looked.
+    close_all_panes: bool,
     layout_request: Option<layout::Request>,
     revision: u64,
     windows: BTreeMap<String, Window>,
@@ -104,13 +103,13 @@ pub fn enable(enabled: bool) {
     REGISTRY.with_borrow_mut(|registry| {
         registry.enabled = enabled;
         registry.extension_panes = extension_panes::State::default();
-        registry.extension_enables.clear();
         if registry.recording_monitor {
             crate::recording::close_monitor();
         }
         registry.recording_monitor = false;
         registry.layout_history = false;
         registry.shown_pane = None;
+        registry.close_all_panes = false;
         registry.layout_request = None;
         registry.windows.clear();
         registry.dialogs.clear();
@@ -126,8 +125,21 @@ pub(crate) fn take_layout_history_request() -> bool {
     REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.layout_history))
 }
 
-/// The fixed panes `repl.ui.showPane` brings to the front, by the names it takes.
-pub(crate) const SHOWABLE_PANES: [&str; 2] = ["timeline", "execution"];
+/// The fixed panes `repl.ui.showPane` brings to the front, by their layout views; it also
+/// takes an enabled extension's view.
+pub(crate) const SHOWABLE_PANES: [&str; 7] = [
+    "editor",
+    "main",
+    "timeline",
+    "console",
+    "scope",
+    "log",
+    "reference",
+];
+
+pub(crate) fn take_close_all_panes() -> bool {
+    REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.close_all_panes))
+}
 
 pub(crate) fn take_shown_pane() -> Option<String> {
     REGISTRY.with_borrow_mut(|registry| registry.shown_pane.take())
@@ -137,11 +149,8 @@ pub(crate) fn take_layout_request() -> Option<layout::Request> {
     REGISTRY.with_borrow_mut(|registry| registry.layout_request.take())
 }
 
-pub fn take_extension_enables() -> impl Iterator<Item = EnableExtension> {
-    REGISTRY
-        .with_borrow_mut(|registry| std::mem::take(&mut registry.extension_enables))
-        .into_iter()
-        .map(|(view, notice)| EnableExtension { view, notice })
+pub fn take_extension_enables() -> Vec<String> {
+    REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.extension_enables))
 }
 
 pub fn restart_requested() -> bool {
@@ -236,12 +245,17 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
     REGISTRY.with_borrow_mut(|registry| {
         if api == "ui.showPane" {
             let name = string(input, "name")?;
-            if !SHOWABLE_PANES.contains(&name.as_str()) {
+            let extension = crate::extension::split(&name).is_some();
+            if !extension && !SHOWABLE_PANES.contains(&name.as_str()) {
                 let names = SHOWABLE_PANES.join(", ");
                 return Err(render("ui_pane_name", &[("names", names)]));
             }
             // Without the GUI there is no pane to show, and the rest of the cell still runs.
             if registry.enabled {
+                if extension && !registry.enabled_extensions.contains(&name) {
+                    let label = crate::extension::settings_label(&name);
+                    return Err(render("ui_extension_disabled", &[("view", label.into())]));
+                }
                 registry.shown_pane = Some(name);
             }
             return Ok(Value::Null);
@@ -264,15 +278,12 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 if crate::extension::split(&view).is_none() {
                     return Err(t("ui_extension_name").into());
                 }
-                let active = registry.enabled_extensions.contains(&view);
-                if !active {
-                    let notice = Dialog {
-                        title: string(&input["notice"], "title")?,
-                        text: string(&input["notice"], "text")?,
-                    };
-                    registry.extension_enables.insert(view, notice);
+                // On at once, so the rest of the cell can open and show its panes.
+                if !registry.enabled_extensions.contains(&view) {
+                    registry.enabled_extensions.push(view.clone());
+                    registry.extension_enables.push(view);
                 }
-                Ok(Value::Bool(active))
+                Ok(Value::Null)
             }
             "ui.openExtension" | "ui.listExtensionPanes" | "ui.closeExtension" => registry
                 .extension_panes
@@ -282,6 +293,13 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                     crate::recording::open_monitor()?;
                 }
                 registry.recording_monitor = true;
+                Ok(Value::Null)
+            }
+            "ui.closeAllPanes" => {
+                // The script windows go at once, so a later `show` in the cell stays.
+                registry.windows.clear();
+                surface::clear();
+                registry.close_all_panes = true;
                 Ok(Value::Null)
             }
             "ui.layoutHistory.show" => {

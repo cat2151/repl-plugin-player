@@ -3,10 +3,6 @@
 // @text mascot_server_comment
 {
     const view = 'builtin/mascot';
-    if (repl.ui.enableExtension(view, {
-        title: repl.text('mascot_restart_title'),
-        text: repl.text('mascot_restart_text')
-    })) {
-        repl.ui.openExtension(view, 'mascot');
-    }
+    repl.ui.enableExtension(view);
+    repl.ui.openExtension(view, 'mascot');
 }

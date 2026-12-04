@@ -389,9 +389,12 @@ repl.patchBrowser = {
 
 repl.ui = {
     showLayoutHistory() { __replCall('ui.layoutHistory.show', {}); },
-    // Bring the fixed pane 'timeline' or 'execution' to the front, docking it if no tree
-    // has it. Without the GUI it does nothing.
+    // Bring a pane to the front by its layout view ('editor', 'main', 'timeline', 'console',
+    // 'scope', 'log', 'reference' or an enabled extension's view such as 'builtin/keyboard'),
+    // docking it if no tree has it (a closed pane opens again). Without the GUI it does nothing.
     showPane(name) { __replCall('ui.showPane', {name}); },
+    // Close every pane, editor and repl.ui windows included, as their tabs' × would.
+    closeAllPanes() { __replCall('ui.closeAllPanes', {}); },
     // Replace the dock layout with a config-style root tree. A named extension view can
     // include its input (as in openExtension). Auto-save mode archives the previous layout.
     replaceLayout(root) { __replCall('ui.replaceLayout', {root}); },
@@ -404,8 +407,9 @@ repl.ui = {
     // Set the error border for the submitted text, provided it still matches value.
     setTextInvalid(id, widget, value, invalid) { return __replCall('ui.setTextInvalid', {id, widget, value, invalid}); },
     close: function(id) { return __replCall('ui.close', {id:id}); },
-    // True if the view is already active. Otherwise save it for next startup and show the notice after saving.
-    enableExtension: function(view, notice) { return __replCall('ui.enableExtension', {view, notice}); },
+    // Turn an extension view on at once (the rest of the cell can open it) and keep it on
+    // at the next startup. It docks no pane.
+    enableExtension(view) { __replCall('ui.enableExtension', {view}); },
     // Open a named instance of an enabled DLL view in the current layout.
     // The same view and instance keep their existing pane. Auto layout saves the pane.
     // For builtin/scope, input can select {trackId, nodeId, direction:'input'|'output', bus}.

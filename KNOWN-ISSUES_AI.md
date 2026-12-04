@@ -1,3 +1,4 @@
 - Event List の Notes モードで、CC などが畳まれた1行に Shift+O（前に複製）を押すと、畳まれた中の先頭1件だけが複製される
 - mascot が複数キャラの合同表示（ensemble）中は、VOICEVOX pane で歌い手を変えても mascot の見た目が変わらない
 - mascot pane を閉じている間に VOICEVOX pane で歌い手を変えると、後で mascot pane を開いても前の歌い手の見た目のまま
+- `repl.ui.show` の窓をタブとして本体に入れると、segmented の選択肢をクリックしても値が変わらないことがある

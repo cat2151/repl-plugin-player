@@ -35,6 +35,11 @@ impl Editor {
         self.script_ui.retain(&windows);
         let mut layout = std::mem::take(&mut self.layout);
         layout.sync(&windows);
+        // The snippets list is drawn in the editor, so the keys that reveal it open it
+        // again once it was closed.
+        if self.pane_collapse.revealing_editor() && !layout.has_pane(&super::Pane::Editor) {
+            layout.show_pane("editor");
+        }
         self.prepare_scope_displays();
         let labels = self.labels(&layout);
         let previewing = self.layout_picker.active();
@@ -97,6 +102,9 @@ impl Editor {
                 self.load_input_places(self.inputs_from_source(&layout));
             }
             if !closing {
+                if crate::script_ui::take_close_all_panes() {
+                    layout.close_all_panes();
+                }
                 self.replace_requested_layout(&mut layout);
                 self.open_extension_requests(&mut layout);
                 if let Some(name) = crate::script_ui::take_shown_pane() {

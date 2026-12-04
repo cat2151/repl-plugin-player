@@ -39,6 +39,7 @@ fn replacement_draws_and_binds_the_tree_and_archives_the_previous_layout() {
     let directory = std::env::temp_dir().join(format!("rpp-script-layout-{}", std::process::id()));
     let extensions = VIEWS.map(str::to_owned);
     let mut harness = Harness::with_extensions(&extensions);
+    super::super::harness::write_every_pane(&directory, &extensions);
     let (source, mut original) = persist::LayoutFile::open(&directory, true, &extensions);
     original.inputs = Some(Default::default());
     harness.editor.layout_file = Some(source);

@@ -105,12 +105,14 @@ fn config_inputs_are_optional_and_trials_do_not_replace_the_saved_choice() {
     std::fs::write(&status, saved.to_string()).unwrap();
     std::fs::write(
         &config,
-        "[layout]\npane_inputs = [{ view = 'builtin/note-flow', track = 1 }]\n",
+        "[layout]\npane_inputs = [{ view = 'builtin/note-flow', track = 1 }]\n\
+         [layout.root]\nview = 'builtin/note-flow'\n",
     )
     .unwrap();
     std::fs::write(
         directory.join("layout-auto.toml"),
-        "pane_inputs = [{ view = 'builtin/note-flow', track = 2 }]\n",
+        "pane_inputs = [{ view = 'builtin/note-flow', track = 2 }]\n\
+         [root]\nview = 'builtin/note-flow'\n",
     )
     .unwrap();
     let settings = settings::Settings::new(Ok(status.clone()), Ok(config.clone()));

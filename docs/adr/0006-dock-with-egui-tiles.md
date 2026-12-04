@@ -1,7 +1,7 @@
 # ADR 0006: 画面全体を `egui_tiles` の tile にし、フローティングは immediate viewport の OS window にする
 
 - 状態: 採用
-- 決定者: user（REAPER の ReaImGui と同じく拡張や既存の欄を本体にドッキングすること・フローティングは本体の外の OS window にすること・最も単純なやり方として `egui_tiles` を使うこと・対象を画面全体にし editor も1つの tile にすること・`[panes]` の幅の下限を廃止して黙って無視すること・本体の外の OS window を dock window にして keyboard などの欄をドッキングし、中の配置を tile の drag で変えられるようにすること）。`egui_tiles` の版の固定・欄の切り方・最初の配置・immediate viewport・タブの menu と button での行き来・`repl.ui` の窓の出る場所と閉じ方・配置を保存しないこと・dock window の id と題名の決め方・dock window の button が窓の欄を全部本体へ戻すこと・dock window のタブに menu を出さないことは AI の提案
+- 決定者: user（REAPER の ReaImGui と同じく拡張や既存の欄を本体にドッキングすること・フローティングは本体の外の OS window にすること・最も単純なやり方として `egui_tiles` を使うこと・対象を画面全体にし editor も1つの tile にすること・`[panes]` の幅の下限を廃止して黙って無視すること・本体の外の OS window を dock window にして keyboard などの欄をドッキングし、中の配置を tile の drag で変えられるようにすること・すべての欄をタブで閉じられるようにし、閉じた欄を snippet で開き直せるようにすること）。`egui_tiles` の版の固定・欄の切り方・最初の配置・immediate viewport・タブの menu と button での行き来・`repl.ui` の窓の出る場所と閉じ方・配置を保存しないこと・dock window の id と題名の決め方・dock window の button が窓の欄を全部本体へ戻すこと・dock window のタブに menu を出さないことは AI の提案
 - 関連: [0003](0003-build-boundary.md)（E2E の cell は `.js` に置く）
 
 ## 決定
@@ -9,7 +9,8 @@
 - 本体の画面は `egui_tiles`（`=0.18.0`）の tree 1つにする。欄は editor・main（見出し・結果・timeline など）・keyboard・scope・log・reference と、`repl.ui` の窓1枚ずつ。どの欄もタブを持ち、drag で分割・移動できる。
 - 欄は本体の tree の中か、本体の外の OS window（dock window）の tree の中のどちらかにいる。dock window も `egui_tiles` の tree を1つずつ持ち、中の欄は drag で分割・移動できる。OS window は `Context::show_viewport_immediate` で出す。本体のタブの右 click の menu で欄1つの dock window へ出し、dock window の中の button でその窓の欄を全部、本体の active なタブの列へ戻す。dock window のタブには menu を出さない。
 - dock window の viewport の id は、窓ができたときの最初の欄から決める。同じ欄を再び出すと、前の窓の場所に出る。題名は中の欄の題名を ` / ` でつないだ物。
-- `repl.ui` の窓は、初めて出るときは OS window。どの窓があるかは registry（`crate::script_ui`）が決め、tree と OS window はそれに毎 frame 合わせる。タブの × と OS window の × は registry から消す。既存の欄は閉じられず、OS window の × は本体へ戻す。
+- `repl.ui` の窓は、初めて出るときは OS window。どの窓があるかは registry（`crate::script_ui`）が決め、tree と OS window はそれに毎 frame 合わせる。タブの × と OS window の × は registry から消す。
+- 既存の欄（editor・main・timeline・console・scope・log・reference・有効な拡張の欄）もタブの × で閉じる。開き直すのは `repl.ui.showPane` で、欄ごとに snippet を置く。snippet の一覧は editor の中に出るので、snippet の key と editor へ移る key は、editor が閉じていれば開き直す。dock window の × は閉じずに本体へ戻す。
 - `config.toml` の `[panes]`（`left_min_percent`・`right_min_percent`）は読まない。残っていても黙って無視する。
 - 配置の保存は [0008](0008-layout-in-config-or-auto-file.md) に置き換えた。
 

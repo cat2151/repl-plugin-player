@@ -27,6 +27,7 @@ mod clip_panes;
 #[cfg(test)]
 pub(crate) use clip_panes::event_list_keys;
 mod dialog;
+mod extension_enables;
 mod global_keys;
 mod help;
 #[cfg(test)]
@@ -258,14 +259,6 @@ impl Editor {
         }
         self.dialogs.close_after();
     }
-    fn apply_extension_enables(&mut self) {
-        for request in crate::script_ui::take_extension_enables() {
-            match self.settings.enable_extension(request.view) {
-                Ok(()) => crate::script_ui::queue_dialog(request.notice),
-                Err(error) => self.error(crate::i18n::t("stage_script"), error),
-            }
-        }
-    }
     /// Runs `request` now, or queues it behind the overlay when it can block for seconds.
     fn run(&mut self, ctx: &egui::Context, request: crate::execution::Request) {
         if self.snippet_execution.presents(&request) {
@@ -392,6 +385,8 @@ impl eframe::App for Editor {
             || self.snippet_execution.is_pending()
             || crate::script_ui::choices::active()
             || self.layout_picker.active();
+        // Before the dock takes the panes the same scripts asked for.
+        self.apply_extension_enables();
         self.dock(ui, preparing, closing);
         if !preparing && !closing {
             self.update_signal_graph();
@@ -414,7 +409,6 @@ impl eframe::App for Editor {
         self.player_download.show(&ctx);
         crate::script_ui::choices::show(&ctx);
         self.run_exit_handlers_on_close(&ctx);
-        self.apply_extension_enables();
         self.dialogs.show(&ctx);
         ctx.request_repaint_after(Duration::from_millis(16));
     }

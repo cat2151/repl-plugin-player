@@ -1,6 +1,6 @@
 //! The settings overlay: chooses the easy style for the next startup, registers the
 //! external editor, opens `config.toml` in it, chooses whether the layout is the
-//! auto-saved one, and turns extensions on or off for the next startup. Opened and closed
+//! auto-saved one, and turns extensions on (at once) or off (at the next startup). Opened and closed
 //! by the `settings` key of `keybinds.toml`.
 use crate::external_editor;
 use eframe::egui::{self, Key};
@@ -80,19 +80,26 @@ impl Settings {
         }
     }
 
-    /// The `<dll>/<pane>` names on at startup.
+    /// The `<dll>/<pane>` names on in this run.
     pub fn extensions(&self) -> &[String] {
         &self.extensions.running
     }
 
-    pub fn enable_extension(&mut self, view: String) -> Result<(), String> {
+    /// The names a checkbox turned on in this run since the last call.
+    pub fn take_turned_on(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.extensions.turned_on)
+    }
+
+    /// Turns `view` on in this run, and saves it for the next startup.
+    pub fn enable_extension(&mut self, view: &str) -> Result<(), String> {
+        self.extensions.turn_on(view);
         let path = self.status.as_ref().map_err(Clone::clone)?;
         let (mut chosen, error) = crate::status::extensions(path);
         if let Some(error) = error {
             return Err(error);
         }
-        if !chosen.contains(&view) {
-            chosen.push(view);
+        if !chosen.iter().any(|name| name == view) {
+            chosen.push(view.to_owned());
             crate::status::save_extensions(path, &chosen)?;
         }
         self.extensions.chosen = chosen;

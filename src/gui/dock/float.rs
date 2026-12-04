@@ -15,8 +15,8 @@ impl Pane {
         egui::ViewportId::from_hash_of(("dock", self))
     }
 
-    /// Inner size of the pane's own window, near its size in the first layout; a
-    /// script window gets a row for its button and one per widget.
+    /// Inner size of the pane's own window; a script window gets a row for its button
+    /// and one per widget.
     fn window_size(&self, windows: &[Window]) -> egui::Vec2 {
         let height = match self {
             Pane::Editor => 760.0,

@@ -255,3 +255,40 @@ fn a_checkbox_saves_at_once_and_tells_that_restart_applies_it() {
     assert!(harness.text_rect(restart).is_none());
     std::fs::remove_dir_all(&directory).unwrap();
 }
+
+#[test]
+fn a_checkbox_turned_on_applies_in_this_run() {
+    let directory =
+        std::env::temp_dir().join(format!("rpp-settings-turn-on-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let status = directory.join("status.json");
+    std::fs::write(&status, r#"{"extensions": []}"#).unwrap();
+    let mut harness = Harness::with_status(status.clone());
+    harness.settle(ctrl_comma());
+    let scope = "builtin/scope";
+    let row = harness
+        .text_rect(crate::extension::settings_label(scope))
+        .unwrap();
+    harness.click(row.center());
+    assert_eq!(
+        crate::status::extensions(&status),
+        (vec![scope.into()], None)
+    );
+    assert_eq!(harness.settings.extensions(), [scope]);
+    assert_eq!(harness.settings.take_turned_on(), [scope]);
+    assert!(harness.settings.take_turned_on().is_empty());
+    let restart = crate::i18n::t("settings_extensions_restart");
+    assert!(harness.text_rect(restart).is_none());
+
+    let row = harness
+        .text_rect(crate::extension::settings_label(scope))
+        .unwrap();
+    harness.click(row.center());
+    assert!(
+        harness.text_rect(restart).is_some(),
+        "off applies at restart"
+    );
+    assert_eq!(harness.settings.extensions(), [scope]);
+    std::fs::remove_dir_all(&directory).unwrap();
+}

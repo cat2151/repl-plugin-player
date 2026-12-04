@@ -237,3 +237,15 @@ fn snippets_open_while_the_editor_tab_is_hidden_and_an_event_list_pane_has_focus
     event_list_takes_its_key(&mut harness);
     assert!(opens_snippets(&mut harness));
 }
+
+#[test]
+fn snippets_open_after_the_editor_pane_was_closed() {
+    let mut harness = harness();
+    harness
+        .click_text("JavaScript", PointerButton::Middle)
+        .unwrap();
+    harness.settle(DEFAULT);
+    assert!(!harness.in_tree(&super::Pane::Editor));
+    assert!(opens_snippets(&mut harness));
+    assert!(harness.in_tree(&super::Pane::Editor));
+}
