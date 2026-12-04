@@ -22,7 +22,7 @@ permissions:
 
 env:
   # The uapmd commit that the local build was checked against (ADR 0031).
-  UAPMD_VERIFIED_SHA: 277aa85468795267d6cf64953af587ea18c7f653
+  UAPMD_VERIFIED_SHA: 277f1ae53583831e51aacf894635d031ddc619c5
 
 jobs:
   # Fix the sibling commits once, so that the build and the notes use the same sources.
@@ -34,6 +34,8 @@ jobs:
       tui: ${{ steps.refs.outputs.tui }}
       player: ${{ steps.refs.outputs.player }}
       server: ${{ steps.refs.outputs.server }}
+      mascot: ${{ steps.refs.outputs.mascot }}
+      smf: ${{ steps.refs.outputs.smf }}
       build: ${{ steps.changed.outputs.build }}
     steps:
       - uses: actions/checkout@v7
@@ -50,13 +52,17 @@ jobs:
           tui=$(main_sha cat2151/clap-mml-render-tui)
           player=$(main_sha cat2151/cat-plugin-player)
           server=$(main_sha cat2151/clap-mml-play-server)
+          mascot=$(main_sha cat2151/mascot-render-server)
+          smf=$(main_sha cat2151/cat-smf-editor)
           {
             echo "version=$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['package']['version'])")"
             echo "uapmd=$uapmd"
             echo "tui=$tui"
             echo "player=$player"
             echo "server=$server"
-            echo "inputs=<!-- build-inputs repl=$GITHUB_SHA clap-mml-render-tui=$tui cat-plugin-player=$player clap-mml-play-server=$server uapmd=$uapmd -->"
+            echo "mascot=$mascot"
+            echo "smf=$smf"
+            echo "inputs=<!-- build-inputs repl=$GITHUB_SHA clap-mml-render-tui=$tui cat-plugin-player=$player clap-mml-play-server=$server mascot-render-server=$mascot cat-smf-editor=$smf uapmd=$uapmd -->"
           } >> "$GITHUB_OUTPUT"
       # The notes carry this line, so the next scheduled run can tell whether anything changed.
       - name: Compare with the published release
@@ -94,6 +100,8 @@ jobs:
           TUI: ${{ steps.refs.outputs.tui }}
           PLAYER: ${{ steps.refs.outputs.player }}
           SERVER: ${{ steps.refs.outputs.server }}
+          MASCOT: ${{ steps.refs.outputs.mascot }}
+          SMF: ${{ steps.refs.outputs.smf }}
           INPUTS: ${{ steps.refs.outputs.inputs }}
         shell: python
         run: |
@@ -104,6 +112,8 @@ jobs:
                      f'- clap-mml-render-tui: {env["TUI"]}',
                      f'- cat-plugin-player（`shared/` のソースだけを使う）: {env["PLAYER"]}',
                      f'- clap-mml-play-server: {env["SERVER"]}',
+                     f'- mascot-render-server（`mascot-render-protocol`・`mascot-render-client`）: {env["MASCOT"]}',
+                     f'- cat-smf-editor（`voicevox-voices`）: {env["SMF"]}',
                      f'- uapmd（atsushieno/uapmd の main）: {env["UAPMD"]}',
                      f'  - 手元で確認した uapmd {env["UAPMD_VERIFIED_SHA"]} と{verified}']
           template = string.Template(pathlib.Path('.github/release-notes.md').read_text(encoding='utf-8'))
@@ -148,6 +158,16 @@ jobs:
           repository: cat2151/clap-mml-play-server
           ref: ${{ needs.resolve.outputs.server }}
           path: clap-mml-play-server
+      - uses: actions/checkout@v7
+        with:
+          repository: cat2151/mascot-render-server
+          ref: ${{ needs.resolve.outputs.mascot }}
+          path: mascot-render-server
+      - uses: actions/checkout@v7
+        with:
+          repository: cat2151/cat-smf-editor
+          ref: ${{ needs.resolve.outputs.smf }}
+          path: cat-smf-editor
       # src/ reads the resident protocol from its shared/ sources (#[path]).
       - uses: actions/checkout@v7
         with:

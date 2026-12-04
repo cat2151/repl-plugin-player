@@ -24,6 +24,7 @@ fn draw(samples: &[[f32; 2]]) -> Vec<Pos2> {
     let selected = Cell::new(Some(0));
     let shapes = frame(&ctx, 0.0, vec![], |ui| {
         let data = Frame {
+            step_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",
@@ -38,6 +39,7 @@ fn draw(samples: &[[f32; 2]]) -> Vec<Pos2> {
             }),
             track_pitches: &[],
             signal_graph: None,
+            voicevox: None,
             audio_comparison: None,
             clips: None,
         };

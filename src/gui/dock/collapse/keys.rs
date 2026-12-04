@@ -107,16 +107,26 @@ impl Panes<'_> {
         self.apply_widget_focus(ui, Some(tile));
     }
 
+    /// The editor, a step sequencer pane and an event list pane take the focus with their tile.
     fn apply_widget_focus(&self, ui: &egui::Ui, tile: Option<TileId>) {
+        let group = tile.and_then(|tile| self.collapse.group(tile));
+        let widget = group.and_then(|group| match group.active_pane.extension() {
+            _ if group.active_is_editor => Some(editor_id()),
+            Some((view, id)) if view == crate::extension::STEP_SEQUENCER => {
+                let key = (view.to_owned(), id.map(str::to_owned));
+                Some(crate::gui::clip_panes::step_sequencer_focus(&key))
+            }
+            Some((view, id)) if view == crate::extension::EVENT_LIST => {
+                Some(crate::gui::clip_panes::event_list_keys::focus_id(view, id))
+            }
+            _ => None,
+        });
         ui.memory_mut(|memory| {
             if let Some(id) = memory.focused() {
                 memory.surrender_focus(id);
             }
-            if tile
-                .and_then(|tile| self.collapse.group(tile))
-                .is_some_and(|group| group.active_is_editor)
-            {
-                memory.request_focus(editor_id());
+            if let Some(widget) = widget {
+                memory.request_focus(widget);
             }
         });
     }

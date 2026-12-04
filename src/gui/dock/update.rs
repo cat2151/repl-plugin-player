@@ -12,12 +12,24 @@ impl Editor {
             .and_then(|control| control.read_notes().ok())
             .unwrap_or_default();
         let projected = self.timeline.as_ref().map(|snapshot| {
-            if let Some(progress) = crate::recording::preview(snapshot) {
-                crate::timeline::projection::project_with_recording(snapshot, &progress)
-            } else {
-                crate::timeline::projection::project(snapshot)
-            }
+            let progress = crate::recording::preview(&snapshot.light);
+            self.projected.take(snapshot, progress.as_ref())
         });
+        let mascot_enabled = !closing
+            && self
+                .layout
+                .extensions
+                .iter()
+                .any(|name| name == crate::extension::MASCOT);
+        self.mascot_playback
+            .update(mascot_enabled, projected.as_ref(), self.timeline_at);
+        if let Some(graph) = &mut self.signal_graph {
+            graph.input_singers = if self.layout.has_extension_pane(crate::extension::MASCOT) {
+                self.mascot_playback.input_singers(projected.as_ref())
+            } else {
+                Default::default()
+            };
+        }
         let ctx = ui.ctx().clone();
         let windows = crate::script_ui::snapshot();
         self.script_ui.retain(&windows);
@@ -58,6 +70,9 @@ impl Editor {
         };
         layout.see_main(&ctx);
         let (touched, float) = (panes.touched, panes.float);
+        if let Some(view) = panes.projected.take() {
+            self.projected.put(view);
+        }
         layout.folded_tabs = folded_tabs;
         if let Some(tile) = touched {
             layout.touch(tile);
@@ -84,10 +99,15 @@ impl Editor {
             if !closing {
                 self.replace_requested_layout(&mut layout);
                 self.open_extension_requests(&mut layout);
+                if let Some(name) = crate::script_ui::take_shown_pane() {
+                    layout.show_pane(&name);
+                }
                 self.open_effect_comparisons(&mut layout);
             }
         }
         self.sync_extension_inputs(&layout);
+        self.stop_due_audition();
+        self.stop_due_playback();
         crate::script_ui::set_extension_panes(layout.extension_instances());
         if !previewing {
             if self.uses_auto_layout() {

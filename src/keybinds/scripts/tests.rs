@@ -44,13 +44,14 @@ fn scripts_table_is_read_as_keys_and_include_paths() {
     let scripts: Vec<_> = keybinds
         .scripts
         .iter()
-        .map(|(binding, path)| (binding.key, binding.modifiers, path.as_str()))
+        .map(|(binding, path)| (binding.keys[0].0, binding.keys[0].1, path.as_str()))
         .collect();
     assert_eq!(scripts, [(Key::P, Modifiers::CTRL, "builtin/play-loop.js")]);
     assert_eq!(keybinds.bindings, embedded().bindings);
     let config = config(&keybinds);
     assert_eq!(config["scripts"], json!({"Ctrl+P": "builtin/play-loop.js"}));
-    assert_eq!(config["run_cell"], "Ctrl+Enter");
+    assert_eq!(config["editor"]["run_cell"], "Ctrl+Enter");
+    assert_eq!(config["global"]["snippets"], "Ctrl+Shift+P");
 }
 
 #[test]

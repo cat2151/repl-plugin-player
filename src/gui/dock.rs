@@ -10,13 +10,19 @@ use title::Labels;
 pub(crate) mod arpeggiator_regression;
 pub(crate) mod arpeggiator_visualizer_regression;
 pub(super) mod collapse;
+#[cfg(test)]
+mod event_list_keys_tests;
+pub(crate) mod event_list_regression;
 mod extensions;
 mod file;
 mod float;
+#[cfg(test)]
+mod global_keys_tests;
 mod harness;
 mod history;
 pub(crate) mod key_regression;
 pub(crate) mod lissajous_regression;
+pub(crate) mod mascot_regression;
 mod monitor;
 pub(crate) mod note_flow_regression;
 mod owner;
@@ -27,17 +33,26 @@ pub(crate) mod scope_regression;
 mod script;
 mod script_layout;
 pub(crate) mod script_regression;
+mod show_pane;
 pub(crate) mod spectrogram_regression;
 pub(crate) mod spectrum_regression;
+pub(crate) mod step_sequencer_regression;
+#[cfg(test)]
+mod step_sequencer_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod timeline_load_probe;
+pub(crate) mod timeline_refresh_regression;
 mod title;
 mod update;
+pub(crate) mod voicevox_regression;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Pane {
     Editor,
     Main,
+    Timeline,
     Console,
     /// An extension enabled in settings, by its `<dll>/<pane>` name.
     Extension(String),
@@ -218,7 +233,7 @@ pub(super) fn initial(extensions: &[String]) -> Layout {
         .iter()
         .filter(|name| !crate::extension::is_pane_closable(name, None))
         .map(|name| (Pane::Extension(name.clone()), 126.0));
-    let column: Vec<_> = [(Pane::Main, 250.0)]
+    let column: Vec<_> = [(Pane::Main, 90.0), (Pane::Timeline, 160.0)]
         .into_iter()
         .chain(sections)
         .chain([
@@ -372,9 +387,10 @@ impl Panes<'_> {
                     .map_or(&[][..], |c| &c.results[..]),
             ),
             Pane::Editor => self.editor.editor_pane(ui, preparing),
-            Pane::Main => self
+            Pane::Main => self.editor.main_pane(ui, preparing),
+            Pane::Timeline => self
                 .editor
-                .main_pane(ui, preparing, self.projected.as_ref()),
+                .timeline_pane(ui, preparing, self.projected.as_ref()),
             _ => {
                 if preparing {
                     ui.disable();
@@ -396,7 +412,12 @@ impl Panes<'_> {
             Pane::Scope => self.editor.scope_pane(ui),
             Pane::Log => self.editor.log_pane(ui),
             Pane::Reference => self.editor.reference_pane(ui),
-            Pane::Editor | Pane::Main | Pane::Console | Pane::Script(_) | Pane::Surface(_) => {}
+            Pane::Editor
+            | Pane::Main
+            | Pane::Timeline
+            | Pane::Console
+            | Pane::Script(_)
+            | Pane::Surface(_) => {}
         }
     }
 }

@@ -4,22 +4,39 @@
 # Join Ctrl / Shift / Alt and an egui key name with "+", e.g. "Ctrl+Shift+P".
 # Key names: Enter, Escape, Tab, F1..F12, PageUp, ArrowUp, A..Z, 0..9, and
 # symbols such as "[" "," "." "/" "+" (written as "Ctrl++").
+# A command with several keys lists them: ["J", "ArrowDown"].
 # Modifiers must match exactly: "Ctrl+Enter" does not fire on Ctrl+Shift+Enter.
-# A key may be shared only by commands that never listen at the same time: the
-# snippet_ ones listen while the Snippets window is open, the editor ones while
-# the editor has focus, focus_editor while it does not, close_window in a
-# repl.ui window, and snippets / settings / help and dock pane commands across windows.
+# Each table is where its commands listen. A key may be shared only by commands
+# that never listen at the same time: [global] meets every other table, and
+# focus_editor meets [snippets], [step_sequencer] and [event_list].
 
+# Across windows, taken before any pane, whatever has focus.
+[global]
+snippets = "Ctrl+Shift+P"
+settings = "Ctrl+,"
+help = "F1"
+# In windows with multiple dock panes.
+fold_pane = "Ctrl+F6"
+focus_next_pane = "F6"
+focus_previous_pane = "Shift+F6"
+find_pane_fold = "Ctrl+Shift+F6"
+
+# While the editor has focus; Shift with page_up / page_down extends the selection.
+[editor]
 run_cell = "Ctrl+Enter"
 run_line = "Shift+Enter"
 previous_cell = "Ctrl+Alt+["
 next_cell = "Ctrl+Alt+]"
 fold = "Ctrl+."
-snippets = "Ctrl+Shift+P"
-settings = "Ctrl+,"
-help = "F1"
+page_up = "PageUp"
+page_down = "PageDown"
+# In the main window while the editor does not have focus: back to the editor.
+# Shift with it works too; Tab never walks focus between widgets.
+focus_editor = "Tab"
 
-# In the Snippets window. The arrow, page and run keys act while the filter has focus.
+# While the Snippets window is open. The arrow, page and run keys act while the
+# filter has focus.
+[snippets]
 snippet_filter = "/"
 snippet_up = "ArrowUp"
 snippet_down = "ArrowDown"
@@ -28,22 +45,72 @@ snippet_page_down = "PageDown"
 snippet_run = "Enter"
 snippet_close = "Escape"
 
-# In the main window while the editor does not have focus: back to the editor.
-# Shift with it works too; Tab never walks focus between widgets.
-focus_editor = "Tab"
-# In the editor; Shift with them extends the selection.
-page_up = "PageUp"
-page_down = "PageDown"
 # In a repl.ui window of its own.
+[script_window]
 close_window = "Escape"
 
-# In windows with multiple dock panes.
-fold_pane = "Ctrl+F6"
-focus_next_pane = "F6"
-focus_previous_pane = "Shift+F6"
-find_pane_fold = "Ctrl+Shift+F6"
+# In a step sequencer pane while it has focus. The row, step and page keys repeat.
+[step_sequencer]
+step_sequencer_row_next = ["J", "ArrowDown"]
+step_sequencer_row_prev = ["K", "ArrowUp"]
+step_sequencer_step_next = ["L", "ArrowRight"]
+step_sequencer_step_prev = ["H", "ArrowLeft"]
+step_sequencer_octave_down = "Shift+J"
+step_sequencer_octave_up = "Shift+K"
+step_sequencer_toggle = ["F", "Space"]
+step_sequencer_extend = "Shift+L"
+step_sequencer_shorten = "Shift+H"
+step_sequencer_filter = "/"
+step_sequencer_page_next = "PageDown"
+step_sequencer_page_prev = "PageUp"
+step_sequencer_a_prev = "["
+step_sequencer_a_next = "]"
+step_sequencer_b_prev = "Shift+["
+step_sequencer_b_next = "Shift+]"
+step_sequencer_loop = "R"
+step_sequencer_solo = "S"
+step_sequencer_stop = "Shift+Space"
+step_sequencer_cancel = "Escape"
+step_sequencer_undo = "Ctrl+Z"
+# Shift may be held, as typing "?" needs it.
+step_sequencer_help = "?"
+
+# In an event list pane while it has focus. Every key repeats while held.
+[event_list]
+event_list_row_next = ["J", "ArrowDown"]
+event_list_row_prev = ["K", "ArrowUp"]
+event_list_page_next = "PageDown"
+event_list_page_prev = "PageUp"
+event_list_first = "Home"
+event_list_last = "End"
+event_list_measure_next = ["L", "ArrowRight", "Ctrl+ArrowDown"]
+event_list_measure_prev = ["H", "ArrowLeft", "Ctrl+ArrowUp"]
+event_list_beat_next = "Shift+J"
+event_list_beat_prev = "Shift+K"
+event_list_track_next = "Ctrl+ArrowRight"
+event_list_track_prev = "Ctrl+ArrowLeft"
+event_list_play = "Space"
+event_list_stop = "Shift+Space"
+event_list_select = "S"
+event_list_clear_selection = "Escape"
+event_list_repeat = "A"
+event_list_clear_repeat = "Shift+A"
+event_list_delete = "D"
+event_list_crop = "C"
+event_list_quantize = "Q"
+event_list_duplicate = "Ctrl+D"
+event_list_insert_before = "Shift+O"
+event_list_mode = "V"
+event_list_pitch = "P"
+event_list_velocity = "Shift+V"
+event_list_duration = "G"
+event_list_mbt = "M"
+event_list_raw = "R"
+event_list_delta = "T"
+event_list_again = "."
+event_list_undo = "Ctrl+Z"
 
 # Keys that run a snippet file, as include(path) does; snippets/builtin/init.js
-# binds them at startup. Keep this table last: a key below it would belong to it.
+# binds them at startup.
 [scripts]
 "Ctrl+P" = "builtin/play-loop.js"

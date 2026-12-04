@@ -1,7 +1,13 @@
 //! The keybind overlay: toggled by the `help` key of `keybinds.toml`, also closed by
-//! `Escape`. The Snippets window has its own page.
+//! `Escape`. The Snippets window, the event list and the step sequencer have their own
+//! pages; the step sequencer's `step_sequencer_help` key also toggles its page.
+mod event_list;
+mod step_sequencer;
+
 use crate::keybinds::Command;
 use eframe::egui::{self, Color32};
+use event_list::EVENT_LIST;
+use step_sequencer::STEP_SEQUENCER;
 
 const RUN: Color32 = Color32::from_rgb(110, 200, 120);
 const MOVE: Color32 = Color32::from_rgb(110, 170, 240);
@@ -90,6 +96,15 @@ const SNIPPET_WINDOW: Page = &[
     (SCREEN, Keys::Bound(Command::Help), "help_help"),
 ];
 
+/// What has the user's attention when the help key is pressed.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Focus {
+    Editor,
+    Snippets,
+    EventList,
+    StepSequencer,
+}
+
 #[derive(Default)]
 pub(super) struct Help {
     open: Option<Page>,
@@ -97,12 +112,20 @@ pub(super) struct Help {
 
 impl Help {
     /// The page is chosen when the key opens it, from the window that has the user's attention.
-    pub fn shortcut(&mut self, ctx: &egui::Context, snippets_open: bool) {
-        if ctx.input_mut(|input| crate::keybinds::consume(input, crate::keybinds::Command::Help)) {
-            self.open = match self.open {
-                Some(_) => None,
-                None if snippets_open => Some(SNIPPET_WINDOW),
-                None => Some(EDITOR),
+    pub fn shortcut(&mut self, ctx: &egui::Context, focus: Focus) {
+        use crate::keybinds::{consume, consume_or_shifted};
+        let step_page = focus == Focus::StepSequencer || self.open == Some(STEP_SEQUENCER);
+        let pressed = ctx.input_mut(|input| {
+            consume(input, Command::Help)
+                || (step_page && consume_or_shifted(input, Command::StepHelp))
+        });
+        if pressed {
+            self.open = match (self.open, focus) {
+                (Some(_), _) => None,
+                (None, Focus::Snippets) => Some(SNIPPET_WINDOW),
+                (None, Focus::EventList) => Some(EVENT_LIST),
+                (None, Focus::StepSequencer) => Some(STEP_SEQUENCER),
+                (None, Focus::Editor) => Some(EDITOR),
             };
         }
     }
@@ -134,17 +157,17 @@ mod tests {
     use super::*;
     use egui::{Event, Key, Modifiers, Pos2, Rect};
 
-    fn frame(ctx: &egui::Context, help: &mut Help, key: Option<Key>, snippets_open: bool) {
-        let events = key
-            .map(|key| Event::Key {
-                key,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            })
-            .into_iter()
-            .collect();
+    fn press(key: Key, modifiers: Modifiers) -> Vec<Event> {
+        vec![Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]
+    }
+
+    fn frame(ctx: &egui::Context, help: &mut Help, events: Vec<Event>, focus: Focus) {
         ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1250.0, 800.0))),
@@ -152,7 +175,7 @@ mod tests {
                 ..Default::default()
             },
             |ui| {
-                help.shortcut(ui.ctx(), snippets_open);
+                help.shortcut(ui.ctx(), focus);
                 help.show(ui.ctx());
             },
         )
@@ -163,20 +186,68 @@ mod tests {
     fn f1_opens_the_page_of_the_open_window_and_escape_closes() {
         let ctx = egui::Context::default();
         let mut help = Help::default();
-        frame(&ctx, &mut help, Some(Key::F1), false);
+        let f1 = || press(Key::F1, Modifiers::NONE);
+        frame(&ctx, &mut help, f1(), Focus::Editor);
         assert_eq!(help.open, Some(EDITOR));
-        frame(&ctx, &mut help, Some(Key::F1), false);
+        frame(&ctx, &mut help, f1(), Focus::Editor);
         assert_eq!(help.open, None);
-        frame(&ctx, &mut help, Some(Key::F1), true);
+        frame(&ctx, &mut help, f1(), Focus::EventList);
+        assert_eq!(help.open, Some(EVENT_LIST));
+        frame(&ctx, &mut help, f1(), Focus::EventList);
+        frame(&ctx, &mut help, f1(), Focus::StepSequencer);
+        assert_eq!(help.open, Some(STEP_SEQUENCER));
+        frame(&ctx, &mut help, f1(), Focus::StepSequencer);
+        frame(&ctx, &mut help, f1(), Focus::Snippets);
         assert_eq!(help.open, Some(SNIPPET_WINDOW));
-        frame(&ctx, &mut help, None, true);
-        frame(&ctx, &mut help, Some(Key::Escape), true);
+        frame(&ctx, &mut help, Vec::new(), Focus::Snippets);
+        let escape = press(Key::Escape, Modifiers::NONE);
+        frame(&ctx, &mut help, escape, Focus::Snippets);
+        assert_eq!(help.open, None);
+    }
+
+    /// `?` as egui on Windows sends it: the key with Shift, and the text it types.
+    fn question() -> Vec<Event> {
+        let mut events = press(Key::Questionmark, Modifiers::SHIFT);
+        events.push(Event::Text("?".into()));
+        events
+    }
+
+    #[test]
+    fn question_mark_toggles_the_step_sequencer_page_only() {
+        let ctx = egui::Context::default();
+        let mut help = Help::default();
+        frame(&ctx, &mut help, question(), Focus::Editor);
+        assert_eq!(help.open, None);
+        frame(&ctx, &mut help, question(), Focus::StepSequencer);
+        assert_eq!(help.open, Some(STEP_SEQUENCER));
+        // The page closes with `?` even when the modal has taken the pane's focus.
+        frame(&ctx, &mut help, question(), Focus::Editor);
         assert_eq!(help.open, None);
     }
 
     #[test]
+    fn question_mark_is_taken_with_the_text_it_types() {
+        let ctx = egui::Context::default();
+        let mut help = Help::default();
+        let mut left = Vec::new();
+        ctx.run_ui(
+            egui::RawInput {
+                events: question(),
+                ..Default::default()
+            },
+            |ui| {
+                help.shortcut(ui.ctx(), Focus::StepSequencer);
+                left = ui.input(|input| input.events.clone());
+            },
+        )
+        .drop_without_applying_deltas();
+        assert_eq!(left, []);
+    }
+
+    #[test]
     fn every_word_is_in_the_catalog() {
-        for (_, _, word) in EDITOR.iter().chain(SNIPPET_WINDOW) {
+        let pages = EDITOR.iter().chain(SNIPPET_WINDOW).chain(EVENT_LIST);
+        for (_, _, word) in pages.chain(STEP_SEQUENCER) {
             crate::i18n::text(word).unwrap();
         }
     }

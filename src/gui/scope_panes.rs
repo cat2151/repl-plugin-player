@@ -74,6 +74,7 @@ impl ScopePanes {
                         direction: Direction::Output,
                         bus: 0,
                     }),
+                    step: None,
                 });
                 self.sources.push(Source {
                     label: label.clone(),
@@ -232,6 +233,7 @@ impl ScopePanes {
                             direction,
                             bus,
                         }),
+                        step: None,
                     });
                     self.sources.push(Source {
                         endpoint: Endpoint {
@@ -313,6 +315,7 @@ impl Editor {
         view: Option<&View>,
     ) {
         let mut frame = Frame {
+            step_sequencer: None,
             active_notes: notes,
             range: view.and_then(View::pitch_range),
             language: crate::i18n::language(),
@@ -320,8 +323,13 @@ impl Editor {
             clips: None,
             track_pitches: &[],
             signal_graph: None,
+            voicevox: None,
             audio_comparison: None,
         };
+        if name == crate::extension::VOICEVOX {
+            self.voicevox_pane(ui, name, id, frame);
+            return;
+        }
         if name == crate::extension::SIGNAL_GRAPH {
             if !self.scope_panes.signal_graph_visible && ui.is_visible() {
                 self.read_signal_graph_observations(view);
@@ -340,6 +348,10 @@ impl Editor {
         }
         if self.extensions.uses_clips(name) {
             self.clip_pane(ui, name, id, frame, view);
+            return;
+        }
+        if self.extensions.uses_step_sequencer(name) {
+            self.step_sequencer_pane(ui, name, id, frame, view);
             return;
         }
         if crate::extension::EFFECT_COMPARISONS.contains(&name) {

@@ -1,9 +1,10 @@
 //! Persistent input locations and session selections for extension panes.
 use super::{
+    clip_panes::{keep_step_view, step_view},
     dock::{picker::InputChange, Layout},
     Editor,
 };
-use crate::graph_scopes::Input as ScopeInput;
+use crate::{graph_scopes::Input as ScopeInput, step_sequencer::view::Kept};
 use eframe::egui;
 use repl_extension_api::audio::Direction;
 use serde::{Deserialize, Serialize};
@@ -25,14 +26,17 @@ pub(super) struct Selections {
     clips: HashMap<PaneKey, String>,
     scope_places: HashMap<PaneKey, Place>,
     clip_places: HashMap<PaneKey, usize>,
+    steps: HashMap<PaneKey, Kept>,
     project_loads: Option<u64>,
 }
 
-/// The track's position in the project and, for an audio pane, the bus on it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The track's position in the project and, for an audio pane, the bus on it; a step
+/// sequencer also keeps where it was on the track.
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Place {
     pub track: usize,
     pub port: Option<Port>,
+    pub step: Option<Kept>,
 }
 
 /// A bus of the track's graph; `node` is a plugin's display name and how many plugins of
@@ -59,6 +63,12 @@ struct Entry {
     output: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bus: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    measure: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rows: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zoom: Option<f64>,
 }
 
 pub(super) fn read_layout(value: toml::Value) -> Result<Inputs, String> {
@@ -72,6 +82,17 @@ pub(super) fn read_layout(value: toml::Value) -> Result<Inputs, String> {
             || (entry.nth != 0 && entry.node.is_none())
         {
             return Err(format!("{KEY}: invalid port for {}", entry.view));
+        }
+        let step = [
+            entry.measure.is_some(),
+            entry.rows.is_some(),
+            entry.zoom.is_some(),
+        ];
+        if step.contains(&true) && (entry.bus.is_some() || entry.step().is_none()) {
+            return Err(format!(
+                "{KEY}: {} needs measure >= 1, rows (chromatic, scale, penta or chord) and zoom together",
+                entry.view
+            ));
         }
         let (key, place) = entry.place();
         if inputs.insert(key.clone(), place).is_some() {
@@ -108,10 +129,18 @@ impl Entry {
             nth: node.map_or(0, |&(_, nth)| nth),
             output: port.map(|port| port.direction == Direction::Output),
             bus: port.map(|port| port.bus),
+            measure: place.step.as_ref().map(|step| step.measure),
+            rows: place.step.as_ref().map(|step| step.rows.clone()),
+            zoom: place.step.as_ref().map(|step| step.zoom),
         }
     }
 
+    fn step(&self) -> Option<Kept> {
+        Kept::new(self.measure?, self.rows.clone()?, self.zoom?)
+    }
+
     fn place(self) -> (PaneKey, Place) {
+        let step = self.step();
         let port = self.output.zip(self.bus).map(|(output, bus)| Port {
             node: self.node.map(|name| (name, self.nth)),
             direction: if output {
@@ -124,6 +153,7 @@ impl Entry {
         let place = Place {
             track: self.track,
             port,
+            step,
         };
         ((self.view, self.instance), place)
     }
@@ -185,6 +215,9 @@ impl Editor {
             clips: self.clip_panes.selections.clone(),
             scope_places: self.scope_panes.saved.clone(),
             clip_places: self.clip_panes.saved.clone(),
+            steps: (self.clip_panes.saved.keys())
+                .filter_map(|key| Some((key.clone(), step_view(key)?)))
+                .collect(),
             project_loads: self.project_loads,
         }
     }
@@ -192,6 +225,9 @@ impl Editor {
     pub(super) fn restore_input_selections(&mut self, selections: Selections) {
         self.scope_panes.saved = selections.scope_places;
         self.clip_panes.saved = selections.clip_places;
+        for (key, kept) in &selections.steps {
+            keep_step_view(key, kept);
+        }
         if self.project_loads == selections.project_loads {
             self.scope_panes.selections = selections.scope;
             self.clip_panes.selections = selections.clips;
@@ -281,14 +317,14 @@ impl Editor {
         self.scope_panes.saved.clear();
         self.clip_panes.saved.clear();
         for (key, place) in places {
-            match place.port {
-                Some(_) => self.scope_panes.saved.insert(key, place),
-                None => self
-                    .clip_panes
-                    .saved
-                    .insert(key, place.track)
-                    .map(|_| place),
-            };
+            if place.port.is_some() {
+                self.scope_panes.saved.insert(key, place);
+                continue;
+            }
+            if let Some(kept) = &place.step {
+                keep_step_view(&key, kept);
+            }
+            self.clip_panes.saved.insert(key, place.track);
         }
         self.follow_input_places();
     }
@@ -299,7 +335,7 @@ impl Editor {
     pub(super) fn follow_timeline(&mut self) {
         // The UAPMD JS runtime can serialize 0 as 0.0.
         let loads = (self.timeline.as_ref())
-            .and_then(|timeline| timeline["projectLoads"].as_f64())
+            .and_then(|timeline| timeline.light["projectLoads"].as_f64())
             .map(|loads| loads as u64);
         if loads.is_some() {
             if self.project_loads.is_some_and(|seen| Some(seen) != loads) {
@@ -308,8 +344,10 @@ impl Editor {
             }
             self.project_loads = loads;
         }
-        self.scope_panes
-            .update_sources(self.timeline.as_ref(), self.signal_graph.as_ref());
+        self.scope_panes.update_sources(
+            self.timeline.as_ref().map(|t| &t.light),
+            self.signal_graph.as_ref(),
+        );
         (self.clip_panes).follow_places(&self.scope_panes.track_ids);
     }
 
@@ -320,8 +358,17 @@ impl Editor {
 
     pub(super) fn input_places(&self, layout: &Layout) -> Inputs {
         let scope = (self.scope_panes.saved.iter()).map(|(key, place)| (key, place.clone()));
-        let clips =
-            (self.clip_panes.saved.iter()).map(|(key, &track)| (key, Place { track, port: None }));
+        let clips = (self.clip_panes.saved.iter()).map(|(key, &track)| {
+            let step = step_view(key);
+            (
+                key,
+                Place {
+                    track,
+                    port: None,
+                    step,
+                },
+            )
+        });
         let mut places = scope
             .chain(clips)
             .map(|(key, place)| (key.clone(), place))
@@ -370,59 +417,5 @@ fn sort(entries: &mut [Entry]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::BTreeMap as HashMap;
-
-    #[test]
-    fn places_are_written_when_they_change_and_read_back() {
-        let directory =
-            std::env::temp_dir().join(format!("rpp-pane-inputs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        let path = directory.join("status.json");
-        crate::status::write(&path, "easy", Some(false.into())).unwrap();
-        let (mut store, places, error) = Store::open(Some(path.clone()));
-        assert!(places.is_empty() && error.is_none());
-        let delay = ("builtin/scope".to_owned(), Some("delay-out".to_owned()));
-        let track = ("builtin/note-flow".to_owned(), None);
-        let saved = HashMap::from([
-            (
-                delay.clone(),
-                Place {
-                    track: 1,
-                    port: Some(Port {
-                        node: Some(("Delay".into(), 1)),
-                        direction: Direction::Input,
-                        bus: 0,
-                    }),
-                },
-            ),
-            (
-                track.clone(),
-                Place {
-                    track: 0,
-                    port: None,
-                },
-            ),
-        ]);
-        store
-            .save(saved.iter().map(|(key, place)| (key, place.clone())))
-            .unwrap();
-        assert_eq!(crate::status::read(&path).unwrap()["easy"], false);
-        let (_, read, _) = Store::open(Some(path.clone()));
-        assert_eq!(read, saved);
-
-        std::fs::write(
-            &path,
-            r#"{"pane_inputs": [{"view": 3}, {"view": "a/b", "track": 2}]}"#,
-        )
-        .unwrap();
-        let (_, read, _) = Store::open(Some(path));
-        let expected = Place {
-            track: 2,
-            port: None,
-        };
-        assert_eq!(read, HashMap::from([(("a/b".into(), None), expected)]));
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-}
+#[path = "pane_inputs_tests.rs"]
+mod tests;

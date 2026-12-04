@@ -7,7 +7,7 @@ use crate::{
     patch_reference::Source as PatchSource,
     resident_ipc::{NodeBrowser, NodePreset, Selected},
     resources::Source,
-    timeline::projection,
+    timeline::Snapshot,
 };
 use repl_extension_api::signal_graph::{Graph, Node, Track};
 use serde_json::{json, Value};
@@ -113,13 +113,13 @@ impl Editor {
     }
 }
 
-fn node_request(graph: &Graph, instance: i32, snapshot: Option<&Value>) -> Option<NodeBrowser> {
+fn node_request(graph: &Graph, instance: i32, snapshot: Option<&Snapshot>) -> Option<NodeBrowser> {
     static NEXT: AtomicUsize = AtomicUsize::new(1);
     let (master, track, node) = find_node(graph, instance)?;
     let drum_track = (!master
         && !track.id.is_empty()
         && snapshot.is_some_and(|snapshot| {
-            super::clip_panes::is_drum_track(&projection::project(snapshot), &track.id)
+            super::clip_panes::is_drum_track(&snapshot.project(), &track.id)
         }))
     .then_some(track.index);
     Some(NodeBrowser {
@@ -254,7 +254,7 @@ mod tests {
         }))
         .unwrap();
         let mut snapshot = json!({
-            "tracks":[{"trackIndex":3, "clips":[
+            "tracks":[{"trackIndex":3, "trackId":"track-id", "clips":[
                 {"clipId":1, "clipType":"midi", "durationSamples":24000},
                 {"clipId":2, "clipType":"midi", "durationSamples":24000, "muted":true}
             ]}],
@@ -263,19 +263,19 @@ mod tests {
                 {"clipId":2, "events":[{"sample":0, "words":[0x20903c64u32]}]}
             ]}]}
         });
-        let node = node_request(&graph, 42, Some(&snapshot)).unwrap();
+        let node = node_request(&graph, 42, Some(&snapshot.clone().into())).unwrap();
         assert!(matches!(
             node.kit_target(),
             Some(crate::resident_ipc::Open::Kit { track: 3, .. })
         ));
 
         snapshot["tracks"][0]["clips"][1]["muted"] = json!(false);
-        assert!(node_request(&graph, 42, Some(&snapshot))
+        assert!(node_request(&graph, 42, Some(&snapshot.clone().into()))
             .unwrap()
             .kit_target()
             .is_none());
         snapshot["tracks"][0]["clips"] = json!([]);
-        assert!(node_request(&graph, 42, Some(&snapshot))
+        assert!(node_request(&graph, 42, Some(&snapshot.clone().into()))
             .unwrap()
             .kit_target()
             .is_none());

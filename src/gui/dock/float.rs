@@ -20,7 +20,8 @@ impl Pane {
     fn window_size(&self, windows: &[Window]) -> egui::Vec2 {
         let height = match self {
             Pane::Editor => 760.0,
-            Pane::Main => 400.0,
+            Pane::Main => 150.0,
+            Pane::Timeline => 400.0,
             Pane::Console => 220.0,
             Pane::Extension(_) | Pane::ExtensionInstance { .. } => 150.0,
             Pane::Scope => 170.0,

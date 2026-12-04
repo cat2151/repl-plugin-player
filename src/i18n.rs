@@ -265,6 +265,8 @@ impl Catalog {
             "play" => t("name_play"),
             "play-loop" => t("name_play_loop"),
             "stop-playback" => t("name_stop_playback"),
+            "show-timeline" => t("name_show_timeline"),
+            "show-execution" => t("name_show_execution"),
             "show-instrument-ui" => t("name_show_instrument_ui"),
             "show-effect-ui" => t("name_show_effect_ui"),
             "add-scope" => t("name_add_scope"),

@@ -280,7 +280,8 @@ repl.power = {setMinProcessorState: function(percent) {
 // bind(key, fn): pressing key (written as in keybinds.toml) calls fn wherever the focus
 // is, as a run whose result and error the console shows; binding the key again replaces
 // fn. A key that a command of keybinds.toml uses is an error.
-// config(): keybinds.toml as read at startup: each command's key, and scripts ([scripts]).
+// config(): keybinds.toml as read at startup: each table's command keys
+// (config().global.snippets), and scripts ([scripts]).
 (() => {
     const handlers = new Map();
     repl.keys = {
@@ -320,8 +321,9 @@ repl.scope = {
 // Native observations for test scripts. observe(): the master output's latest
 // 256 samples as {finite, peak, rms} with {blocks, engineEnabled, dispatcherPlaying}.
 // notes(): pitches the Oscilloscope target's plugin input holds now.
-// loopTrace(start): {events:[{frame, note, on, instance}], overflow, programChanges, timing}
-// of plugin input since the last loopTrace(true); start needs a stopped device.
+// loopTrace(start): {events:[{frame, note, on, velocity, channel, group, instance}], overflow,
+// programChanges, timing} of plugin input since the last loopTrace(true), velocity in 7 bits;
+// start needs a stopped device.
 // pluginState(instanceId): the instance's whole state as a hex string, within five seconds.
 // instances(): the ids of every plugin instance the host holds, unpublished graphs' included.
 repl.test = {
@@ -352,9 +354,16 @@ repl.patchCatalog = function(options) {
 // Reads the catalog again in the background; the next patchCatalog waits for it.
 repl.reloadPatchCatalog = function() { return __replCall('patchCatalog.reload', {}); };
 repl.catalogInstruments = function() { return __replCall('patchCatalog.instruments', {}); };
+// note({instanceId, note, velocity, on, channel?, group?}) sends a Note On (or with `on`
+// false a Note Off) now; velocity is 0..127, channel and group default to 0.
 repl.midi = {
     controlChange: function(instanceId, controller, value) {
         return __replCall('midi.controlChange', {instanceId, controller, value});
+    },
+    note: function(options) {
+        return __replCall('midi.note', {instanceId:options.instanceId, note:options.note,
+            velocity:options.velocity, channel:options.channel ?? 0, group:options.group ?? 0,
+            on:options.on === true});
     }
 };
 // The effect preset file `preset` (relative to the plugin's root) with the player's
@@ -380,6 +389,9 @@ repl.patchBrowser = {
 
 repl.ui = {
     showLayoutHistory() { __replCall('ui.layoutHistory.show', {}); },
+    // Bring the fixed pane 'timeline' or 'execution' to the front, docking it if no tree
+    // has it. Without the GUI it does nothing.
+    showPane(name) { __replCall('ui.showPane', {name}); },
     // Replace the dock layout with a config-style root tree. A named extension view can
     // include its input (as in openExtension). Auto-save mode archives the previous layout.
     replaceLayout(root) { __replCall('ui.replaceLayout', {root}); },
@@ -401,6 +413,7 @@ repl.ui = {
     // Omit nodeId for a track's main output (direction:'output', bus:0).
     // midiNodeId reads the last Note On from that node's MIDI input on the same track.
     // builtin/note-flow input: {trackId}, the track whose MIDI clips it shows.
+    // builtin/event-list input: {trackId}, the track whose MIDI clip events it lists.
     // builtin/spectrum, builtin/lissajous and builtin/spectrogram input: as builtin/scope.
     // Spectrum Overlay, Spectrum Delta, Lissajous Overlay and Gain Delta input:
     // {pre, post}, each a scope endpoint ({trackId, nodeId, direction, bus}).
@@ -482,3 +495,115 @@ repl.pianoRoll = {
         return __replCall('pianoRoll.paste', {clipId:clipId, tick:tick});
     }
 };
+
+// Step sequencer panes by instance name (the openExtension instance; headless needs no pane).
+// select(instance, {trackId?, measure?}), do(instance, action) and state(instance) return
+// {trackId, clipId, measure, steps, rows:[pitch, highest first], rowSet,
+//  cells:[row][step] {kind:'empty'|'head'|'continuation', aligned}, outside:[row][step],
+//  cursor:{pitch, step}, playing:step|null, tonic, a, b, loop, solo, zoom, error}.
+// action: 'row-next'|'row-prev'|'step-next'|'step-prev'|'octave-up'|'octave-down'|'toggle'|
+//  'extend'|'shorten'|'page-next'|'page-prev'|'filter'|'a-prev'|'a-next'|'b-prev'|'b-next'|
+//  'loop'|'solo'|'stop'|'undo'|'cancel', or {click:{pitch, step}}, {listen:pitch},
+//  {rows:'chromatic'|'scale'|'penta'|'chord'}, {draw:[{pitch, step}, ...]},
+//  {resize:{pitch, step, toStep}}, {zoom:number},
+//  {harmony:{key:'C'|'F#'|'Bb'|0..11, scale:'major'|'minor', chords:[{measure, beat?, chord}]}}.
+// Steps count from 0. An edit is one undo step of uapmd's history.
+(() => {
+    const auditionTask = 'stepSequencer.audition';
+    let sounding = null;
+    const note = (target, on) => repl.midi.note({...target, velocity: on ? 100 : 0, on});
+    function silence() {
+        repl.tasks.cancel(auditionTask);
+        if (sounding) note(sounding, false);
+        sounding = null;
+    }
+    function read(instance, trackId) {
+        const tracks = uapmd.sequencer.getTrackInfos();
+        trackId ??= __replCall('stepSequencer.trackId', {instance}) ?? tracks[0]?.trackId;
+        const trackIndex = tracks.findIndex(track => track.trackId === trackId);
+        if (trackIndex < 0) throw new Error(`stepSequencer: no track ${trackId}`);
+        const clips = uapmd.timeline.getClips(trackId);
+        const events = Object.fromEntries(clips.filter(clip => clip.clipType === 'midi')
+            .map(clip => [clip.clipId, uapmd.timeline.getClipUmpEvents(clip.clipId).events]));
+        const {tempos, signatures} = __replCall('timeline.tempoMap', {});
+        return {trackId, trackIndex, events, snapshot: {state: uapmd.timeline.getState(),
+            sampleRate: uapmd.sequencer.getSampleRate(), view: {tempos, signatures},
+            tracks: [{trackIndex, trackId, clips}]}};
+    }
+    function finished(jobId) {
+        const deadline = Date.now() + 1000;
+        let job = uapmd.mutations.getJob(jobId);
+        while (job.state === 'pending' || job.state === 'running') {
+            if (Date.now() >= deadline) throw new Error('stepSequencer: the edit took over 1 s');
+            repl.processEvents();
+            job = uapmd.mutations.getJob(jobId);
+        }
+        if (job.state !== 'completed') throw new Error(`stepSequencer: ${JSON.stringify(job)}`);
+    }
+    function write({clipId, remove, add}) {
+        const {sequencer, timeline} = uapmd;
+        const begun = sequencer.beginCompound('step-sequencer');
+        if (!begun.success) throw new Error(`stepSequencer: ${begun.error}`);
+        let failed = null;
+        // `remove` runs from the highest index, so the indices still to remove stay put.
+        for (const index of remove)
+            if (!failed && !timeline.removeUmpEvent(clipId, index)) failed = `event ${index} was not removed`;
+        for (const {tick, words} of add)
+            if (!failed && !timeline.addUmpEvent(clipId, tick, words)) failed = `${words} at ${tick} was not added`;
+        finished((failed ? sequencer.cancelCompound() : sequencer.endCompound()).jobId);
+        if (failed) throw new Error(`stepSequencer: ${failed} to ${clipId}`);
+    }
+    // A stop or seek takes effect in the next audio block.
+    function nextBlock() {
+        const blocks = () => __remidy_audio_worker_diagnostics().timingCounters.realtimeBlocks;
+        const before = blocks();
+        const deadline = Date.now() + 1000;
+        while (blocks() === before) {
+            if (Date.now() >= deadline) throw new Error('stepSequencer: no audio block in 1 s');
+            repl.processEvents();
+        }
+    }
+    function play({startSamples, endSamples, startSeconds}) {
+        const sequencer = uapmd.sequencer;
+        uapmd.audio.setEngineEnabled(true);
+        repl.timeline.setLoop(startSamples, endSamples);
+        // `startPlayback` plays from 0; a stopped transport resumes at the jumped position.
+        if (uapmd.timeline.getState().isPlaying) {
+            sequencer.stopPlayback();
+            nextBlock();
+        }
+        sequencer.jumpPlayback(startSeconds);
+        nextBlock();
+        sequencer.resumePlayback();
+    }
+    function perform(context, effects) {
+        if (effects.write) write(effects.write);
+        const instanceId = include('builtin/lib/plugins.js').instrumentOn(context.trackIndex);
+        if (instanceId >= 0)
+            for (const {pitch, channel, group} of effects.noteOffs)
+                note({instanceId, note: pitch, channel, group}, false);
+        if (effects.undo && uapmd.sequencer.getHistoryState().canUndo) finished(uapmd.sequencer.undo().jobId);
+        if (effects.stopAudition || effects.audition) silence();
+        if (effects.audition && instanceId >= 0) {
+            const {pitch, channel, group} = effects.audition;
+            sounding = {instanceId, note: pitch, channel, group};
+            note(sounding, true);
+            repl.tasks.every(auditionTask, 350, silence);
+        }
+        for (const {trackId, solo} of effects.solo) __replCall('timeline.trackMix', {trackId, solo});
+        if (effects.play) play(effects.play);
+        if (effects.stop && uapmd.timeline.getState().isPlaying) uapmd.sequencer.stopPlayback();
+        if (effects.clearLoop) repl.timeline.clearLoop();
+    }
+    const state = instance => __replCall('stepSequencer.state', {instance, context: read(instance)});
+    function call(api, instance, args, trackId) {
+        const context = read(instance, trackId);
+        perform(context, __replCall(api, {instance, context, ...args}));
+        return state(instance);
+    }
+    repl.stepSequencer = {
+        select: (instance, target = {}) => call('stepSequencer.select', instance, {target}, target.trackId),
+        do: (instance, action) => call('stepSequencer.do', instance, {action}),
+        state
+    };
+})();

@@ -22,10 +22,14 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     let mut extensions = vec![
         "builtin/scope".into(),
         "builtin/note-flow".into(),
+        crate::extension::EVENT_LIST.into(),
+        crate::extension::STEP_SEQUENCER.into(),
         "builtin/spectrum".into(),
         "builtin/lissajous".into(),
         "builtin/spectrogram".into(),
         crate::extension::SIGNAL_GRAPH.into(),
+        #[cfg(windows)]
+        crate::extension::MASCOT.into(),
     ];
     extensions.extend(crate::extension::EFFECT_COMPARISONS.map(String::from));
     crate::script_ui::set_enabled_extensions(&extensions);

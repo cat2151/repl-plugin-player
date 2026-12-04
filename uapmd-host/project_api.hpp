@@ -52,12 +52,11 @@ namespace repl_project_patches {
 
 // Desktop-only path binding to UAPMD's archive save (project.save writes a
 // directory project even when given a .uapmdz filename), and resolved-path load.
-static const char* project_api(const char* request, bool open, const char* (*rust)(const char*)) {
+static const char* project_api(const std::string& api, const char* request, bool open, const char* (*rust)(const char*)) {
     static thread_local std::string result;
+    if (api != "project.saveArchive" && api != "project.load") return nullptr;
     try {
         const auto args = choc::json::parse(request);
-        const auto api = args["api"].get<std::string>();
-        if (api != "project.saveArchive" && api != "project.load") return nullptr;
         if (!open) throw std::runtime_error("No session");
         const auto path = args["filepath"].get<std::string>();
         if (path.empty()) throw std::runtime_error("Project path is empty");

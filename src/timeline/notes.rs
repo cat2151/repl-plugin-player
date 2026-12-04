@@ -9,10 +9,14 @@ pub struct Note {
     pub channel: u8,
     pub start: u64,
     pub end: Option<u64>,
+    /// The note-on's index in the events.
+    pub event: usize,
+    /// The note-off's index in the events.
+    pub off: Option<usize>,
 }
 
 // The JS runtime serializes some integral values as JSON floats (notably 0.0).
-fn integer(value: &Value) -> Option<u64> {
+pub(super) fn integer(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| {
         value
             .as_f64()
@@ -24,7 +28,7 @@ fn integer(value: &Value) -> Option<u64> {
 pub(super) fn notes_at(events: &Value, time_key: &str) -> Vec<Note> {
     let mut notes: Vec<Note> = Vec::new();
     let mut held: HashMap<(u8, u8, u8), VecDeque<usize>> = HashMap::new();
-    for event in events.as_array().into_iter().flatten() {
+    for (index, event) in events.as_array().into_iter().flatten().enumerate() {
         let Some(word) = integer(&event["words"][0]) else {
             continue;
         };
@@ -60,10 +64,13 @@ pub(super) fn notes_at(events: &Value, time_key: &str) -> Vec<Note> {
                 channel,
                 start: tick,
                 end: None,
+                event: index,
+                off: None,
             });
         } else if let Some(queue) = held.get_mut(&(group, channel, pitch)) {
-            if let Some(index) = queue.front().copied().filter(|i| notes[*i].start <= tick) {
-                notes[index].end = Some(tick);
+            if let Some(note) = queue.front().copied().filter(|i| notes[*i].start <= tick) {
+                notes[note].end = Some(tick);
+                notes[note].off = Some(index);
                 queue.pop_front();
             }
         }
@@ -99,6 +106,7 @@ mod tests {
         let result = notes_at(&events, "tick");
         assert_eq!(result.len(), 4);
         assert_eq!(result[0].end, Some(30));
+        assert_eq!(result[0].off, Some(3));
         assert_eq!(result[1].end, Some(60));
         assert_eq!(result[2].end, None);
         assert_eq!(result[3].end, Some(50));

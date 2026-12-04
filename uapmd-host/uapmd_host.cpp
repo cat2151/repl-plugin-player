@@ -17,6 +17,7 @@
 #include "timeline_api.hpp"
 #include "transcription_api.hpp"
 #include "timeline_view.hpp"
+#include "timeline_changes.hpp"
 #include "signal_graph_view.hpp"
 #include "piano_roll_api.hpp"
 #include "project_api.hpp"
@@ -75,11 +76,11 @@ void repl_capture_scope(int32_t instance, uapmd::AudioProcessContext& process) n
 
 using ScriptApi = const char* (*)(const char*);
 static ScriptApi script_api{};
-static const char* control_api(const char* request);
+static const char* control_api(const std::string& api, const char* request);
 static bool session_open();
-static const char* sequence_api(const char* request);
-static const char* evolve_api(const char* request);
-static const char* transcription_api(const char* request);
+static const char* sequence_api(const std::string& api, const char* request);
+static const char* evolve_api(const std::string& api, const char* request);
+static const char* transcription_api(const std::string& api, const char* request);
 extern "C" const char* repl_localized(const char* key) {
     static thread_local std::string value;
     value = key; // Standalone native harnesses register the same catalog callback.
@@ -125,15 +126,35 @@ extern "C" __declspec(dllexport) void repl_set_patch_into(repl_patch_into::Into 
 extern "C" __declspec(dllexport) void repl_set_script_api(ScriptApi callback) {
     script_api = callback;
 }
+// The request's `api` member. `__replCall` writes it first, so it is read from the
+// prefix without parsing the whole (possibly large) request; anything else is parsed.
+static std::string script_api_name(const char* request) {
+    constexpr std::string_view prefix = "{\"api\":\"";
+    const std::string_view text(request);
+    if (text.starts_with(prefix)) {
+        const auto end = text.find_first_of("\"\\", prefix.size());
+        if (end != std::string_view::npos && text[end] == '"')
+            return std::string(text.substr(prefix.size(), end - prefix.size()));
+    }
+    return choc::json::parse(request)["api"].get<std::string>();
+}
 // Called synchronously on the control thread; copy the Rust-owned reply immediately.
 extern "C" const char* repl_script_api(const char* request) {
-    if (auto result = evolve_api(request)) return result;
-    if (auto result = sequence_api(request)) return result;
-    if (auto result = timeline_api(request, session_open())) return result;
-    if (auto result = transcription_api(request)) return result;
-    if (auto result = control_api(request)) return result;
-    if (auto result = piano_roll_api(request, session_open())) return result;
-    if (auto result = project_api(request, session_open(), script_api)) return result;
+    static thread_local std::string failure;
+    std::string api;
+    try {
+        api = script_api_name(request);
+    } catch (const std::exception& error) {
+        failure = choc::json::toString(choc::value::createObject("", "ok", false, "error", error.what()));
+        return failure.c_str();
+    }
+    if (auto result = evolve_api(api, request)) return result;
+    if (auto result = sequence_api(api, request)) return result;
+    if (auto result = timeline_api(api, request, session_open())) return result;
+    if (auto result = transcription_api(api, request)) return result;
+    if (auto result = control_api(api, request)) return result;
+    if (auto result = piano_roll_api(api, request, session_open())) return result;
+    if (auto result = project_api(api, request, session_open(), script_api)) return result;
     if (!script_api) return "{\"ok\":false,\"error\":\"Script API is not registered\"}";
     return script_api(request);
 }
@@ -179,6 +200,7 @@ struct Session {
     std::unique_ptr<Evolve> evolve;
     std::unique_ptr<GraphScopeMonitor> graph_scope;
     PluginWindows windows;
+    TimelineChanges timeline_changes;
     Session(const std::string& data) {
         previous = remidy::getEventLoop();
         remidy::setEventLoop(&loop);
@@ -191,6 +213,8 @@ struct Session {
         runtime = std::make_unique<uapmd_app::UapmdJSRuntime>();
         runtime->ensureApiBootstrapped();
         auto& model = uapmd_app::AppModel::instance();
+        // The engine's event source outlives project loads.
+        timeline_changes.attach(model.sequencer().engine()->timeline().projectDocumentEvents());
         model.trackLayoutChanged.push_back([this](const auto&) {
             if (graph_scope) graph_scope->tracksChanged();
         });
@@ -282,6 +306,7 @@ struct Session {
             if (scope_monitor) scope_monitor->detach();
             evolve.reset();
             for (auto& sequence : sequences) sequence.reset();
+            timeline_changes.detach();
             if (runtime) {
                 runtime->unregisterAllParameterListeners();
                 runtime->unregisterAllMetadataListeners();
@@ -314,12 +339,11 @@ extern "C" __declspec(dllexport) bool repl_bind_graph_observers(
     }
 }
 
-static const char* transcription_api(const char* request) {
+static const char* transcription_api(const std::string& api, const char* request) {
     static thread_local std::string reply;
+    if (!api.starts_with("transcription.")) return nullptr;
     try {
         const auto args = choc::json::parse(request);
-        const auto api = args["api"].get<std::string>();
-        if (!api.starts_with("transcription.")) return nullptr;
         if (!session) throw std::runtime_error("No session");
         auto& engine = *uapmd_app::AppModel::instance().sequencer().engine();
         auto& transcription = session->transcription;
@@ -358,12 +382,11 @@ static std::vector<Evolve::Group> evolve_groups(const choc::value::ValueView& se
     return groups;
 }
 
-static const char* evolve_api(const char* request) {
+static const char* evolve_api(const std::string& api, const char* request) {
     static thread_local std::string reply;
+    if (api.rfind("evolve.",0)!=0) return nullptr;
     try {
         const auto args=choc::json::parse(request);
-        const auto api=args["api"].get<std::string>();
-        if (api.rfind("evolve.",0)!=0) return nullptr;
         if (!session) throw std::runtime_error("No session");
         auto value=choc::value::Value();
         if (api=="evolve.open") {
@@ -394,12 +417,11 @@ static const char* evolve_api(const char* request) {
     return reply.c_str();
 }
 
-static const char* sequence_api(const char* request) {
+static const char* sequence_api(const std::string& api, const char* request) {
     static thread_local std::string result;
+    if (api != "sequence.set" && api != "sequence.clear" && api != "sequence.pending") return nullptr;
     try {
         const auto args = choc::json::parse(request);
-        const auto api = args["api"].get<std::string>();
-        if (api != "sequence.set" && api != "sequence.clear" && api != "sequence.pending") return nullptr;
         if (!session) throw std::runtime_error("No session");
         if (session->evolve) {
             if (api == "sequence.set") session->evolve->set(args);
@@ -511,6 +533,8 @@ static void loop_trace_into(choc::value::Value& result, bool start) {
         const auto message = repl_trace::records[i].message.load();
         events.addArrayElement(choc::value::createObject("", "frame", static_cast<int64_t>(repl_trace::records[i].frame.load()),
             "note", static_cast<int32_t>(message & 127), "on", (message & 128) != 0,
+            "velocity", static_cast<int32_t>((message >> 8) & 127), "channel", static_cast<int32_t>((message >> 16) & 15),
+            "group", static_cast<int32_t>((message >> 20) & 15),
             "instance", repl_trace::records[i].instance.load()));
     }
     result.setMember("events", events);
@@ -529,11 +553,9 @@ static void loop_trace_into(choc::value::Value& result, bool start) {
 }
 
 // The existing event queue and dispatcher state.
-static const char* control_api(const char* request) {
+static const char* control_api(const std::string& api, const char* request) {
     static thread_local std::string result;
     try {
-        const auto args = choc::json::parse(request);
-        const auto api = args["api"].get<std::string>();
         if (api != "control.processEvents" && api != "audio.isProcessing" &&
             api != "signalGraph.nodePorts" && api != "signalGraph.setGroup" &&
             api != "signalGraph.pendingPluginMutations" &&
@@ -541,7 +563,9 @@ static const char* control_api(const char* request) {
             api != "test.observe" && api != "test.notes" &&
             api != "test.loopTrace" &&
             api != "test.pluginState" && api != "test.instances" && api != "track.volume" &&
-            api != "track.setVolume" && api != "track.setDormant" && api != "midi.controlChange") return nullptr;
+            api != "track.setVolume" && api != "track.setDormant" && api != "midi.controlChange" &&
+            api != "midi.note" && api != "timeline.tempoMap") return nullptr;
+        const auto args = choc::json::parse(request);
         if (!session) throw std::runtime_error("No session");
         auto value = choc::value::Value();
         if (api == "midi.controlChange") {
@@ -554,6 +578,24 @@ static const char* control_api(const char* request) {
                 static_cast<uint32_t>(static_cast<uint64_t>(cc) * UINT32_MAX / 127));
             uapmd_ump_t words[] = {static_cast<uapmd_ump_t>(ump >> 32), static_cast<uapmd_ump_t>(ump)};
             uapmd_app::AppModel::instance().sequencer().engine()->enqueueUmp(instance, words, sizeof(words), 0);
+        } else if (api == "midi.note") {
+            const auto instance = args["instanceId"].get<int32_t>();
+            const auto note = args["note"].get<int32_t>();
+            const auto velocity = args["velocity"].get<int32_t>();
+            const auto channel = args["channel"].get<int32_t>();
+            const auto group = args["group"].get<int32_t>();
+            if (note < 0 || note > 127 || velocity < 0 || velocity > 127 || channel < 0 || channel > 15 ||
+                group < 0 || group > 15)
+                throw std::runtime_error("Expected note and velocity in 0..127, channel and group in 0..15");
+            // MIDI 1.0 velocity v as the MIDI 2.0 velocity v << 9, as clip notes store it.
+            const auto v16 = static_cast<uint16_t>(velocity << 9);
+            const auto ump = args["on"].get<bool>()
+                ? umppi::UmpFactory::midi2NoteOn(group, channel, note, 0, v16, 0)
+                : umppi::UmpFactory::midi2NoteOff(group, channel, note, 0, v16, 0);
+            uapmd_ump_t words[] = {static_cast<uapmd_ump_t>(ump >> 32), static_cast<uapmd_ump_t>(ump)};
+            uapmd_app::AppModel::instance().sequencer().engine()->enqueueUmp(instance, words, sizeof(words), 0);
+        } else if (api == "timeline.tempoMap") {
+            value = TimelineView::tempoMap(*uapmd_app::AppModel::instance().sequencer().engine());
         } else if (api == "signalGraph.nodePorts" || api == "signalGraph.setGroup" ||
                    api == "signalGraph.pendingPluginMutations") {
             auto& engine = *uapmd_app::AppModel::instance().sequencer().engine();
@@ -697,6 +739,8 @@ extern "C" __declspec(dllexport) const char* repl_request(const char* request) n
                 // Advances on every project document event: track, clip content, graph.
                 result.setMember("revision", static_cast<int64_t>(uapmd_app::AppModel::instance()
                     .sequencer().engine()->timeline().projectDocumentView().currentRevision()));
+            } else if (command == "timeline-changes") {
+                result.setMember("changes", session->timeline_changes.take());
             } else if (command == "notes") {
                 result.setMember("notes", held_notes());
             } else if (command == "observe") {
@@ -712,7 +756,13 @@ extern "C" __declspec(dllexport) const char* repl_request(const char* request) n
                 result.setMember("result", value);
                 if (command == "timeline-view") {
                     auto& engine = *uapmd_app::AppModel::instance().sequencer().engine();
-                    result.setMember("view", TimelineView::read(engine));
+                    // The caller keeps the view while the project revision stays.
+                    if (args["clips"].isArray()) {
+                        std::unordered_set<std::string> only;
+                        for (const auto& id : args["clips"]) only.insert(id.get<std::string>());
+                        result.setMember("view", TimelineView::read(engine, &only));
+                    } else if (!args["view"].isBool() || args["view"].getBool())
+                        result.setMember("view", TimelineView::read(engine));
                     if (args["signalGraph"].isBool() && args["signalGraph"].getBool())
                         result.setMember("signalGraph", repl_signal_graph::read(engine));
                 }

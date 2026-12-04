@@ -22,6 +22,7 @@ fn preview_and_cancel_restore_the_input_and_confirm_writes_it_with_the_layout() 
             Place {
                 track: 0,
                 port: None,
+                step: None,
             },
         )]
         .into(),
@@ -43,7 +44,7 @@ fn preview_and_cancel_restore_the_input_and_confirm_writes_it_with_the_layout() 
     editor.layout_file = Some(source);
     editor.layout = layout;
     editor.open_pane_inputs(Some(status.clone()));
-    editor.timeline = Some(json!({"tracks": [{"trackId": "first"}, {"trackId": "second"}]}));
+    editor.timeline = Some(json!({"tracks": [{"trackId": "first"}, {"trackId": "second"}]}).into());
     editor.follow_timeline();
     assert_eq!(editor.clip_panes.track(&key), None);
 

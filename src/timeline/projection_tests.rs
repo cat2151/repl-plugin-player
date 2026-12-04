@@ -141,6 +141,16 @@ fn project_tempo_map_and_meter_changes_are_used_instead_of_clip_tempo() {
     assert_eq!(view.signatures[1].numerator, 3);
 }
 
+/// 120 BPM for the first second (two beats), then 60 BPM.
+#[test]
+fn seconds_of_a_beat_follow_tempo_changes() {
+    let mut data = snapshot();
+    data["view"]["tempos"] = json!([{"seconds":0,"bpm":120},{"seconds":1,"bpm":60}]);
+    let view = project(&data);
+    let seconds: Vec<f64> = [0.0, 1.0, 2.0, 3.5].map(|beat| view.seconds(beat)).into();
+    assert_eq!(seconds, [0.0, 0.5, 1.0, 2.5]);
+}
+
 #[test]
 fn pitch_range_spans_every_note_across_tracks_and_clips() {
     let mut data = snapshot();

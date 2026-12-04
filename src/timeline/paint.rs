@@ -314,13 +314,18 @@ fn draw_clips(
     waveforms: &mut audio::Cache,
 ) {
     let mut hover = None;
-    for clip in &track.clips {
+    let lanes = super::lanes::assign(&track.clips);
+    for (clip, lane) in track.clips.iter().zip(lanes) {
         let window = Rect::from_min_max(
             egui::pos2(x(clip.start), rect.top()),
             egui::pos2(x(clip.end), rect.bottom()),
         );
         let tint = color(clip);
         if let Some(audio) = &clip.audio {
+            let (lane, count) = lane.unwrap_or((0, 1));
+            let height = rect.height() / count as f32;
+            let top = rect.top() + lane as f32 * height;
+            let window = window.with_min_y(top).with_max_y(top + height);
             audio::draw(painter, window, tint, clip, audio, waveforms);
             continue;
         }

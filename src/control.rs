@@ -39,7 +39,7 @@ pub struct Control {
     readiness_window: Option<(Instant, u64)>,
     readiness_draining: bool,
     refresh: Refresh,
-    kept_midi: RefCell<timeline::KeptMidi>,
+    kept_timeline: RefCell<timeline::Kept>,
 }
 impl Control {
     pub fn enable_gui(&mut self) {
@@ -114,7 +114,7 @@ impl Control {
             readiness_window: None,
             readiness_draining: false,
             refresh,
-            kept_midi: RefCell::default(),
+            kept_timeline: RefCell::default(),
         })
     }
     pub fn eval(&mut self, code: &str, reason: &str) -> Result<String, String> {
@@ -360,6 +360,7 @@ impl Control {
         self.stop("normal exit")?;
         let result = self.host.call(json!({"command":"close"}));
         crate::patch_jobs::cleanup();
+        crate::voicevox::close();
         self.closed = true;
         if self.gui_mode {
             crate::script_ui::enable(false);

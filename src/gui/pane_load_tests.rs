@@ -55,19 +55,25 @@ fn a_loaded_project_takes_each_pane_input_from_its_saved_place() {
 
     // After the startup instrument: the engine's tracks before any project is loaded.
     // The UAPMD JS runtime gives the count before any load as 0.0.
-    editor.timeline = Some(json!({"projectLoads": 0.0, "tracks": [
-        track("track_1", Some((0, "Surge XT")), None),
-        track("track_2", None, None),
-        track("track_3", None, None),
-    ]}));
+    editor.timeline = Some(
+        json!({"projectLoads": 0.0, "tracks": [
+            track("track_1", Some((0, "Surge XT")), None),
+            track("track_2", None, None),
+            track("track_3", None, None),
+        ]})
+        .into(),
+    );
     editor.follow_timeline();
     // The loaded project: `track_1`..`track_3` and `plugin:0` are now other instruments.
-    editor.timeline = Some(json!({"projectLoads": 1, "tracks": [
-        track("track_0", Some((1, "Vaporizer2")), None),
-        track("track_1", Some((2, "Dexed")), None),
-        track("track_2", Some((3, "sforzando")), Some((4, "TONE3000"))),
-        track("track_3", Some((5, "Surge XT")), Some((6, "Surge XT Effects"))),
-    ]}));
+    editor.timeline = Some(
+        json!({"projectLoads": 1, "tracks": [
+            track("track_0", Some((1, "Vaporizer2")), None),
+            track("track_1", Some((2, "Dexed")), None),
+            track("track_2", Some((3, "sforzando")), Some((4, "TONE3000"))),
+            track("track_3", Some((5, "Surge XT")), Some((6, "Surge XT Effects"))),
+        ]})
+        .into(),
+    );
     editor.follow_timeline();
 
     let label = |view: &str, instance: &str| {
@@ -112,7 +118,7 @@ fn config_inputs_are_optional_and_trials_do_not_replace_the_saved_choice() {
     let mut editor = Editor::new(vec![], settings, Some(file), layout);
     editor.open_pane_inputs(Some(status.clone()));
     let tracks = ["fallback", "override", "auto"].map(|id| track(id, None, None));
-    editor.timeline = Some(json!({"tracks": tracks}));
+    editor.timeline = Some(json!({"tracks": tracks}).into());
     editor.follow_timeline();
     assert_eq!(editor.clip_panes.track(&key), Some("override"));
 
@@ -121,6 +127,7 @@ fn config_inputs_are_optional_and_trials_do_not_replace_the_saved_choice() {
         Place {
             track: 2,
             port: None,
+            step: None,
         },
     )]));
     editor.save_pane_inputs(&editor.layout.clone());

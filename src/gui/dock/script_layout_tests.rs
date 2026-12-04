@@ -43,7 +43,8 @@ fn replacement_draws_and_binds_the_tree_and_archives_the_previous_layout() {
     original.inputs = Some(Default::default());
     harness.editor.layout_file = Some(source);
     let tracks = ["part-b", "part-a", "part-d", "part-c"];
-    harness.editor.timeline = Some(json!({"tracks": tracks.map(|id| json!({"trackId": id}))}));
+    harness.editor.timeline =
+        Some(json!({"tracks": tracks.map(|id| json!({"trackId": id}))}).into());
     harness.editor.follow_timeline();
     script_ui::enable(true);
     script_ui::set_enabled_extensions(&extensions);

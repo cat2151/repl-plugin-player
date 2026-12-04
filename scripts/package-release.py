@@ -69,6 +69,10 @@ def package(output, executable, host):
                     destination = licenses / name / path.relative_to(source)
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(path, destination)
+        for sibling in ('mascot-render-server', 'cat-smf-editor'):
+            notice = licenses / sibling / 'LICENSE'
+            notice.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT.parent / sibling / 'LICENSE', notice)
         assert any(licenses.rglob('*')), 'No third-party license files found'
         # Launch from outside the project: resources/DLLs cannot be borrowed from the repo.
         for lang in ('ja', 'en'):

@@ -3,10 +3,24 @@ use super::{dock::Layout, pane_inputs::PaneKey, Editor};
 use crate::{script_ui::ExtensionInput, timeline::projection::View};
 use eframe::egui;
 use repl_extension_api::{
-    clips::{note_span, ClipPane, Note, Track, TrackPitches},
+    clips::{note_span, ClipPane, Note, Signature, Track, TrackPitches},
     Frame,
 };
 use std::{cell::Cell, collections::HashMap};
+
+mod audition;
+mod edit;
+pub(crate) mod event_list_keys;
+mod rows;
+mod step_sequencer;
+mod transport;
+
+pub(super) use step_sequencer::{
+    focus_id as step_sequencer_focus, focused as step_sequencer_focused, keep as keep_step_view,
+    kept as step_view, StepPane,
+};
+
+use rows::events;
 
 const PERCUSSION_CHANNEL: u8 = 9;
 
@@ -17,6 +31,12 @@ pub(super) struct ClipPanes {
     /// The position of each pane's track when last seen. A pane whose track id is gone,
     /// as after a restart, takes the track at that position once there is one.
     pub saved: HashMap<PaneKey, usize>,
+    /// The notes an event list sounds now, until they are stopped.
+    sounding: Option<audition::Sounding>,
+    /// Where the playback an event list started stops by itself.
+    ending: Option<transport::Ending>,
+    /// What each step sequencer pane keeps between frames.
+    pub(super) steps: HashMap<PaneKey, StepPane>,
 }
 
 impl ClipPanes {
@@ -64,7 +84,7 @@ impl ClipPanes {
 }
 
 /// The tracks a pane can follow: every track that is not only audio.
-fn tracks(view: Option<&View>) -> Vec<Track> {
+pub(super) fn tracks(view: Option<&View>) -> Vec<Track> {
     let tracks = view.map_or(&[][..], |view| &view.tracks[..]);
     tracks
         .iter()
@@ -159,6 +179,18 @@ pub(super) fn notes(view: &View, track_id: &str) -> Vec<Note> {
         .collect()
 }
 
+fn signatures(view: Option<&View>) -> Vec<Signature> {
+    let signatures = view.map_or(&[][..], |view| &view.signatures[..]);
+    signatures
+        .iter()
+        .map(|signature| Signature {
+            start: signature.start,
+            numerator: signature.numerator,
+            denominator: signature.denominator,
+        })
+        .collect()
+}
+
 /// The distinct pitches of the track's unmuted MIDI clips, low to high.
 pub(super) fn pitches(view: &View, track_id: &str) -> Vec<u8> {
     let mut pitches: Vec<_> = notes(view, track_id)
@@ -201,6 +233,9 @@ impl Editor {
                 ExtensionInput::Track(track) => {
                     self.clip_panes.apply_request(view, instance, track)
                 }
+                ExtensionInput::StepSequencer { track, measure } => {
+                    self.select_step_sequencer((view, Some(instance)), track, measure)
+                }
             }
         }
     }
@@ -221,29 +256,52 @@ impl Editor {
             .get(&key)
             .and_then(|selected| tracks.iter().position(|track| &track.track_id == selected));
         let selected = Cell::new(previous);
-        let notes = match (view, previous) {
-            (Some(view), Some(index)) => notes(view, &tracks[index].track_id),
-            _ => Vec::new(),
+        let (notes, events) = match (view, previous) {
+            (Some(view), Some(index)) => {
+                let track_id = &tracks[index].track_id;
+                (notes(view, track_id), events(view, track_id))
+            }
+            _ => (Vec::new(), Vec::new()),
+        };
+        let signatures = signatures(view);
+        let requests = Cell::default();
+        let focus = event_list_keys::focus_id(name, id);
+        let keys = match name == crate::extension::EVENT_LIST {
+            true => event_list_keys::take(ui, focus),
+            false => Vec::new(),
         };
         let elapsed = self.timeline_at.elapsed().as_secs_f64();
         let frame = Frame {
+            step_sequencer: None,
             active_notes: frame.active_notes,
             range: frame.range,
             language: frame.language,
             audio: None,
             track_pitches: &[],
             signal_graph: None,
+            voicevox: None,
             audio_comparison: None,
             clips: Some(ClipPane {
                 tracks: &tracks,
                 selected: &selected,
                 notes: &notes,
+                events: &events,
+                signatures: &signatures,
                 playhead: view.map_or(0.0, |view| view.playhead_after(elapsed)),
                 playing: view.is_some_and(|view| view.playing),
                 repeat: view.and_then(|view| view.loop_start.zip(view.loop_end)),
+                requests: &requests,
+                focus,
+                keys: &keys,
             }),
         };
         ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));
+        let shown = previous.map(|index| tracks[index].track_id.as_str());
+        if let (Some(view), Some(track_id)) = (view, shown) {
+            for request in requests.take() {
+                self.request(ui.ctx(), view, track_id, request);
+            }
+        }
         if selected.get() != previous {
             match selected.get().and_then(|index| tracks.get(index)) {
                 Some(track) => {
@@ -265,6 +323,7 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_pane_whose_track_id_is_gone_takes_the_track_at_its_position() {
@@ -282,5 +341,77 @@ mod tests {
         assert_eq!(after.track(&key), None);
         after.follow_places(&["track_6".into(), "track_7".into()]);
         assert_eq!(after.track(&key), Some("track_7"));
+    }
+
+    /// At 120 BPM and 48 kHz a beat is 24000 samples; 3/4 starts at 2 s, beat 4.
+    #[test]
+    fn events_of_unmuted_midi_clips_are_in_timeline_order_with_beat_and_tick() {
+        let note_on = |pitch: u32| [0x4090_0000 | pitch << 8, 0xC800_0000];
+        let note_off = |pitch: u32| [0x4080_0000 | pitch << 8, 0];
+        let program = [0x40C0_0000, 0x0500_0000];
+        let control = [0x40B0_0700, 0xC800_0000];
+        let first = [
+            (0, program),
+            (0, control),
+            (0, note_on(60)),
+            (12000, note_off(60)),
+            (120000, note_on(64)),
+        ];
+        let view_events = |events: &[(u32, [u32; 2])]| -> Vec<serde_json::Value> {
+            let event = |(sample, words): &(u32, [u32; 2])| json!({"sample":sample,"words":words});
+            events.iter().map(event).collect()
+        };
+        let midi_events: Vec<_> = (first.iter().zip([0, 0, 0, 240, 2400]))
+            .map(|((_, words), tick)| json!({"tick":tick,"words":words}))
+            .collect();
+        let clip = |id: &str, position: u32, duration: u32, muted: bool| {
+            json!({"clipId":id,"clipType":"midi","positionSamples":position,
+                "durationSamples":duration,"sourceOffsetSamples":0,"muted":muted})
+        };
+        let mut first_clip = clip("track_0::clip_1", 0, 192000, false);
+        first_clip["midi"] = json!({"tickResolution":480,"events":midi_events});
+        let later = [
+            (0, note_on(62)),
+            (48000, note_off(62)),
+            (48000, note_on(65)),
+        ];
+        let snapshot = json!({"sampleRate":48000,"state":{"tempo":120},
+            "tracks":[{"trackIndex":0,"nodes":[],"clips":[first_clip,
+                clip("track_0::clip_2", 0, 192000, true),
+                clip("track_0::clip_3", 48000, 48000, false)]}],
+            "view":{"tempos":[],"signatures":[
+                {"seconds":0,"numerator":4,"denominator":4},
+                {"seconds":0,"numerator":4,"denominator":4},
+                {"seconds":2,"numerator":3,"denominator":4}],
+                "tracks":[{"trackId":"t0","clips":[
+                    {"clipId":"track_0::clip_1","events":view_events(&first)},
+                    {"clipId":"track_0::clip_2","events":view_events(&[(0, note_on(67))])},
+                    {"clipId":"track_0::clip_3","events":view_events(&later)}]}]}});
+        let view = crate::timeline::projection::project(&snapshot);
+
+        let rows: Vec<_> = events(&view, "t0")
+            .into_iter()
+            .map(|event| (event.beat, event.tick, event.words, event.length))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (0.0, Some(0), program.to_vec(), None),
+                (0.0, Some(0), control.to_vec(), None),
+                (0.0, Some(0), note_on(60).to_vec(), Some(0.5)),
+                (0.5, Some(240), note_off(60).to_vec(), None),
+                (2.0, None, note_on(62).to_vec(), Some(2.0)),
+                (4.0, None, note_off(62).to_vec(), None),
+                (5.0, Some(2400), note_on(64).to_vec(), Some(3.0)),
+            ]
+        );
+        // Each note-on names its note-off's row, in its own clip.
+        let offs: Vec<_> = events(&view, "t0").iter().map(|e| e.off).collect();
+        assert_eq!(offs, [None, None, Some(3), None, Some(5), None, None]);
+        let signatures: Vec<_> = signatures(Some(&view))
+            .into_iter()
+            .map(|s| (s.start, s.numerator, s.denominator))
+            .collect();
+        assert_eq!(signatures, [(0.0, 4, 4), (4.0, 3, 4)]);
     }
 }

@@ -634,10 +634,12 @@ dependencies = [
  "cmrt-chord",
  "eframe",
  "image",
+ "mascot-render-protocol",
  "repl-extension-api",
  "serde",
  "serde_json",
  "sha2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2831,6 +2833,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "mascot-render-client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mascot-render-protocol",
+ "serde_json",
+]
+
+[[package]]
+name = "mascot-render-protocol"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4319,6 +4338,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "serde",
+ "voicevox-voices",
 ]
 
 [[package]]
@@ -4336,6 +4356,8 @@ dependencies = [
  "flate2",
  "hound",
  "libloading",
+ "mascot-render-client",
+ "mascot-render-protocol",
  "mmlabc-to-smf",
  "raw-window-handle",
  "regex",
@@ -4344,9 +4366,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "step-sequencer",
  "syntect",
  "toml",
  "tree-sitter",
+ "ureq",
+ "voicevox-voices",
  "windows-sys 0.61.2",
  "xmltree",
 ]
@@ -4817,6 +4842,10 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+
+[[package]]
+name = "step-sequencer"
+version = "0.1.0"
 
 [[package]]
 name = "streaming-iterator"
@@ -5611,6 +5640,14 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "voicevox-voices"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "vtparse"

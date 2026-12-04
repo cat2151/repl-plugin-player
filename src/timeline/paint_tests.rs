@@ -6,6 +6,7 @@ fn fixture() -> View {
         tracks: vec![Track {
             id: "fixture".into(),
             index: 0,
+            admitted_to_mix: true,
             plugins: vec!["Instrument".into()],
             plugins_serial: true,
             has_processing: true,
@@ -18,6 +19,8 @@ fn fixture() -> View {
                 end: 4.0,
                 muted: false,
                 audio: None,
+                events: Vec::new(),
+                stored: None,
                 notes: [60, 64, 67]
                     .into_iter()
                     .map(|pitch| Note {
@@ -44,6 +47,7 @@ fn fixture() -> View {
             numerator: 4,
             denominator: 4,
         }],
+        clock: crate::timeline::clock::Clock::new(&[], 120.0),
     }
 }
 
@@ -438,3 +442,6 @@ fn chord_notes_use_pitch_rows_and_one_time_axis_at_different_widths() {
 
 #[path = "paint_live_tests.rs"]
 mod live;
+
+#[path = "paint_lane_tests.rs"]
+mod lane;

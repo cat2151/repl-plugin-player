@@ -144,6 +144,7 @@ impl Editor {
                 .comparison(&pair)
         });
         let frame = Frame {
+            step_sequencer: None,
             audio_comparison: Some(AudioComparison {
                 sources: &comparisons.sources,
                 selected: &selected,

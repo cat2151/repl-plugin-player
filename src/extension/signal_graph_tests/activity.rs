@@ -33,6 +33,7 @@ fn signal_graph_animates_only_measured_wires() {
     let mut extensions = Extensions::default();
     let mut draw = |time, graph: &Graph| {
         let data = Frame {
+            step_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",
@@ -40,6 +41,7 @@ fn signal_graph_animates_only_measured_wires() {
             clips: None,
             track_pitches: &[],
             signal_graph: Some(graph),
+            voicevox: None,
             audio_comparison: None,
         };
         frame(&ctx, time, vec![], |ui| {

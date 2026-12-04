@@ -76,12 +76,11 @@ inline choc::value::Value paste(const std::string& clipId, int64_t tick) {
 }
 
 // `pianoRoll.*` script calls; nullptr for any other api.
-static const char* piano_roll_api(const char* request, bool open) {
+static const char* piano_roll_api(const std::string& api, const char* request, bool open) {
     static thread_local std::string result;
+    if (!api.starts_with("pianoRoll.")) return nullptr;
     try {
         const auto args = choc::json::parse(request);
-        const auto api = args["api"].get<std::string>();
-        if (!api.starts_with("pianoRoll.")) return nullptr;
         if (!open) throw std::runtime_error("No session");
         const auto clipId = args["clipId"].get<std::string>();
         auto value = choc::value::Value();

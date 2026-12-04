@@ -183,9 +183,9 @@ impl Stacks {
         let found = unsafe { SymFromAddrW(process, pc, &mut displacement, &mut buffer.0) } != 0;
         // Export names of modules without debug info point at unrelated functions.
         if found && buffer.0.Flags & SYMFLAG_EXPORT == 0 {
-            let name = unsafe {
-                std::slice::from_raw_parts(buffer.0.Name.as_ptr(), buffer.0.NameLen as usize)
-            };
+            // `NameLen` is the whole name's length; a longer name is cut to the buffer.
+            let length = (buffer.0.NameLen as usize).min(NAME - 1);
+            let name = unsafe { std::slice::from_raw_parts(buffer.0.Name.as_ptr(), length) };
             let name = OsString::from_wide(name).to_string_lossy().into_owned();
             return format!("{}!{name}", module.name);
         }

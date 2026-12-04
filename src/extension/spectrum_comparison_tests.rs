@@ -41,6 +41,7 @@ fn draws_colored_overlay_and_signed_curve_from_the_louder_channel() {
         gain: vec![],
     };
     let data = Frame {
+        step_sequencer: None,
         active_notes: &[],
         range: None,
         language: "en",
@@ -53,6 +54,7 @@ fn draws_colored_overlay_and_signed_curve_from_the_louder_channel() {
         clips: None,
         track_pitches: &[],
         signal_graph: None,
+        voicevox: None,
     };
     let ctx = context();
     let mut extensions = Extensions::default();
@@ -118,6 +120,7 @@ fn lissajous_overlay_colors_stereo_width_changes_and_shares_the_scale() {
             gain: vec![],
         };
         let data = Frame {
+            step_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",
@@ -130,6 +133,7 @@ fn lissajous_overlay_colors_stereo_width_changes_and_shares_the_scale() {
             clips: None,
             track_pitches: &[],
             signal_graph: None,
+            voicevox: None,
         };
         let shapes = frame(&ctx, 1.0 + i as f64, vec![], |ui| {
             extensions.show("builtin/lissajous-overlay", ui, &data);
@@ -170,6 +174,7 @@ fn gain_delta_draws_the_difference_above_the_shared_level_and_scrolls_left() {
     let mut extensions = Extensions::default();
     let mut draw = |time, comparison: &ComparisonFrame| {
         let data = Frame {
+            step_sequencer: None,
             active_notes: &[],
             range: None,
             language: "ja",
@@ -182,6 +187,7 @@ fn gain_delta_draws_the_difference_above_the_shared_level_and_scrolls_left() {
             clips: None,
             track_pitches: &[],
             signal_graph: None,
+            voicevox: None,
         };
         frame(&ctx, time, vec![], |ui| {
             extensions.show("builtin/gain-delta", ui, &data);

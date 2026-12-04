@@ -65,6 +65,7 @@ fn signal_graph_keeps_all_routes_visible_when_lane_headers_are_clicked() {
         ]
     })).unwrap();
     let data = Frame {
+        step_sequencer: None,
         active_notes: &[],
         range: None,
         language: "ja",
@@ -72,6 +73,7 @@ fn signal_graph_keeps_all_routes_visible_when_lane_headers_are_clicked() {
         clips: None,
         track_pitches: &[],
         signal_graph: Some(&graph),
+        voicevox: None,
         audio_comparison: None,
     };
     let ctx = context();
@@ -352,6 +354,7 @@ fn signal_graph_hover_shows_wire_endpoints_and_node_details() {
         "routes": [{"track":0, "source":0, "target":0, "master":false}]
     })).unwrap();
     let data = Frame {
+        step_sequencer: None,
         active_notes: &[],
         range: None,
         language: "en",
@@ -359,6 +362,7 @@ fn signal_graph_hover_shows_wire_endpoints_and_node_details() {
         clips: None,
         track_pitches: &[],
         signal_graph: Some(&graph),
+        voicevox: None,
         audio_comparison: None,
     };
     let ctx = context();

@@ -44,6 +44,7 @@ fn track_rows_use_the_project_scale_and_show_notes_and_keys_on_hover() {
         track("Mixed", &[(62, 1), (66, 1), (67, 1)], &[(6, 40)]),
     ];
     let data = Frame {
+        step_sequencer: None,
         active_notes: &[],
         range: None,
         language: "ja",
@@ -51,6 +52,7 @@ fn track_rows_use_the_project_scale_and_show_notes_and_keys_on_hover() {
         clips: None,
         track_pitches: &tracks,
         signal_graph: None,
+        voicevox: None,
         audio_comparison: None,
     };
     let mut draw = |ui: &mut egui::Ui| extensions.show("builtin/track-scales", ui, &data);
@@ -137,6 +139,7 @@ fn project_row_shows_tied_leaders_only_on_hover() {
     let mut extensions = Extensions::default();
     let tracks = [track("Bass", &[(45, 8)], &[])];
     let data = Frame {
+        step_sequencer: None,
         active_notes: &[],
         range: None,
         language: "en",
@@ -144,6 +147,7 @@ fn project_row_shows_tied_leaders_only_on_hover() {
         clips: None,
         track_pitches: &tracks,
         signal_graph: None,
+        voicevox: None,
         audio_comparison: None,
     };
     let mut draw = |ui: &mut egui::Ui| extensions.show("builtin/track-scales", ui, &data);
@@ -210,6 +214,7 @@ fn all_diatonic_chords_match_their_scale_steps_and_degree_labels() {
                     mask | 1 << ((root + steps[(degree + 2 * offset) % 7]) % 12)
                 });
                 let data = Frame {
+                    step_sequencer: None,
                     active_notes: &[],
                     range: None,
                     language: "en",
@@ -217,6 +222,7 @@ fn all_diatonic_chords_match_their_scale_steps_and_degree_labels() {
                     clips: None,
                     track_pitches: &tracks,
                     signal_graph: None,
+                    voicevox: None,
                     audio_comparison: None,
                 };
                 let shapes = frame(&ctx, 0.0, vec![], |ui| {

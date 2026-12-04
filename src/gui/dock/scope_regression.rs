@@ -346,7 +346,7 @@ fn restart(harness: &mut Harness, script: &Script, status: &std::path::Path) -> 
 /// The node IDs of the plugins in the last timeline read.
 fn plugin_ids(harness: &Harness) -> Vec<String> {
     let timeline = harness.editor.timeline.as_ref();
-    let tracks = timeline.and_then(|timeline| timeline["tracks"].as_array());
+    let tracks = timeline.and_then(|timeline| timeline.light["tracks"].as_array());
     (tracks.into_iter().flatten())
         .flat_map(|track| track["nodes"].as_array().into_iter().flatten())
         .filter(|node| node["isPlugin"] == true)

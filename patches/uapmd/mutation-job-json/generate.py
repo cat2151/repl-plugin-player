@@ -10,10 +10,16 @@ REPLACEMENT = 'result.setMember("result", choc::json::parseValue(job->resultJson
 
 
 def transform(source):
-    count = source.count(ORIGINAL)
-    if count != 1 or REPLACEMENT in source:
-        raise ValueError(f"expected one original job result parser, found {count}")
-    return source.replace(ORIGINAL, REPLACEMENT)
+    original_count = source.count(ORIGINAL)
+    fixed_count = source.count(REPLACEMENT)
+    if original_count == 1 and fixed_count == 0:
+        return source.replace(ORIGINAL, REPLACEMENT)
+    if original_count == 0 and fixed_count == 1:
+        return source
+    raise ValueError(
+        f"expected one original or fixed job result parser, "
+        f"found {original_count} original and {fixed_count} fixed"
+    )
 
 
 def main():

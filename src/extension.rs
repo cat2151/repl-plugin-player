@@ -9,6 +9,10 @@ use std::collections::BTreeMap;
 pub const TRACK_SCALES: &str = "builtin/track-scales";
 pub const SIGNAL_GRAPH: &str = "builtin/signal-graph";
 pub const SPECTRUM: &str = "builtin/spectrum";
+pub const EVENT_LIST: &str = "builtin/event-list";
+pub const STEP_SEQUENCER: &str = "builtin/step-sequencer";
+pub const MASCOT: &str = "builtin/mascot";
+pub const VOICEVOX: &str = "builtin/voicevox";
 pub const EFFECT_COMPARISONS: [&str; 4] = [
     "builtin/spectrum-overlay",
     "builtin/spectrum-delta",
@@ -18,7 +22,7 @@ pub const EFFECT_COMPARISONS: [&str; 4] = [
 pub const EFFECT_DIFF_INSTANCE: &str = "effect-diff";
 
 pub fn is_pane_closable(view: &str, instance: Option<&str>) -> bool {
-    instance.is_some() || view == SIGNAL_GRAPH
+    instance.is_some() || matches!(view, SIGNAL_GRAPH | MASCOT)
 }
 
 /// The load result of every DLL drawn so far, by DLL name.
@@ -38,6 +42,8 @@ pub fn title(name: &str) -> &str {
     match name {
         "builtin/scope" => crate::i18n::t("pane_scope"),
         "builtin/note-flow" => crate::i18n::t("pane_note_flow"),
+        EVENT_LIST => crate::i18n::t("pane_event_list"),
+        STEP_SEQUENCER => crate::i18n::t("pane_step_sequencer"),
         TRACK_SCALES => crate::i18n::t("pane_track_scales"),
         SIGNAL_GRAPH => crate::i18n::t("pane_signal_graph"),
         SPECTRUM => crate::i18n::t("pane_spectrum"),
@@ -47,6 +53,7 @@ pub fn title(name: &str) -> &str {
         "builtin/gain-delta" => crate::i18n::t("pane_gain_delta"),
         "builtin/lissajous" => crate::i18n::t("pane_lissajous"),
         "builtin/spectrogram" => crate::i18n::t("pane_spectrogram"),
+        VOICEVOX => "VOICEVOX",
         _ => split(name).map_or(name, |(_, pane)| pane),
     }
 }
@@ -55,6 +62,8 @@ pub fn settings_label(name: &str) -> &str {
     match name {
         "builtin/scope"
         | "builtin/note-flow"
+        | EVENT_LIST
+        | STEP_SEQUENCER
         | TRACK_SCALES
         | SIGNAL_GRAPH
         | SPECTRUM
@@ -63,7 +72,8 @@ pub fn settings_label(name: &str) -> &str {
         | "builtin/lissajous-overlay"
         | "builtin/gain-delta"
         | "builtin/lissajous"
-        | "builtin/spectrogram" => title(name),
+        | "builtin/spectrogram"
+        | VOICEVOX => title(name),
         _ => name,
     }
 }
@@ -130,6 +140,10 @@ impl Extensions {
 
     pub fn uses_track_pitches(&mut self, name: &str) -> bool {
         self.declares(name, |extension| extension.track_pitches)
+    }
+
+    pub fn uses_step_sequencer(&mut self, name: &str) -> bool {
+        self.declares(name, |extension| extension.step_sequencer)
     }
 
     fn declares(&mut self, name: &str, wants: impl Fn(&Extension) -> bool) -> bool {

@@ -65,7 +65,7 @@ fn track_scales_from_project_archive() -> Result<(), String> {
         let enabled = [TRACK_SCALES.to_owned()];
         let mut harness = Harness::with_extensions(&enabled);
         harness.editor.layout = file::read("[root]\nview = 'builtin/track-scales'", &enabled)?;
-        harness.editor.timeline = Some(snapshot);
+        harness.editor.timeline = Some(snapshot.into());
         assert!(harness.in_tree(&Pane::Extension(TRACK_SCALES.into())));
         harness
             .ctx
@@ -137,7 +137,7 @@ fn track_scales_from_project_archive() -> Result<(), String> {
             crate::frame_monitor::beat();
             app.pump_cli_messages()?;
             app.poll()?;
-            harness.editor.timeline = Some(app.read_timeline()?);
+            harness.editor.timeline = Some(app.read_snapshot(false)?);
             harness.editor.timeline_at = Instant::now();
             harness.frame(size, vec![]);
             for label in drawn_text(&harness)
@@ -156,7 +156,7 @@ fn track_scales_from_project_archive() -> Result<(), String> {
             std::thread::sleep(Duration::from_millis(16));
         }
         app.run(&script.call("stop project", &json!({}))?)?;
-        harness.editor.timeline = Some(app.read_timeline()?);
+        harness.editor.timeline = Some(app.read_snapshot(false)?);
         harness.settle(size);
         println!("Project chords: {project_chords:?}");
         app.log.event(
@@ -220,12 +220,12 @@ fn track_chords_follow_note_on_off_and_loop_wrap() -> Result<(), String> {
         "state": {"tempo":120, "isPlaying":true, "loopEnabled":true,
             "loopStartSamples":24000, "loopEndSamples":96000},
         "tracks": [
-            {"trackIndex":0, "clips":[
+            {"trackIndex":0, "trackId":"chords", "clips":[
                 {"clipId":1,"clipType":"midi","durationSamples":96000},
                 {"clipId":3,"clipType":"midi","durationSamples":96000,"muted":true}
             ]},
-            {"trackIndex":1, "clips":[{"clipId":2,"clipType":"midi","durationSamples":96000}]},
-            {"trackIndex":2, "clips":[{"clipId":4,"clipType":"midi","durationSamples":96000}]}
+            {"trackIndex":1, "trackId":"bass", "clips":[{"clipId":2,"clipType":"midi","durationSamples":96000}]},
+            {"trackIndex":2, "trackId":"upper", "clips":[{"clipId":4,"clipType":"midi","durationSamples":96000}]}
         ],
         "view":{"tracks":[
             {"trackId":"chords","clips":[{"clipId":1,"events":events},{"clipId":3,"events":[
@@ -245,7 +245,7 @@ fn track_chords_follow_note_on_off_and_loop_wrap() -> Result<(), String> {
     harness.editor.layout = file::read("[root]\nview = 'builtin/track-scales'", &enabled)?;
     let size = egui::vec2(700.0, 400.0);
     snapshot["state"]["isPlaying"] = json!(false);
-    harness.editor.timeline = Some(snapshot.clone());
+    harness.editor.timeline = Some(snapshot.clone().into());
     harness.settle(size);
     let project = harness
         .text(project_heading())
@@ -266,7 +266,7 @@ fn track_chords_follow_note_on_off_and_loop_wrap() -> Result<(), String> {
         (95_000, Duration::from_millis(35), Some("Im7"), Some("Im7")),
     ] {
         snapshot["state"]["playheadSamples"] = json!(sample);
-        harness.editor.timeline = Some(snapshot.clone());
+        harness.editor.timeline = Some(snapshot.clone().into());
         harness.editor.timeline_at = Instant::now() - elapsed;
         harness.settle(size);
         let labels: BTreeSet<_> = drawn_text(&harness)
@@ -296,7 +296,7 @@ fn track_chords_follow_note_on_off_and_loop_wrap() -> Result<(), String> {
         );
     }
     snapshot["state"]["isPlaying"] = json!(false);
-    harness.editor.timeline = Some(snapshot);
+    harness.editor.timeline = Some(snapshot.into());
     harness.settle(size);
     assert_eq!(
         drawn_text(&harness).into_iter().collect::<BTreeSet<_>>(),

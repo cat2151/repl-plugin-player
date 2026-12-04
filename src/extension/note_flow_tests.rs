@@ -47,20 +47,27 @@ fn draw_pitch(pitch: u8, playhead: f64) -> (Vec<Shape>, f32) {
     let shapes = frame(&ctx, 0.0, vec![], |ui| {
         center = ui.max_rect().center().x;
         let data = Frame {
+            step_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",
             audio: None,
             track_pitches: &[],
             signal_graph: None,
+            voicevox: None,
             audio_comparison: None,
             clips: Some(ClipPane {
                 tracks: &tracks,
                 selected: &selected,
                 notes: &notes,
+                events: &[],
+                signatures: &[],
                 playhead,
                 playing: true,
                 repeat: Some((0.0, 4.0)),
+                requests: &Cell::default(),
+                focus: eframe::egui::Id::NULL,
+                keys: &[],
             }),
         };
         extensions.show("builtin/note-flow", ui, &data);

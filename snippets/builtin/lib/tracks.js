@@ -11,5 +11,21 @@
         return info(index).trackId;
     }
 
-    return {idOf, info};
+    // The trackId of track `index`, after adding tracks until there is one.
+    function ensure(index) {
+        const deadline = Date.now() + 10000;
+        while (Number.isInteger(index) && uapmd.sequencer.getTrackInfos().length <= index) {
+            const {jobId} = uapmd.sequencer.addTrack();
+            let job;
+            while ((job = uapmd.mutations.getJob(jobId)).state === 'pending') {
+                if (Date.now() >= deadline) throw new Error('Adding a track timed out');
+                repl.processEvents();
+            }
+            uapmd.mutations.clearJob(jobId);
+            if (job.state !== 'completed') throw new Error(job.error || 'Could not add a track');
+        }
+        return idOf(index);
+    }
+
+    return {idOf, info, ensure};
 })();

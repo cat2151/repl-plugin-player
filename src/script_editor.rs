@@ -54,6 +54,25 @@ impl ScriptEditor {
         })
     }
 
+    /// The caret's character offset in the code, as of the last frame that drew the editor.
+    pub fn caret(&self) -> usize {
+        self.primary
+    }
+
+    /// Replaces `code` with `new` as one undo step and puts the caret at `caret`.
+    pub fn replace_code(
+        &mut self,
+        ctx: &egui::Context,
+        code: &mut String,
+        new: String,
+        caret: usize,
+    ) {
+        self.edit(ctx, code, |code, _| {
+            *code = new;
+            (caret..caret, ())
+        });
+    }
+
     /// Opens an empty cell after the last one and moves the caret into it,
     /// so the next input does not join the cell just run.
     fn open_next_cell(&mut self, ctx: &egui::Context, code: &mut String) {
@@ -115,6 +134,12 @@ impl ScriptEditor {
         ctx.memory_mut(|memory| memory.request_focus(id));
     }
 
+    /// Places the caret at `at` on the next frame that draws the editor.
+    #[cfg(test)]
+    pub(crate) fn put_caret(&mut self, at: usize) {
+        self.caret = Some(at);
+    }
+
     #[cfg(test)]
     pub(crate) fn snippets(&self) -> &crate::snippets_ui::SnippetsPanel {
         &self.snippets
@@ -122,6 +147,12 @@ impl ScriptEditor {
 
     pub fn snippets_open(&self) -> bool {
         self.snippets.is_open()
+    }
+
+    /// Call at the start of each pass, before any pane. True when the `snippets` key was
+    /// pressed: the window opens once the editor pane is drawn.
+    pub fn take_snippets_shortcut(&mut self, ctx: &egui::Context) -> bool {
+        self.snippets.take_shortcut(ctx)
     }
 
     /// Call at the start of each pass, before any widget.

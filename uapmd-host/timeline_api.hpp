@@ -3,17 +3,16 @@
 #include "timeline_preview.hpp"
 
 // Timeline operations exposed by UAPMD in C++ but missing from its JS API.
-static const char* timeline_api(const char* request, bool sessionOpen) {
+static const char* timeline_api(const std::string& api, const char* request, bool sessionOpen) {
     static thread_local std::string result;
     try {
-        const auto args = choc::json::parse(request);
-        const auto api = args["api"].get<std::string>();
         const bool previewApi = api == "timeline.trackMix" || api == "timeline.copyPreviewMidi"
             || api == "timeline.updatePreviewMidi" || api == "timeline.replaceMidiClip"
             || api == "timeline.copyPreviewTrack"
             || api == "timeline.removePreviewTrack" || api == "timeline.commitPreviewTrack"
             || api == "timeline.removePreviewClip" || api == "timeline.commitMidiCopy";
         if (!previewApi && api != "timeline.setLoop" && api != "timeline.clearLoop" && api != "timeline.addAudioClip") return nullptr;
+        const auto args = choc::json::parse(request);
         if (!sessionOpen) throw std::runtime_error("No session");
         auto& model = uapmd_app::AppModel::instance();
         auto& engine = *model.sequencer().engine();

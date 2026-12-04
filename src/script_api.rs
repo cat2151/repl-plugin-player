@@ -104,6 +104,8 @@ fn argument<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
 fn dispatch(input: &Value) -> Result<Value, String> {
     match argument(input, "api")? {
         api if api.starts_with("recording.") => crate::recording::dispatch(api),
+        api if api.starts_with("voicevox.") => crate::voicevox::dispatch(api, input),
+        "timeline.measureTiming" => crate::timeline::measure_timing(input),
         api if api.starts_with("patchJob.") => crate::patch_jobs::dispatch(api, input),
         "patchCatalog" => {
             crate::patch_catalog::list(argument(input, "role")?, argument(input, "kind")?)
@@ -145,6 +147,7 @@ fn dispatch(input: &Value) -> Result<Value, String> {
             crate::script_ui::dispatch(api, input)
         }
         api if api.starts_with("keys.") => crate::keybinds::dispatch(api, input),
+        api if api.starts_with("stepSequencer.") => crate::step_sequencer::dispatch(api, input),
         api if api.starts_with("patchBrowser.") => crate::patch_browse::dispatch(api, input),
         "text" => {
             let key = argument(input, "key")?;

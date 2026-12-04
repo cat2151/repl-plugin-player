@@ -5,22 +5,27 @@ use repl_extension_api::{Extension, List};
 
 mod audio_comparison;
 mod audio_input;
+mod event_list;
 mod gain_delta;
 mod keyboard;
 mod lissajous;
 mod lissajous_overlay;
+#[cfg(windows)]
+mod mascot;
 mod note_flow;
 mod scope;
 mod signal_graph;
 mod spectrogram;
 mod spectrum;
 mod spectrum_comparison;
+mod step_sequencer;
 mod track_scales;
+mod voicevox;
 
-const _: List = repl_extensions_v17;
+const _: List = repl_extensions_v23;
 
 #[no_mangle]
-pub fn repl_extensions_v17() -> &'static [Extension] {
+pub fn repl_extensions_v23() -> &'static [Extension] {
     &[
         Extension {
             name: "keyboard",
@@ -28,6 +33,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: false,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "scope",
@@ -35,6 +41,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: true,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "note-flow",
@@ -42,6 +49,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: false,
             clips: true,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "track-scales",
@@ -49,6 +57,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: false,
             clips: false,
             track_pitches: true,
+            step_sequencer: false,
         },
         Extension {
             name: "spectrum",
@@ -56,6 +65,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: true,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "lissajous",
@@ -63,6 +73,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: true,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "spectrogram",
@@ -70,6 +81,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: true,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "signal-graph",
@@ -77,6 +89,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: false,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "spectrum-overlay",
@@ -84,6 +97,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: false,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "spectrum-delta",
@@ -91,6 +105,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: false,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "lissajous-overlay",
@@ -98,6 +113,7 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: false,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
         },
         Extension {
             name: "gain-delta",
@@ -105,6 +121,40 @@ pub fn repl_extensions_v17() -> &'static [Extension] {
             audio: false,
             clips: false,
             track_pitches: false,
+            step_sequencer: false,
+        },
+        Extension {
+            name: "event-list",
+            show: event_list::show,
+            audio: false,
+            clips: true,
+            track_pitches: false,
+            step_sequencer: false,
+        },
+        #[cfg(windows)]
+        Extension {
+            name: "mascot",
+            show: mascot::show,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+            step_sequencer: false,
+        },
+        Extension {
+            name: "step-sequencer",
+            show: step_sequencer::show,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+            step_sequencer: true,
+        },
+        Extension {
+            name: "voicevox",
+            show: voicevox::show,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+            step_sequencer: false,
         },
     ]
 }

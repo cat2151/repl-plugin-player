@@ -88,7 +88,7 @@ fn bind(bound: &mut Vec<Binding>, keybinds: &Keybinds, keys: &str) -> Result<Str
 
 /// One spelling for every way of writing a key: `Ctrl+Shift+P` for `Shift+Ctrl+P`.
 fn name(binding: &Binding) -> String {
-    let modifiers = binding.modifiers;
+    let (key, modifiers) = binding.keys[0];
     [
         (modifiers.ctrl, "Ctrl+"),
         (modifiers.shift, "Shift+"),
@@ -96,17 +96,19 @@ fn name(binding: &Binding) -> String {
     ]
     .into_iter()
     .filter_map(|(held, text)| held.then_some(text))
-    .chain([binding.key.symbol_or_name()])
+    .chain([key.symbol_or_name()])
     .collect()
 }
 
-/// The keys of the commands as read, and `[scripts]`.
+/// The keys of the commands as read, in the tables of the file, and `[scripts]`.
 fn config(keybinds: &Keybinds) -> Value {
-    let mut config: Map<String, Value> = Command::ALL
-        .into_iter()
-        .zip(&keybinds.bindings)
-        .map(|(command, binding)| (command.name().into(), json!(binding.text)))
-        .collect();
+    let mut config = Map::new();
+    for (command, binding) in Command::ALL.into_iter().zip(&keybinds.bindings) {
+        let table = config
+            .entry(command.scope().table())
+            .or_insert_with(|| Value::Object(Map::new()));
+        table[command.name()] = json!(binding.text);
+    }
     let scripts = keybinds
         .scripts
         .iter()
@@ -148,7 +150,7 @@ fn presses(bound: &[Binding], input: &mut egui::InputState) -> Vec<String> {
         if !repeat {
             names.push(name(binding));
         }
-        typed.push(binding.key);
+        typed.push(*key);
         false
     });
     for key in typed {

@@ -30,6 +30,11 @@ fn rust_case(case: &str) -> bool {
         "scope-panes",
         "scope-delay",
         "note-flow-panes",
+        "event-list",
+        "step-sequencer",
+        "step-sequencer-pane",
+        "timeline-refresh",
+        "mascot-pane",
         "spectrum-panes",
         "lissajous-panes",
         "spectrogram-panes",
@@ -45,6 +50,7 @@ fn rust_case(case: &str) -> bool {
         "keys",
         "arpeggiator-pane",
         "arpeggiator-visualizers",
+        "voicevox-voice-pane",
     ]
     .contains(&case)
 }
@@ -88,6 +94,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             _ if !rust => script.run(app, case),
             "timeline-view" => crate::timeline::regression::run(app, &script),
             "piano-roll-cut-paste" => crate::piano_roll_e2e::run(app, &script),
+            "step-sequencer" => crate::step_sequencer::e2e::run(app, &script),
             "scope" => crate::scope_e2e::run(app, &script),
             "scope-master" => crate::scope_e2e::run_master(app, &script),
             "scope-load" => crate::scope_e2e::run_load(app, &script),
@@ -106,6 +113,11 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "scope-panes"
             | "scope-delay"
             | "note-flow-panes"
+            | "event-list"
+            | "step-sequencer-pane"
+            | "timeline-refresh"
+            | "mascot-pane"
+            | "voicevox-voice-pane"
             | "spectrum-panes"
             | "lissajous-panes"
             | "spectrogram-panes" => Ok(()), // Run below with the engine by value.
@@ -122,6 +134,11 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "scope-panes"
             | "scope-delay"
             | "note-flow-panes"
+            | "event-list"
+            | "step-sequencer-pane"
+            | "timeline-refresh"
+            | "mascot-pane"
+            | "voicevox-voice-pane"
             | "spectrum-panes"
             | "lissajous-panes"
             | "spectrogram-panes"
@@ -135,6 +152,11 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             "scope-panes" => crate::gui::scope_panes_regression,
             "scope-delay" => crate::gui::scope_delay_regression,
             "note-flow-panes" => crate::gui::note_flow_panes_regression,
+            "event-list" => crate::gui::event_list_regression,
+            "step-sequencer-pane" => crate::gui::dock::step_sequencer_regression::run,
+            "timeline-refresh" => crate::gui::dock::timeline_refresh_regression::run,
+            "mascot-pane" => crate::gui::dock::mascot_regression::run,
+            "voicevox-voice-pane" => crate::gui::dock::voicevox_regression::run,
             "spectrum-panes" => crate::gui::spectrum_panes_regression,
             "lissajous-panes" => crate::gui::lissajous_panes_regression,
             "spectrogram-panes" => crate::gui::spectrogram_panes_regression,
@@ -148,7 +170,13 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
         app.log
             .event("error", json!({"stage":"E2E","error":error}))?;
     }
-    app.close()?;
+    let closed = app.close();
+    if case == "mascot-pane" {
+        // The native engine can keep the test WAV open until it closes.
+        crate::gui::dock::mascot_regression::cleanup_fixture()
+            .map_err(|error| error.to_string())?;
+    }
+    closed?;
     if result.is_ok() {
         app.log
             .event("e2e_pass", json!({"case":case,"cleanup":"complete"}))?;

@@ -4,9 +4,10 @@ use super::harness::{keyboard, with_keyboard, Harness, DEFAULT};
 use super::*;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
 
-fn column() -> [Pane; 6] {
+fn column() -> [Pane; 7] {
     [
         Pane::Main,
+        Pane::Timeline,
         keyboard(),
         Pane::Scope,
         Pane::Log,

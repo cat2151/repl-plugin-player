@@ -22,6 +22,7 @@
     tracks: uapmd.sequencer.getTrackInfos().map((track, trackIndex) => ({
         trackIndex,
         trackId: track.trackId,
+        mix: __replCall('timeline.trackMix', {trackId:track.trackId}),
         nodes: track.nodes,
         graph: uapmd.timeline.getTrackGraphConnections(track.trackId),
         clips: uapmd.timeline.getClips(track.trackId)

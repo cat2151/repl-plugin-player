@@ -23,6 +23,8 @@ pub struct SnippetsPanel {
     scroll_to_preview: bool,
     pointer: Option<egui::Pos2>,
     focus_filter: bool,
+    /// The `snippets` key was pressed: open on the next [`Self::show`].
+    requested: bool,
 }
 
 #[cfg(test)]
@@ -32,6 +34,14 @@ mod tests;
 impl SnippetsPanel {
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    /// Consumes the `snippets` key wherever the focus is; the window opens on the next
+    /// [`Self::show`].
+    pub fn take_shortcut(&mut self, ctx: &egui::Context) -> bool {
+        let pressed = ctx.input_mut(|input| keybinds::consume(input, Command::Snippets));
+        self.requested |= pressed;
+        pressed
     }
 
     pub fn initial(&mut self, easy: bool) -> String {
@@ -65,7 +75,7 @@ impl SnippetsPanel {
         caret: usize,
         ready: bool,
     ) -> Option<Snippet> {
-        let shortcut = ui.input_mut(|input| keybinds::consume(input, Command::Snippets));
+        let shortcut = std::mem::take(&mut self.requested);
         let filter_id = egui::Id::unique("snippet_filter");
         if ui.button(crate::i18n::t("m022")).clicked() || shortcut {
             if !self.open {

@@ -37,22 +37,12 @@ impl Editor {
         });
         self.startup.focus_editor(ui);
         if let Some(request) = self.script_editor.show(ui, &mut self.code, ready) {
-            if self.snippet_execution.presents(&request) {
-                self.snippet_execution.queue(request);
-            } else {
-                let _ = self.execute(request);
-                self.write_browsed_cell(&ui.ctx().clone());
-            }
+            self.run(ui.ctx(), request);
         }
     }
 
-    /// Results, errors, the installer, the run count and the timeline.
-    pub(super) fn main_pane(
-        &mut self,
-        ui: &mut egui::Ui,
-        preparing: bool,
-        projected: Option<&timeline::projection::View>,
-    ) {
+    /// Results, errors, the installer and the run count.
+    pub(super) fn main_pane(&mut self, ui: &mut egui::Ui, preparing: bool) {
         if preparing {
             ui.disable();
         }
@@ -85,6 +75,19 @@ impl Editor {
                     );
                 });
             });
+    }
+
+    /// The timeline, its read error, or the wait for the first read.
+    pub(super) fn timeline_pane(
+        &self,
+        ui: &mut egui::Ui,
+        preparing: bool,
+        projected: Option<&timeline::projection::View>,
+    ) {
+        if preparing {
+            ui.disable();
+        }
+        let mask = crate::screen_text::mask;
         if !self.timeline_error.is_empty() {
             ui.colored_label(
                 egui::Color32::LIGHT_RED,
@@ -118,8 +121,8 @@ impl Editor {
                 }
             }
             if let Some(snapshot) = &self.timeline {
-                if let Some(target) = snapshot["scopeTarget"].as_i64().filter(|id| *id >= 0) {
-                    if let Some(track) = snapshot["tracks"].as_array().and_then(|tracks| {
+                if let Some(target) = snapshot.light["scopeTarget"].as_i64().filter(|id| *id >= 0) {
+                    if let Some(track) = snapshot.light["tracks"].as_array().and_then(|tracks| {
                         tracks.iter().find(|track| {
                             track["nodes"].as_array().is_some_and(|nodes| {
                                 nodes
@@ -156,7 +159,9 @@ impl Editor {
                 .id_salt("timeline_raw")
                 .show(ui, |ui| {
                     egui::ScrollArea::both().max_height(200.0).show(ui, |ui| {
-                        ui.monospace(serde_json::to_string_pretty(snapshot).unwrap_or_default());
+                        ui.monospace(
+                            serde_json::to_string_pretty(&snapshot.to_value()).unwrap_or_default(),
+                        );
                     });
                 });
         }

@@ -36,7 +36,7 @@ fn embedded_file_binds_every_command_once() {
 
 #[test]
 fn key_text_is_read_as_modifiers_and_one_key() {
-    let read = |text| binding(text).map(|b| (b.key, b.modifiers));
+    let read = |text| binding(text).map(|b| b.keys[0]);
     assert_eq!(read("F1"), Some((Key::F1, Modifiers::NONE)));
     assert_eq!(
         read("Ctrl+Shift+P"),
@@ -65,12 +65,29 @@ fn invalid_missing_and_unknown_entries_keep_the_embedded_key_and_are_reported() 
 }
 
 #[test]
+fn a_command_is_read_only_from_its_own_table() {
+    let text = SOURCE
+        .embedded()
+        .replace("help = \"F1\"\n", "")
+        .replace("[editor]\n", "[editor]\nhelp = \"F2\"\n");
+    let (keybinds, errors) = parse(&text);
+    // Unknown in [editor], and missing from [global].
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert_eq!(keybinds, embedded());
+    let (_, errors) = parse(&format!(
+        "{}\n[nowhere]\nhelp = \"F2\"\n",
+        SOURCE.embedded()
+    ));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+}
+
+#[test]
 fn edited_entry_replaces_only_that_command() {
     let text = SOURCE.embedded().replace("help = \"F1\"", "help = \"F2\"");
     let (keybinds, errors) = parse(&text);
     assert!(errors.is_empty(), "{errors:?}");
     let help = &keybinds.bindings[Command::Help as usize];
-    assert_eq!((help.key, help.text.as_str()), (Key::F2, "F2"));
+    assert_eq!((help.keys[0].0, help.text.as_str()), (Key::F2, "F2"));
     let unchanged = |bindings: &[Binding]| {
         let mut bindings = bindings.to_vec();
         bindings.remove(Command::Help as usize);
@@ -87,7 +104,7 @@ fn snippet_window_keys_default_to_the_former_fixed_keys() {
     let keybinds = embedded();
     let key = |command: Command| {
         let binding = &keybinds.bindings[command as usize];
-        (binding.key, binding.modifiers)
+        binding.keys[0]
     };
     let plain = |key: Key| (key, Modifiers::NONE);
     assert_eq!(
@@ -122,7 +139,7 @@ fn edited_snippet_window_entry_is_read() {
     let (keybinds, errors) = parse(&text);
     assert!(errors.is_empty(), "{errors:?}");
     let close = &keybinds.bindings[Command::SnippetClose as usize];
-    assert_eq!((close.key, close.text.as_str()), (Key::F4, "F4"));
+    assert_eq!((close.keys[0].0, close.text.as_str()), (Key::F4, "F4"));
 }
 
 #[test]
@@ -175,7 +192,7 @@ fn editor_focus_page_and_window_keys_default_to_the_former_fixed_keys() {
     let keybinds = embedded();
     let key = |command: Command| {
         let binding = &keybinds.bindings[command as usize];
-        (binding.key, binding.modifiers)
+        binding.keys[0]
     };
     assert_eq!(
         [
@@ -235,9 +252,13 @@ fn shift_added_to_a_key_is_told_apart_and_taken_only_when_asked() {
 #[test]
 fn keys_outside_the_editor_and_in_repl_ui_windows_are_checked_where_they_meet() {
     let edit = |from: &str, to: &str| parse(&SOURCE.embedded().replace(from, to)).1;
-    // The Snippets window is open in the main window, where focus_editor listens.
+    // The Snippets window is open in the main window, where focus_editor listens
+    // (`snippet_run`), and so are a step sequencer pane and an event list pane with focus
+    // (`step_sequencer_toggle`, `event_list_play`).
     let errors = edit("focus_editor = \"Tab\"", "focus_editor = \"Enter\"");
     assert_eq!(errors.len(), 1, "{errors:?}");
+    let errors = edit("focus_editor = \"Tab\"", "focus_editor = \"Space\"");
+    assert_eq!(errors.len(), 2, "{errors:?}");
     // focus_editor never listens while the editor has focus.
     let errors = edit("focus_editor = \"Tab\"", "focus_editor = \"Ctrl+Enter\"");
     assert!(errors.is_empty(), "{errors:?}");

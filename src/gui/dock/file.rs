@@ -14,9 +14,10 @@ pub(super) use write::view_name;
 pub(super) use write::write;
 
 /// The panes every layout has; an extension's view is its `<dll>/<pane>` name.
-const VIEWS: [(&str, Pane); 6] = [
+const VIEWS: [(&str, Pane); 7] = [
     ("editor", Pane::Editor),
     ("main", Pane::Main),
+    ("timeline", Pane::Timeline),
     ("console", Pane::Console),
     ("scope", Pane::Scope),
     ("log", Pane::Log),

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod browser_change_e2e;
+mod cat_smf_editor;
 mod catalog_refresh;
 mod cli;
 mod config;
@@ -57,11 +58,13 @@ mod snippets_ui;
 mod spectrogram;
 mod spectrum;
 mod status;
+mod step_sequencer;
 mod surge_home;
 mod syntax_highlight;
 mod timeline;
 mod tutorials_e2e;
 mod uapmd_host;
+mod voicevox;
 
 // cat-plugin-player's resident protocol and the types it names, from its source
 // of truth. This app uses only part of them.

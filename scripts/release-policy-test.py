@@ -39,6 +39,12 @@ def main():
     assert siblings['cat2151/clap-mml-play-server']['path'] == 'clap-mml-play-server'
     assert siblings['cat2151/clap-mml-play-server']['ref'] == '${{ needs.resolve.outputs.server }}'
     assert jobs['resolve']['outputs']['server'] == '${{ steps.refs.outputs.server }}'
+    assert siblings['cat2151/mascot-render-server']['path'] == 'mascot-render-server'
+    assert siblings['cat2151/mascot-render-server']['ref'] == '${{ needs.resolve.outputs.mascot }}'
+    assert jobs['resolve']['outputs']['mascot'] == '${{ steps.refs.outputs.mascot }}'
+    assert siblings['cat2151/cat-smf-editor']['path'] == 'cat-smf-editor'
+    assert siblings['cat2151/cat-smf-editor']['ref'] == '${{ needs.resolve.outputs.smf }}'
+    assert jobs['resolve']['outputs']['smf'] == '${{ steps.refs.outputs.smf }}'
     bash = git_bash() if os.name == 'nt' else shutil.which('bash')
     with tempfile.TemporaryDirectory(prefix='repl-release-policy-') as temporary:
         directory = Path(temporary)

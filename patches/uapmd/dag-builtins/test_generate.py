@@ -27,6 +27,11 @@ with tempfile.TemporaryDirectory(prefix='repl-dag-builtins-') as temporary:
         engine_output = output.parent / engine.name
         engine_generated = engine_output.read_bytes()
         assert b'repl_dag::processingGroup' in engine_generated
+        assert engine_generated.count(b'explicit_group_assignments_.erase(instanceId);') == 2
+        if b'void discardPluginReloadGraphs(SequencerEngine& engine) {' in engine_before:
+            assert (b'track->removeInstance(plugin.id);\n'
+                    b'                impl->explicit_group_assignments_.erase(plugin.id);') in engine_generated
+            assert b'engine.explicit_group_assignments_.erase(plugin->id);' not in engine_generated
     drift = work / 'input/upstream.cpp'
     drift.parent.mkdir()
     drift.write_bytes(before + b'\n// changed\n')

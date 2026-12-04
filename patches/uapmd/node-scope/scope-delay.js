@@ -20,7 +20,7 @@
     repl.scope.setTarget(-1);
     uapmd.audio.setEngineEnabled(true);
     const instrument = include('builtin/lib/plugins.js').instrumentOn(track);
-    uapmd.sequencer.sendNoteOn(instrument, 60, 40);
+    uapmd.sequencer.sendNoteOn(instrument, 60);
 }
 
 // %% bypass
@@ -44,7 +44,7 @@
     const track = 0;
     const instrument = include('builtin/lib/plugins.js').instrumentOn(track);
     uapmd.sequencer.sendNoteOff(instrument, previous);
-    uapmd.sequencer.sendNoteOn(instrument, next, 40);
+    uapmd.sequencer.sendNoteOn(instrument, next);
 }
 
 // %% play MIDI clip

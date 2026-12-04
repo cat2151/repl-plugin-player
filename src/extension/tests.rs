@@ -7,8 +7,13 @@ const WHITE_ACTIVE: Color32 = Color32::from_rgb(60, 190, 150);
 const WHITE: Color32 = Color32::from_gray(225);
 const BLACK: Color32 = Color32::from_gray(35);
 
+#[path = "event_list_tests.rs"]
+mod event_list;
 #[path = "lissajous_tests.rs"]
 mod lissajous;
+#[cfg(windows)]
+#[path = "mascot_tests.rs"]
+mod mascot;
 #[path = "note_flow_tests.rs"]
 mod note_flow;
 #[path = "signal_graph_tests.rs"]
@@ -19,8 +24,12 @@ mod spectrogram;
 mod spectrum;
 #[path = "spectrum_comparison_tests.rs"]
 mod spectrum_comparison;
+#[path = "step_sequencer_tests.rs"]
+mod step_sequencer;
 #[path = "track_scales_tests.rs"]
 mod track_scales;
+#[path = "voicevox_tests.rs"]
+mod voicevox;
 
 fn context() -> egui::Context {
     let ctx = egui::Context::default();
@@ -88,12 +97,14 @@ fn keyboard<'a>(
     let language = language.to_owned();
     move |ui| {
         let frame = Frame {
+            step_sequencer: None,
             active_notes: &active,
             range,
             language: &language,
             audio: None,
             track_pitches: &[],
             signal_graph: None,
+            voicevox: None,
             audio_comparison: None,
             clips: None,
         };
@@ -119,7 +130,12 @@ fn builtin_dll_lists_its_panes() {
             "spectrum-overlay",
             "spectrum-delta",
             "lissajous-overlay",
-            "gain-delta"
+            "gain-delta",
+            "event-list",
+            #[cfg(windows)]
+            "mascot",
+            "step-sequencer",
+            "voicevox"
         ]
     );
 }
@@ -280,12 +296,14 @@ fn every_extension_in_the_workspace_loads_and_draws() {
             let name = format!("{dll}/{}", extension.name);
             let ctx = context();
             let frame_data = Frame {
+                step_sequencer: None,
                 active_notes: &[60],
                 range: Some((60, 60)),
                 language: "en",
                 audio: None,
                 track_pitches: &[],
                 signal_graph: None,
+                voicevox: None,
                 audio_comparison: None,
                 clips: None,
             };
@@ -304,12 +322,14 @@ fn missing_pane_names_the_panes_the_dll_has() {
     let ctx = context();
     let mut extensions = Extensions::default();
     let frame_data = Frame {
+        step_sequencer: None,
         active_notes: &[],
         range: None,
         language: "en",
         audio: None,
         track_pitches: &[],
         signal_graph: None,
+        voicevox: None,
         audio_comparison: None,
         clips: None,
     };

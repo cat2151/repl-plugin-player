@@ -3,13 +3,15 @@ use crate::{
     graph_scopes::Input as ScopeInput,
     i18n::{render, t},
 };
-use repl_extension_api::audio::{Direction, Endpoint};
+use repl_extension_api::audio::Endpoint;
 use serde_json::Value;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet, VecDeque},
 };
 
+mod extension_input;
+use extension_input::extension_input;
 mod extension_panes;
 pub(crate) use extension_panes::{set_extension_panes, take_extension_actions, ExtensionAction};
 pub(crate) mod layout;
@@ -64,8 +66,13 @@ pub struct ExtensionRequest {
 pub enum ExtensionInput {
     Scope(ScopeInput),
     Comparison([Endpoint; 2]),
-    /// The track id `builtin/note-flow` follows.
+    /// The track id `builtin/note-flow` and `builtin/event-list` follow.
     Track(String),
+    /// The track id and measure `builtin/step-sequencer` shows.
+    StepSequencer {
+        track: String,
+        measure: Option<u32>,
+    },
 }
 
 pub struct EnableExtension {
@@ -82,6 +89,8 @@ struct Registry {
     restart_requested: bool,
     recording_monitor: bool,
     layout_history: bool,
+    /// The fixed pane `repl.ui.showPane` asked to bring to the front, by its name there.
+    shown_pane: Option<String>,
     layout_request: Option<layout::Request>,
     revision: u64,
     windows: BTreeMap<String, Window>,
@@ -101,6 +110,7 @@ pub fn enable(enabled: bool) {
         }
         registry.recording_monitor = false;
         registry.layout_history = false;
+        registry.shown_pane = None;
         registry.layout_request = None;
         registry.windows.clear();
         registry.dialogs.clear();
@@ -114,6 +124,13 @@ pub fn set_enabled_extensions(extensions: &[String]) {
 
 pub(crate) fn take_layout_history_request() -> bool {
     REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.layout_history))
+}
+
+/// The fixed panes `repl.ui.showPane` brings to the front, by the names it takes.
+pub(crate) const SHOWABLE_PANES: [&str; 2] = ["timeline", "execution"];
+
+pub(crate) fn take_shown_pane() -> Option<String> {
+    REGISTRY.with_borrow_mut(|registry| registry.shown_pane.take())
 }
 
 pub(crate) fn take_layout_request() -> Option<layout::Request> {
@@ -154,55 +171,6 @@ fn identifier(input: &Value, key: &str) -> Result<i32, String> {
         .filter(|n| (0..=i64::from(i32::MAX)).contains(n))
         .map(|n| n as i32)
         .ok_or_else(|| render("ui_integer", &[("key", key.into())]))
-}
-
-fn extension_input(view: &str, input: &Value) -> Result<Option<ExtensionInput>, String> {
-    if input.is_null() {
-        return Ok(None);
-    }
-    match view {
-        "builtin/scope" | "builtin/spectrum" | "builtin/lissajous" | "builtin/spectrogram" => {
-            scope_input(input).map(|input| Some(ExtensionInput::Scope(input)))
-        }
-        "builtin/note-flow" => Ok(Some(ExtensionInput::Track(string(input, "trackId")?))),
-        view if crate::extension::EFFECT_COMPARISONS.contains(&view) => {
-            Ok(Some(ExtensionInput::Comparison([
-                audio_endpoint(&input["pre"])?,
-                audio_endpoint(&input["post"])?,
-            ])))
-        }
-        _ => Err(t("ui_extension_input").into()),
-    }
-}
-
-fn scope_input(input: &Value) -> Result<ScopeInput, String> {
-    Ok(ScopeInput {
-        endpoint: audio_endpoint(input)?,
-        midi_node_id: input
-            .get("midiNodeId")
-            .map(|_| string(input, "midiNodeId"))
-            .transpose()?,
-    })
-}
-
-fn audio_endpoint(input: &Value) -> Result<Endpoint, String> {
-    let direction = match input["direction"].as_str() {
-        Some("input") => Direction::Input,
-        Some("output") => Direction::Output,
-        _ => return Err(t("ui_scope_direction").into()),
-    };
-    let bus = identifier(input, "bus")? as u32;
-    let node_id = if input["nodeId"].is_null() && direction == Direction::Output && bus == 0 {
-        None
-    } else {
-        Some(string(input, "nodeId")?)
-    };
-    Ok(Endpoint {
-        track_id: string(input, "trackId")?,
-        node_id,
-        direction,
-        bus,
-    })
 }
 
 fn definition(input: &Value) -> Result<Window, String> {
@@ -266,6 +234,18 @@ fn definition(input: &Value) -> Result<Window, String> {
 
 pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
     REGISTRY.with_borrow_mut(|registry| {
+        if api == "ui.showPane" {
+            let name = string(input, "name")?;
+            if !SHOWABLE_PANES.contains(&name.as_str()) {
+                let names = SHOWABLE_PANES.join(", ");
+                return Err(render("ui_pane_name", &[("names", names)]));
+            }
+            // Without the GUI there is no pane to show, and the rest of the cell still runs.
+            if registry.enabled {
+                registry.shown_pane = Some(name);
+            }
+            return Ok(Value::Null);
+        }
         if !registry.enabled {
             let key = if api == "app.restart" {
                 "app_restart_gui_only"

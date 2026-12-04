@@ -1,9 +1,12 @@
 #pragma once
 #include <unordered_map>
+#include <unordered_set>
 
 // Private display metadata, not a second project or playback model.
 struct TimelineView {
-    static choc::value::Value read(uapmd::SequencerEngine& engine) {
+    // The tempo map and each MIDI clip's events; only the clips in `only` when it is given.
+    static choc::value::Value read(uapmd::SequencerEngine& engine,
+                                   const std::unordered_set<std::string>* only = nullptr) {
         auto tracks = choc::value::createEmptyArray();
         for (const auto* track : engine.timeline().tracks()) {
             const auto& id = track->referenceId();
@@ -16,6 +19,7 @@ struct TimelineView {
             const auto allClips = track->clipManager().getAllClips();
             for (const auto& clip : allClips) {
                 if (clip.clipType != uapmd::ClipType::Midi) continue;
+                if (only && !only->contains(clipIds[clip.clipId])) continue;
                 auto node = const_cast<uapmd::TimelineTrack*>(track)->getSourceNode(clip.sourceNodeInstanceId);
                 auto* midi = dynamic_cast<uapmd::MidiClipSourceNode*>(node.get());
                 if (!midi) continue;
@@ -34,6 +38,13 @@ struct TimelineView {
             }
             tracks.addArrayElement(choc::value::createObject("", "trackId", id, "clips", clips));
         }
+        auto value = tempoMap(engine);
+        value.setMember("tracks", tracks);
+        return value;
+    }
+
+    // The master tempo and time signature points, without building any clip's events.
+    static choc::value::Value tempoMap(uapmd::SequencerEngine& engine) {
         const auto metadata = engine.timeline().buildMasterTrackSnapshot();
         auto tempos = choc::value::createEmptyArray();
         for (const auto& point : metadata.tempoPoints)
@@ -43,6 +54,6 @@ struct TimelineView {
             signatures.addArrayElement(choc::value::createObject("", "seconds", point.timeSeconds,
                 "numerator", static_cast<int32_t>(point.signature.numerator),
                 "denominator", static_cast<int32_t>(point.signature.denominator)));
-        return choc::value::createObject("", "tracks", tracks, "tempos", tempos, "signatures", signatures);
+        return choc::value::createObject("", "tempos", tempos, "signatures", signatures);
     }
 };

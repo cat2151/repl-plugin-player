@@ -15,6 +15,7 @@ impl Pane {
             Pane::Surface(id) => return crate::screen_text::mask(id).into_owned(),
             Pane::Editor => "JavaScript",
             Pane::Main => crate::i18n::t("m001"),
+            Pane::Timeline => crate::i18n::t("m002"),
             Pane::Console => "Console",
             Pane::Extension(_) | Pane::ExtensionInstance { .. } => {
                 let (name, id) = self.extension().unwrap();

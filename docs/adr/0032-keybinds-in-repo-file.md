@@ -6,7 +6,7 @@
 
 ## 決定
 
-- 操作ごとのキーは repo 直下の `keybinds.toml` に `操作名 = "Ctrl+Shift+P"` の形で書く。repo の中の exe は disk から、外の exe は埋め込みから読む（`resources::Source`）。repo の外で user が上書きする仕組みは持たない。
+- 操作ごとのキーは repo 直下の `keybinds.toml` に、効く範囲ごとの table（`[global]`・`[editor]`・`[step_sequencer]` など）の中で `操作名 = "Ctrl+Shift+P"` の形で書く。`[global]` の操作は、どの pane の描画よりも先に取る（pane の focus や editor の tab の見え方で止まらない）。repo の中の exe は disk から、外の exe は埋め込みから読む（`resources::Source`）。repo の外で user が上書きする仕組みは持たない。
 - 起動時に1回だけ読む。読めない項目・無い項目は埋め込みのキーを使い、未知の操作名・同じキーの重複とあわせて main の欄に赤字で出す。
 - 重複は、同時に効きうる操作の間でだけ数える（操作ごとに効く範囲を持つ: `src/keybinds.rs` の `Scope`）。editor の PageUp と Snippets 窓の PageUp のように、同時に効かない操作は同じキーを持てる。
 - 修飾キー（Ctrl・Shift・Alt）は書いた物と押した物が完全に一致したときだけ効く（egui の `matches_exact`）。例外として、editor へ戻るキーと editor の page のキーは、書いたキーに Shift を足しても効く。

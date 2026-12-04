@@ -10,9 +10,10 @@ use std::{
 };
 
 mod console;
-mod dock;
+pub(crate) mod dock;
 pub(crate) use dock::arpeggiator_regression::run as arpeggiator_pane_regression;
 pub(crate) use dock::arpeggiator_visualizer_regression::run as arpeggiator_visualizers_regression;
+pub(crate) use dock::event_list_regression::run as event_list_regression;
 pub(crate) use dock::key_regression::run as keys_regression;
 pub(crate) use dock::lissajous_regression::run as lissajous_panes_regression;
 pub(crate) use dock::note_flow_regression::run as note_flow_panes_regression;
@@ -23,11 +24,15 @@ pub(crate) use dock::script_regression::run as dock_script_ui_regression;
 pub(crate) use dock::spectrogram_regression::run as spectrogram_panes_regression;
 pub(crate) use dock::spectrum_regression::run as spectrum_panes_regression;
 mod clip_panes;
+#[cfg(test)]
+pub(crate) use clip_panes::event_list_keys;
 mod dialog;
+mod global_keys;
 mod help;
 #[cfg(test)]
 mod lifecycle_tests;
 mod logs;
+mod mascot_playback;
 mod pane_inputs;
 #[cfg(test)]
 mod pane_load_tests;
@@ -41,6 +46,8 @@ mod settings;
 pub(crate) mod signal_graph;
 mod snippet_execution;
 mod startup;
+mod timeline_read;
+mod voicevox_pane;
 
 /// The main window's title.
 const TITLE: &str = "REPL Plugin Player";
@@ -75,6 +82,7 @@ pub fn run() -> Result<(), String> {
     if let Some(position) = main.position {
         viewport = viewport.with_position(position);
     }
+    let mascot_presence = mascot_playback::register_app();
     eframe::run_native(
         TITLE,
         eframe::NativeOptions {
@@ -92,6 +100,7 @@ pub fn run() -> Result<(), String> {
         }),
     )
     .map_err(|e| e.to_string())?;
+    drop(mascot_presence);
     // The new process takes the lock this one leaves.
     drop(instance);
     if crate::script_ui::take_restart_request() {
@@ -112,7 +121,9 @@ struct Editor {
     log_path: PathBuf,
     last_observation: Instant,
     performance: performance::Performance,
-    timeline: Option<serde_json::Value>,
+    timeline: Option<crate::timeline::Snapshot>,
+    projected: crate::timeline::snapshot::Projected,
+    mascot_playback: mascot_playback::Playback,
     signal_graph: Option<repl_extension_api::signal_graph::Graph>,
     /// When `timeline` was read.
     timeline_at: Instant,
@@ -169,6 +180,8 @@ impl Editor {
             last_observation: Instant::now(),
             performance: performance::Performance::default(),
             timeline: None,
+            projected: Default::default(),
+            mascot_playback: Default::default(),
             signal_graph: None,
             timeline_at: Instant::now(),
             timeline_error: String::new(),
@@ -208,31 +221,6 @@ impl Editor {
                 self.control = Some(control);
             }
             Err(error) => self.error = crate::i18n::render("f000", &[("error", error.to_string())]),
-        }
-    }
-    fn refresh_timeline(&mut self) {
-        if let Some(control) = &self.control {
-            let wants_graph = self.layout.extensions.iter().any(|name| {
-                name == crate::extension::SIGNAL_GRAPH
-                    || crate::extension::EFFECT_COMPARISONS.contains(&name.as_str())
-            });
-            match control.read_timeline_with_signal_graph(wants_graph) {
-                Ok(mut snapshot) => {
-                    self.signal_graph = snapshot
-                        .as_object_mut()
-                        .and_then(|snapshot| snapshot.remove("signalGraph"))
-                        .and_then(|graph| serde_json::from_value(graph).ok());
-                    self.timeline = Some(snapshot);
-                    self.timeline_at = Instant::now();
-                    self.timeline_error.clear();
-                }
-                Err(error) => {
-                    self.timeline = None;
-                    self.signal_graph = None;
-                    self.timeline_error = error;
-                }
-            }
-            self.follow_timeline();
         }
     }
     fn error(&mut self, stage: &str, error: String) {
@@ -276,6 +264,15 @@ impl Editor {
                 Ok(()) => crate::script_ui::queue_dialog(request.notice),
                 Err(error) => self.error(crate::i18n::t("stage_script"), error),
             }
+        }
+    }
+    /// Runs `request` now, or queues it behind the overlay when it can block for seconds.
+    fn run(&mut self, ctx: &egui::Context, request: crate::execution::Request) {
+        if self.snippet_execution.presents(&request) {
+            self.snippet_execution.queue(request);
+        } else {
+            let _ = self.execute(request);
+            self.write_browsed_cell(ctx);
         }
     }
     fn execute(&mut self, request: crate::execution::Request) -> Result<(), String> {
@@ -330,11 +327,7 @@ impl eframe::App for Editor {
             self.cancel_layout_preview();
         }
         if !closing && !self.layout_picker.active() && !crate::script_ui::choices::active() {
-            if self.script_editor.tab_to_editor(&ctx) {
-                self.pane_collapse.reveal_editor();
-            }
-            self.settings.shortcut(&ctx);
-            self.help.shortcut(&ctx, self.script_editor.snippets_open());
+            self.take_global_keys(&ctx);
             self.run_key_scripts(&ctx);
             self.run_queued(&ctx);
         }
@@ -426,6 +419,7 @@ impl eframe::App for Editor {
         ctx.request_repaint_after(Duration::from_millis(16));
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.mascot_playback.shut_down();
         self.main_window.unregister();
         self.cancel_layout_preview();
         if self.uses_auto_layout() {

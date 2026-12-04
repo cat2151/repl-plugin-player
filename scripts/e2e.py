@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "target/release/repl-plugin-player.exe"
 LOGS = Path(os.environ["LOCALAPPDATA"]) / "repl-plugin-player/logs"
 CASES = ["evolve-host", "evolve-protocol", "evolve", "evolve-timbre", "live-sequence", "cold", "sample", "rerun", "stop", "close", "syntax", "missing",
-         "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay", "note-flow-panes", "spectrum-panes", "lissajous-panes", "spectrogram-panes",
+         "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay", "note-flow-panes", "event-list", "step-sequencer", "step-sequencer-pane", "timeline-refresh", "mascot-pane", "voicevox-voice-pane", "spectrum-panes", "lissajous-panes", "spectrogram-panes",
          "syntax-sustain", "runtime-error", "stop-run", "timeline", "timeline-view", "piano-roll-cut-paste", "note-monitor", "scope", "partial-run", "snippets", "tutorials", "demo-play", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-timbre", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "scale-snap", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"]
 
 
@@ -87,10 +87,21 @@ def main():
             assert any(e["event"] == "cleanup" and e["details"]["result"]["ok"] for e in events), paths[0]
             calls = [e for e in events if e["event"] == "api"]
             note_on = [e for e in calls if e["details"]["call"]["api"] == "uapmd.sequencer.sendNoteOn"]
-            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "piano-roll-cut-paste", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
+            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "piano-roll-cut-paste", "step-sequencer", "step-sequencer-pane", "timeline-refresh", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
                 assert not note_on, f"{case}: unexpected NoteOn"
             elif case in ("tutorials", "demo-play", "easy", "browser-change", "evolve"):
                 pass  # Built-in snippets and lib playback may play notes however they are written.
+            elif case == "event-list":
+                # Auditions go through repl.midi.note; the Rust case counts them at the
+                # instrument's input (src/gui/dock/event_list_regression/audition.rs).
+                assert not note_on, paths[0]
+            elif case == "mascot-pane":
+                assert not note_on, paths[0]
+                assert any(e["event"] == "mascot_playback_verified" for e in events), paths[0]
+            elif case == "voicevox-voice-pane":
+                assert not note_on, paths[0]
+                assert any(e["event"] in ("voicevox_voice_pane_verified", "voicevox_voice_pane_skipped")
+                           for e in events), paths[0]
             elif case in ("stop-run", "timeline-view"):
                 assert len(note_on) == 2, paths[0]
             elif case == "scale-snap":
@@ -121,6 +132,14 @@ def main():
                 assert len(note_on) == 1, paths[0]
             if case == "note-flow-panes":
                 assert any(e["event"] == "note_flow_panes_verified" for e in events), paths[0]
+            if case == "event-list":
+                assert any(e["event"] == "event_list_verified" for e in events), paths[0]
+            if case == "step-sequencer":
+                assert any(e["event"] == "step_sequencer_verified" for e in events), paths[0]
+            if case == "step-sequencer-pane":
+                assert any(e["event"] == "step_sequencer_pane_verified" for e in events), paths[0]
+            if case == "timeline-refresh":
+                assert any(e["event"] == "timeline_refresh_verified" for e in events), paths[0]
             if case == "arpeggiator-pane":
                 assert any(e["event"] == "arpeggiator_pane_verified" for e in events), paths[0]
             if case == "arpeggiator-visualizers":
@@ -169,7 +188,9 @@ def main():
                                 f"{case}: patch cell stalled the UI: {cell_stall} ms"
             summary = next((e["details"] for e in events if e["event"] == "signal_check"),
                            cells[-1] if cells else {})
-            print(f"PASS {case}: {json.dumps(summary)} | stalls {stalls} | {paths[0]}", flush=True)
+            skipped = next((e["details"] for e in events if e["event"].endswith("_skipped")), None)
+            verdict = f"SKIP {case}: {json.dumps(skipped)}" if skipped else f"PASS {case}: {json.dumps(summary)}"
+            print(f"{verdict} | stalls {stalls} | {paths[0]}", flush=True)
 
 
 if __name__ == "__main__":

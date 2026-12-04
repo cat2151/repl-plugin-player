@@ -39,6 +39,7 @@ fn spectrum_observation_follows_the_audio_port_and_draws_latest_bins_on_hover() 
     let mut extensions = Extensions::default();
     let mut draw = |graph: &Graph, time, events| {
         let data = Frame {
+            step_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",
@@ -46,6 +47,7 @@ fn spectrum_observation_follows_the_audio_port_and_draws_latest_bins_on_hover() 
             clips: None,
             track_pitches: &[],
             signal_graph: Some(graph),
+            voicevox: None,
             audio_comparison: None,
         };
         frame(&ctx, time, events, |ui| {
@@ -201,6 +203,7 @@ fn audio_previews_share_a_marker_and_note_flow_uses_the_input_event_port() {
     let mut extensions = Extensions::default();
     let mut draw = |time, events| {
         let data = Frame {
+            step_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",
@@ -208,6 +211,7 @@ fn audio_previews_share_a_marker_and_note_flow_uses_the_input_event_port() {
             clips: None,
             track_pitches: &[],
             signal_graph: Some(&graph),
+            voicevox: None,
             audio_comparison: None,
         };
         frame(&ctx, time, events, |ui| {

@@ -41,7 +41,10 @@ public:
                     const auto velocity = type == 2 ? word & 127 : words[i + 1] >> 16;
                     const auto on = ((word >> 20) & 15) == 9 && velocity;
                     records[index].frame.store(frame + (ticks * rate + 15625) / 31250, std::memory_order_relaxed);
-                    records[index].message.store(((word >> 8) & 127) | (on ? 128 : 0), std::memory_order_relaxed);
+                    // Key, on, velocity in 7 bits, channel and group.
+                    const auto velocity7 = type == 2 ? velocity : velocity >> 9;
+                    records[index].message.store(((word >> 8) & 127) | (on ? 128 : 0) | (velocity7 << 8) |
+                        (((word >> 16) & 15) << 16) | (((word >> 24) & 15) << 20), std::memory_order_relaxed);
                     records[index].instance.store(instance, std::memory_order_relaxed);
                     records[index].ready.store(requested, std::memory_order_release);
                 } else overflow.fetch_add(1, std::memory_order_relaxed);

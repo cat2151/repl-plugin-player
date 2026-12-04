@@ -6,6 +6,8 @@ import subprocess
 import sys
 
 BASELINE = 'feaeb96d341328acaa33dac9f8ef9bcbe1cd3201b282b9e73d83cdf6cf420ff4'
+ENGINE_BASELINE = 'e70dae306bbd0587b35eacdd9ccb65fdf8d2bec315099479a9e63e6b65f1f1dc'
+ENGINE_RELOAD_BASELINE = '8e2be74fec30e27ded6067cac502668753707015281732b81d6d42ec44d580f4'
 HERE = Path(__file__).resolve().parent
 
 
@@ -76,7 +78,8 @@ def generate(source, output, node_header=None, engine_source=None):
     if engine_source is not None:
         engine_source = Path(engine_source).resolve()
         raw = engine_source.read_bytes().replace(b'\r\n', b'\n')
-        if hashlib.sha256(raw).hexdigest() != 'e70dae306bbd0587b35eacdd9ccb65fdf8d2bec315099479a9e63e6b65f1f1dc':
+        baseline = hashlib.sha256(raw).hexdigest()
+        if baseline not in (ENGINE_BASELINE, ENGINE_RELOAD_BASELINE):
             raise ValueError(f'{engine_source}: baseline SHA256 mismatch; inspect upstream change/fix')
         engine = raw.decode('utf-8')
         old = 'track.setProcessingGroup(instanceId, fb ? fb->group() : static_cast<uint8_t>(0xFF));'
@@ -87,12 +90,20 @@ def generate(source, output, node_header=None, engine_source=None):
             track.setProcessingGroup(instanceId, repl_dag::processingGroup(assigned, fb ? fb->group() : static_cast<uint8_t>(0xFF)));''')
         fields = '        UapmdFunctionBlockManager function_block_manager{};'
         setter = '                    t->setInstanceGroup(instanceId, group);'
-        erase = 'plugin_instances_.erase(instanceId);'
-        if engine.count(fields) != 1 or engine.count(setter) != 1 or engine.count(erase) != 2:
+        if engine.count(fields) != 1 or engine.count(setter) != 1:
             raise ValueError(f'{engine_source}: explicit group lifecycle anchors changed')
         engine = engine.replace(fields, fields + '\n        std::unordered_map<int32_t, uint8_t> explicit_group_assignments_;')
         engine = engine.replace(setter, setter + '\n                    explicit_group_assignments_[instanceId] = group;')
-        engine = engine.replace(erase, erase + '\n            explicit_group_assignments_.erase(instanceId);')
+        engine, erase_count = re.subn(r'^( +)plugin_instances_\.erase\(instanceId\);$',
+            r'\g<0>\n\1explicit_group_assignments_.erase(instanceId);', engine, flags=re.M)
+        if erase_count != 2:
+            raise ValueError(f'{engine_source}: expected two permanent instance removals')
+        if baseline == ENGINE_RELOAD_BASELINE:
+            discard = '                track->removeInstance(plugin.id);'
+            if engine.count(discard) != 1:
+                raise ValueError(f'{engine_source}: expected one removal of an unloaded instance')
+            engine = engine.replace(discard,
+                discard + '\n                impl->explicit_group_assignments_.erase(plugin.id);')
         engine = re.sub(r'#include "([^"\n]+)"',
             lambda m: f'#include "{(engine_source.parent / m[1]).resolve().as_posix()}"'
                 if (engine_source.parent / m[1]).is_file() else m[0], engine)

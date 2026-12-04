@@ -248,6 +248,8 @@ fn editor_frame(
             ..Default::default()
         },
         |ui| {
+            // `App::ui` takes the key before any pane.
+            editor.take_snippets_shortcut(ui.ctx());
             egui::CentralPanel::default().show(ui, |ui| {
                 assert!(editor.show(ui, code, true).is_none());
             });
