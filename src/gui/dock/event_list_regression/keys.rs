@@ -114,7 +114,7 @@ fn expect(harness: &Harness, rows: usize, keys: &str, at: At) -> Result<(), Stri
 
 /// Presses and releases `key` (as `keybinds.toml` names keys); a letter or `Space` also types
 /// its text, as a real keyboard does.
-pub(super) fn press(harness: &mut Harness, key: &str) -> Result<(), String> {
+pub(in crate::gui::dock) fn press(harness: &mut Harness, key: &str) -> Result<(), String> {
     let event =
         |pressed| crate::keybinds::key_event(key, pressed).ok_or(format!("{key} is no key"));
     let mut down = vec![event(true)?];
@@ -169,7 +169,7 @@ pub(super) fn cursor(harness: &Harness, _rows: usize) -> Result<Option<At>, Stri
 }
 
 /// The rows outlined as the cursor's, and the cursor's marks between rows.
-fn drawn(shape: &Shape, outlines: &mut Vec<Rect>, marks: &mut Vec<Rect>) {
+pub(in crate::gui::dock) fn drawn(shape: &Shape, outlines: &mut Vec<Rect>, marks: &mut Vec<Rect>) {
     match shape {
         Shape::Rect(rect) if rect.fill == CURSOR => marks.push(rect.rect),
         Shape::Rect(rect)

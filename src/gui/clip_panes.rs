@@ -37,6 +37,10 @@ pub(super) struct ClipPanes {
     ending: Option<transport::Ending>,
     /// What each step sequencer pane keeps between frames.
     pub(super) steps: HashMap<PaneKey, StepPane>,
+    /// The track and beat every open event list is to show, until the panes are next synced.
+    showing: Option<(String, f64)>,
+    /// The beat each event list puts its cursor on when it is next drawn.
+    reveals: HashMap<PaneKey, f64>,
 }
 
 impl ClipPanes {
@@ -72,14 +76,32 @@ impl ClipPanes {
         self.selections.get(key).map(String::as_str)
     }
 
+    /// Every open event list shows `track_id` with its cursor at `beat` from its next frame.
+    pub fn show_in_event_lists(&mut self, track_id: String, beat: f64) {
+        self.showing = Some((track_id, beat));
+    }
+
     pub fn sync(&mut self, layout: &Layout) {
-        if self.selections.is_empty() && self.saved.is_empty() {
+        let showing = self.showing.take();
+        if self.selections.is_empty() && self.saved.is_empty() && showing.is_none() {
             return;
         }
         let instances = layout.extension_instances();
+        if let Some((track_id, beat)) = showing {
+            let lists = instances
+                .iter()
+                .filter(|(name, _)| *name == crate::extension::EVENT_LIST);
+            for &(name, id) in lists {
+                let key = (name.to_owned(), id.map(str::to_owned));
+                self.saved.remove(&key);
+                self.selections.insert(key.clone(), track_id.clone());
+                self.reveals.insert(key, beat);
+            }
+        }
         let shown = |(name, id): &PaneKey| instances.contains(&(name.as_str(), id.as_deref()));
         self.selections.retain(|key, _| shown(key));
         self.saved.retain(|key, _| shown(key));
+        self.reveals.retain(|key, _| shown(key));
     }
 }
 
@@ -271,6 +293,7 @@ impl Editor {
             false => Vec::new(),
         };
         let elapsed = self.timeline_at.elapsed().as_secs_f64();
+        let reveal = self.clip_panes.reveals.remove(&key);
         let frame = Frame {
             step_sequencer: None,
             pattern_song: None,
@@ -294,6 +317,7 @@ impl Editor {
                 requests: &requests,
                 focus,
                 keys: &keys,
+                reveal,
             }),
         };
         ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));

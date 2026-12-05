@@ -125,6 +125,35 @@ fn notes_mode_has_no_paired_note_off_rows() {
     });
 }
 
+/// Rows: C4 on and off, then the NOOP that keeps the clip one measure long. Notes mode has
+/// no row for the NOOP and no beat row after the measure; Raw mode shows it.
+#[test]
+fn notes_mode_has_no_row_for_a_closing_noop() {
+    let at = |tick: u64, words: &[u32], off: Option<usize>| Event {
+        beat: tick as f64 / 480.0,
+        tick: Some(tick),
+        words: words.to_vec(),
+        length: off.map(|_| 0.5),
+        off,
+    };
+    let events = [
+        at(0, &[0x4090_3C00, 0xC800_0000], Some(1)),
+        at(240, &[0x4080_3C00, 0], None),
+        at(1920, &[0], None),
+    ];
+    with_events(&events, Some(0), &Cell::default(), |extensions, draw| {
+        let ctx = context();
+        let mut one = |events| frame(&ctx, 0.0, events, |ui| draw(ui, extensions));
+        click_first(&mut one);
+        let notes = one(vec![]);
+        // C4, then the beat rows 1:2 to 1:4.
+        let shown = &texts(&notes)[4..];
+        assert_eq!(shown, ["1:1:  0", "C4", "240", "100", "1:2", "1:3", "1:4"]);
+        press(&mut one, egui::Key::V, Modifiers::NONE);
+        assert_eq!(rows(&one(vec![])), 3);
+    });
+}
+
 /// Rows: CC1 three times, C4 on and off, CC1 then CC7. Notes mode folds each run of CCs
 /// into one row; `d` on a folded row removes every CC folded into it, and `m` moves them all.
 /// Raw mode shows each.

@@ -69,6 +69,7 @@ fn draw_pitch(pitch: u8, playhead: f64) -> (Vec<Shape>, f32) {
                 requests: &Cell::default(),
                 focus: eframe::egui::Id::NULL,
                 keys: &[],
+                reveal: None,
             }),
         };
         extensions.show("builtin/note-flow", ui, &data);

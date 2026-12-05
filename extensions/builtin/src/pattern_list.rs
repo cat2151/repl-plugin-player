@@ -1,11 +1,13 @@
 //! Pattern list: one row per track with its patterns, each drawn with its notes in its
 //! track's color. `+` makes a pattern holding one C4 on the row's track; a click on a pattern
-//! auditions it, and a drag carries it to the Song pane.
+//! auditions it, and a drag carries it to the Song pane. The buttons under the rows make
+//! containers: tracks holding an instrument; `×` removes an empty one.
 //! The looping pattern is drawn selected, and a line shows where the playhead is in each
-//! sounding pattern.
+//! sounding pattern. A click on a pattern also gives the pane focus, where the keys audition
+//! the pattern before or after the looping one and hand the focus to the Song ([`keys`]).
 use eframe::egui;
 use repl_extension_api::{
-    pattern_song::{Action, PatternSongPane},
+    pattern_song::{Action, ContainerKind, PatternSongPane},
     Frame,
 };
 
@@ -17,6 +19,7 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
         blank(ui);
         return;
     };
+    keys(ui, pane);
     egui::ScrollArea::vertical().show(ui, |ui| {
         for track in pane.tracks {
             ui.horizontal_wrapped(|ui| {
@@ -25,6 +28,14 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
                     push(
                         pane,
                         Action::Create {
+                            track_id: track.track_id.clone(),
+                        },
+                    );
+                }
+                if pane.removable.contains(&track.track_id) && ui.button("×").clicked() {
+                    push(
+                        pane,
+                        Action::RemoveContainer {
                             track_id: track.track_id.clone(),
                         },
                     );
@@ -53,11 +64,61 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
                     }
                     if response.clicked() {
                         push(pane, Action::Audition(pattern.id));
+                        ui.memory_mut(|memory| memory.request_focus(pane.focus));
                     }
                 }
             });
         }
+        ui.horizontal(|ui| {
+            for (label, kind) in [
+                ("+ Init Saw", ContainerKind::InitSaw),
+                ("+ Drum kit", ContainerKind::DrumKit),
+            ] {
+                if ui.button(label).clicked() {
+                    push(pane, Action::CreateContainer(kind));
+                }
+            }
+        });
     });
+}
+
+/// Keeps the pane's focus alive and sends the actions of this frame's keys: `next` and `prev`
+/// audition the pattern after or before the looping one in the order drawn, the first while
+/// none loops, and stop at the ends; `song` gives the Song focus. While the pane has focus,
+/// the vertical arrow keys stay with it.
+fn keys(ui: &mut egui::Ui, pane: &PatternSongPane) {
+    ui.interact(ui.max_rect(), pane.focus, egui::Sense::FOCUSABLE);
+    if ui.memory(|memory| memory.has_focus(pane.focus)) {
+        let filter = egui::EventFilter {
+            vertical_arrows: true,
+            ..Default::default()
+        };
+        ui.memory_mut(|memory| memory.set_focus_lock_filter(pane.focus, filter));
+    }
+    let drawn: Vec<u64> = (pane.tracks.iter())
+        .flat_map(|t| (pane.patterns.iter()).filter(move |p| p.track_id == t.track_id))
+        .map(|p| p.id)
+        .collect();
+    let last = drawn.len().saturating_sub(1);
+    let mut at = pane
+        .auditioning
+        .and_then(|a| drawn.iter().position(|&id| id == a));
+    for key in pane.keys {
+        let to = match (*key, at) {
+            ("song", _) => {
+                push(pane, Action::FocusSong);
+                continue;
+            }
+            ("next", Some(i)) => (i + 1).min(last),
+            ("prev", Some(i)) => i.saturating_sub(1),
+            ("next" | "prev", None) if !drawn.is_empty() => 0,
+            _ => continue,
+        };
+        if at != Some(to) {
+            push(pane, Action::Audition(drawn[to]));
+            at = Some(to);
+        }
+    }
 }
 
 /// The dragged pattern's name at the pointer, above every pane.

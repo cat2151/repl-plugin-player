@@ -8,7 +8,8 @@
 # Modifiers must match exactly: "Ctrl+Enter" does not fire on Ctrl+Shift+Enter.
 # Each table is where its commands listen. A key may be shared only by commands
 # that never listen at the same time: [global] meets every other table, and
-# focus_editor meets [snippets], [step_sequencer] and [event_list].
+# focus_editor meets [snippets], [step_sequencer], [event_list], [song] and
+# [pattern_list].
 
 # Across windows, taken before any pane, whatever has focus.
 [global]
@@ -109,6 +110,36 @@ event_list_raw = "R"
 event_list_delta = "T"
 event_list_again = "."
 event_list_undo = "Ctrl+Z"
+
+# In the Song pane while it has focus, on the cell of its cursor. Every key repeats
+# while held.
+[song]
+song_measure_next = ["L", "ArrowRight"]
+song_measure_prev = ["H", "ArrowLeft"]
+song_lane_next = ["J", "ArrowDown"]
+song_lane_prev = ["K", "ArrowUp"]
+# The pattern looping in the Pattern list.
+song_place = "F"
+# The placement over the cell, a measure or a lane at a time.
+song_move_right = "Ctrl+ArrowRight"
+song_move_left = "Ctrl+ArrowLeft"
+song_move_down = "Ctrl+ArrowDown"
+song_move_up = "Ctrl+ArrowUp"
+song_remove = "Delete"
+# As a right click does.
+song_comment = "Ctrl+/"
+# Auditions the placement's pattern and shows it in every open step sequencer.
+song_edit = "E"
+# Gives the Pattern list focus.
+song_candidates = "Escape"
+
+# In the Pattern list pane while it has focus. Next and previous audition the
+# pattern beside the looping one, in the order drawn.
+[pattern_list]
+pattern_list_next = ["J", "ArrowDown"]
+pattern_list_prev = ["K", "ArrowUp"]
+# Gives the Song pane focus, at its cursor.
+pattern_list_to_song = "F"
 
 # Keys that run a snippet file, as include(path) does; snippets/builtin/init.js
 # binds them at startup.

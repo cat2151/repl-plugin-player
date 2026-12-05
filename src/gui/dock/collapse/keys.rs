@@ -107,7 +107,8 @@ impl Panes<'_> {
         self.apply_widget_focus(ui, Some(tile));
     }
 
-    /// The editor, a step sequencer pane and an event list pane take the focus with their tile.
+    /// The editor, a step sequencer pane, an event list pane, the Song pane and the Pattern
+    /// list pane take the focus with their tile.
     fn apply_widget_focus(&self, ui: &egui::Ui, tile: Option<TileId>) {
         let group = tile.and_then(|tile| self.collapse.group(tile));
         let widget = group.and_then(|group| match group.active_pane.extension() {
@@ -118,6 +119,11 @@ impl Panes<'_> {
             }
             Some((view, id)) if view == crate::extension::EVENT_LIST => {
                 Some(crate::gui::clip_panes::event_list_keys::focus_id(view, id))
+            }
+            Some((view, id))
+                if view == crate::extension::SONG || view == crate::extension::PATTERN_LIST =>
+            {
+                Some(crate::gui::pattern_song::keys::focus_id(view, id))
             }
             _ => None,
         });

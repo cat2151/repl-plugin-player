@@ -12,7 +12,7 @@
 4. pattern list の「＋」で、選んだ track（= 入れ物）に、先頭の step に C4 を1つ置いた1小節の pattern を作り、そのまま試聴 clip を開く。「＋」でも pattern のクリックでも、開いている step sequencer はその track の1小節目を表示する。
 5. Pattern list と Song の pane は、`Extension` の flag と `Frame` の field を1つ（`pattern_song`）共有する。pane は action を積むだけで、app が描画の後に受け取り、timeline へは JS を1回 `control.eval` して書く（step sequencer と同じ経路。0051）。
 6. pattern を試聴している間は Song が作った clip を timeline から外し、Song の再生で戻す。Song の再生は試聴 clip も外す。
-7. 書き戻しのきっかけは timeline の読み込みとし、試聴 clip の `Arc<ClipData>` が前回と `ptr_eq` で違えば中身を作り直し、pattern と違うときだけ差し替える。
+7. 書き戻しのきっかけは timeline の読み込みとし、試聴 clip の `Arc<ClipData>` が前回と `ptr_eq` で違えば中身を作り直し、pattern と違うときだけ差し替える。Song の clip にも広げた（[0065](0065-song-clip-edits-written-back-to-pattern.md)）。
 8. 試聴 clip と Song の clip は、pattern の長さの tick に NOOP（`words: [0]`）を置いて終える。
 9. Song の clip の位置と長さは、timeline の今の tempo と sample rate から Rust で sample にして渡す。Song が timeline に載っている間に配置か tempo が変わると、その場で書き直す。
 

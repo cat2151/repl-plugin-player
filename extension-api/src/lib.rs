@@ -9,7 +9,7 @@
 //!    (`[lib]` with `test = false` and `doctest = false`), and depend on
 //!    `eframe.workspace = true` and `repl-extension-api = { path = "../../extension-api" }`.
 //!    The path counts from the junction (`extensions/<dll>/`), not from the repo's real place.
-//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v24() -> &'static [Extension]`,
+//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v25() -> &'static [Extension]`,
 //!    one [`Extension`] per pane. Panes of one DLL can share its statics.
 //! 4. Turn each pane `<dll>/<pane>` on in the settings (`Ctrl+,`), then restart the app.
 //! 5. Build and test in this repo without `-p` (`cargo build --release`, `cargo test --release`).
@@ -72,7 +72,7 @@ pub struct Extension {
 pub type List = fn() -> &'static [Extension];
 
 /// The symbol name of the [`List`] function.
-pub const LIST: &[u8] = b"repl_extensions_v24\0";
+pub const LIST: &[u8] = b"repl_extensions_v25\0";
 
 /// The `TypeId` of `egui::Context` in the build that links this crate. Every DLL exports
 /// it through this crate, so the app can compare it with its own before calling the DLL.

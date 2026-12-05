@@ -62,6 +62,14 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
     let mut cursor = (stored.and_then(|cursor| rows.to_shown(cursor)))
         .and_then(|cursor| resolve(cursor, &rows.at))
         .map(|cursor| rows.to_event(cursor));
+    // The app's beat replaces the kept cursor before this frame's keys move it.
+    let shown_by_app = clips.reveal.and_then(|beat| {
+        let first = resolve(Cursor::Gap(ticks(beat)), &rows.at)?;
+        Some(rows.to_event(first))
+    });
+    if shown_by_app.is_some() {
+        cursor = shown_by_app;
+    }
     let field_id = ui.scope_id().with("event-list-field");
     let text_id = ui.scope_id().with("event-list-field-text");
     let last_id = ui.scope_id().with("event-list-last-value");
@@ -191,7 +199,7 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
     }
     let selection = cursor::selection(anchor, cursor, &at);
     let revealed = ui.data_mut(|data| data.remove_temp::<bool>(switched_id));
-    let reveal = moved || opened || toggled || revealed.unwrap_or(false);
+    let reveal = moved || opened || toggled || shown_by_app.is_some() || revealed.unwrap_or(false);
     let playing = match clips.playing {
         true => playing_row(&rows.at, ticks(clips.playhead)),
         false => None,

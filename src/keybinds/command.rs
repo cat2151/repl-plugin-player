@@ -79,6 +79,22 @@ pub enum Command {
     EventDelta,
     EventAgain,
     EventUndo,
+    SongMeasureNext,
+    SongMeasurePrev,
+    SongLaneNext,
+    SongLanePrev,
+    SongPlace,
+    SongMoveRight,
+    SongMoveLeft,
+    SongMoveDown,
+    SongMoveUp,
+    SongRemove,
+    SongComment,
+    SongEdit,
+    SongCandidates,
+    PatternListNext,
+    PatternListPrev,
+    PatternListToSong,
 }
 
 /// Where a command's key is listened for. Two commands may share a key only when
@@ -99,6 +115,10 @@ pub(super) enum Scope {
     StepSequencer,
     /// While an event list pane has focus.
     EventList,
+    /// While the Song pane has focus.
+    Song,
+    /// While the Pattern list pane has focus.
+    PatternList,
 }
 
 impl Scope {
@@ -111,23 +131,31 @@ impl Scope {
             Self::ScriptWindow => "script_window",
             Self::StepSequencer => "step_sequencer",
             Self::EventList => "event_list",
+            Self::Song => "song",
+            Self::PatternList => "pattern_list",
         }
     }
 
-    pub(super) const TABLES: [&'static str; 6] = [
+    pub(super) const TABLES: [&'static str; 8] = [
         "global",
         "editor",
         "snippets",
         "script_window",
         "step_sequencer",
         "event_list",
+        "song",
+        "pattern_list",
     ];
 
     pub(super) fn overlaps(self, other: Self) -> bool {
         let outside = |a, b| a == Self::OutsideEditor && b == Self::SnippetWindow;
         // A pane with keys of its own is outside the editor.
-        let pane =
-            |a, b| matches!(a, Self::StepSequencer | Self::EventList) && b == Self::OutsideEditor;
+        let pane = |a, b| {
+            matches!(
+                a,
+                Self::StepSequencer | Self::EventList | Self::Song | Self::PatternList
+            ) && b == Self::OutsideEditor
+        };
         self == other
             || self == Self::Everywhere
             || other == Self::Everywhere
@@ -139,7 +167,7 @@ impl Scope {
 }
 
 impl Command {
-    pub(super) const ALL: [Self; 77] = [
+    pub(super) const ALL: [Self; 93] = [
         Self::RunCell,
         Self::RunLine,
         Self::PreviousCell,
@@ -217,6 +245,22 @@ impl Command {
         Self::EventDelta,
         Self::EventAgain,
         Self::EventUndo,
+        Self::SongMeasureNext,
+        Self::SongMeasurePrev,
+        Self::SongLaneNext,
+        Self::SongLanePrev,
+        Self::SongPlace,
+        Self::SongMoveRight,
+        Self::SongMoveLeft,
+        Self::SongMoveDown,
+        Self::SongMoveUp,
+        Self::SongRemove,
+        Self::SongComment,
+        Self::SongEdit,
+        Self::SongCandidates,
+        Self::PatternListNext,
+        Self::PatternListPrev,
+        Self::PatternListToSong,
     ];
 
     /// The step sequencer's commands, which listen while its pane has focus.
@@ -242,6 +286,30 @@ impl Command {
         Self::StepStop,
         Self::StepCancel,
         Self::StepUndo,
+    ];
+
+    /// The Song pane's commands, which listen while its pane has focus.
+    pub const SONG: [Self; 13] = [
+        Self::SongMeasureNext,
+        Self::SongMeasurePrev,
+        Self::SongLaneNext,
+        Self::SongLanePrev,
+        Self::SongPlace,
+        Self::SongMoveRight,
+        Self::SongMoveLeft,
+        Self::SongMoveDown,
+        Self::SongMoveUp,
+        Self::SongRemove,
+        Self::SongComment,
+        Self::SongEdit,
+        Self::SongCandidates,
+    ];
+
+    /// The Pattern list pane's commands, which listen while its pane has focus.
+    pub const PATTERN_LIST: [Self; 3] = [
+        Self::PatternListNext,
+        Self::PatternListPrev,
+        Self::PatternListToSong,
     ];
 
     pub(super) fn scope(self) -> Scope {
@@ -272,6 +340,8 @@ impl Command {
             // Taken with `help`, before the pane's own keys.
             Self::StepHelp => Scope::StepSequencer,
             _ if Self::STEP_SEQUENCER.contains(&self) => Scope::StepSequencer,
+            _ if Self::SONG.contains(&self) => Scope::Song,
+            _ if Self::PATTERN_LIST.contains(&self) => Scope::PatternList,
             _ => Scope::EventList,
         }
     }
@@ -356,6 +426,22 @@ impl Command {
             Self::EventDelta => "event_list_delta",
             Self::EventAgain => "event_list_again",
             Self::EventUndo => "event_list_undo",
+            Self::SongMeasureNext => "song_measure_next",
+            Self::SongMeasurePrev => "song_measure_prev",
+            Self::SongLaneNext => "song_lane_next",
+            Self::SongLanePrev => "song_lane_prev",
+            Self::SongPlace => "song_place",
+            Self::SongMoveRight => "song_move_right",
+            Self::SongMoveLeft => "song_move_left",
+            Self::SongMoveDown => "song_move_down",
+            Self::SongMoveUp => "song_move_up",
+            Self::SongRemove => "song_remove",
+            Self::SongComment => "song_comment",
+            Self::SongEdit => "song_edit",
+            Self::SongCandidates => "song_candidates",
+            Self::PatternListNext => "pattern_list_next",
+            Self::PatternListPrev => "pattern_list_prev",
+            Self::PatternListToSong => "pattern_list_to_song",
         }
     }
 }

@@ -7,3 +7,10 @@
 - テンポの変化点がある project で Song を再生すると、置いた小節と鳴る位置がずれるかもしれない（確かめていない）
 - snippet `try-pattern-song` を通さずに Pattern list を開くと、音色の無い track の「+」で作った pattern は無音（演奏位置の線は動く）
 - 試聴中の pattern をゴミ箱で消すと、音は止まるが再生は止まらず、無音の loop が回り続ける
+- Pattern list の `+ Drum kit` を押すと、画面が約0.7秒止まる（sforzando と kit の読み込みが UI の thread で走る。起動して初めてはもっと長いかもしれない）
+- step sequencer で空の入れ物の track を選んだまま Pattern list の `×` でその入れ物を消すと、step sequencer の表示がおかしくなるかもしれない（確かめていない）
+- Song の再生中に Event List で Song の clip を編集すると、同じ pattern を置いた他の小節の音を書き換えるときに、その track で鳴っている音が一瞬切れるかもしれない（確かめていない）
+- Song の最後の配置を右クリックで鳴らなくすると、Song の loop がその手前の配置の終わりで折り返し、鳴らない小節の分の休みが入らない（確かめていない）
+- Song で、既にある配置の先頭の小節へ pattern をドロップすると、cat-smf-editor のように置き換わらず「同じlaneで配置が重なっています」が出て何も変わらない
+- Song の小節番号で A-B repeat を指定したまま範囲の外の配置をクリックして鳴らすと、範囲の終わりで戻らずに先へ流れ続けるかもしれない（確かめていない）
+- Song の小節番号に A-B repeat の範囲が描かれているのに、Event List の repeat を指定・解除した後は、別の範囲を繰り返したり Song 全体を流したりする（timeline の loop は1つで、後から指定した方が勝つ。確かめていない）

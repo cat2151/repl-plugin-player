@@ -108,7 +108,7 @@ impl Editor {
                 // The audition clip is there before a step sequencer opened with it selects.
                 self.replace_requested_pattern_song();
                 if crate::script_ui::take_pattern_song_play() {
-                    self.play_song();
+                    self.play_song(1);
                 }
                 self.open_extension_requests(&mut layout);
                 if let Some(name) = crate::script_ui::take_shown_pane() {

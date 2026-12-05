@@ -29,6 +29,7 @@ impl Editor {
             }
             self.follow_timeline();
             self.write_back_pattern();
+            self.write_back_song();
             self.follow_song_tempo();
         }
     }

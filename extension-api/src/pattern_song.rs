@@ -2,6 +2,7 @@
 //! The app holds the patterns and the Song and writes the timeline; the panes draw them and
 //! turn clicks and drops into [`Action`]s.
 use crate::clips::Track;
+use eframe::egui;
 use std::cell::Cell;
 
 /// One pattern as the panes list it.
@@ -40,6 +41,8 @@ pub struct PlacementEntry {
     pub measure: u32,
     /// How many measures it covers.
     pub measures: u32,
+    /// Commented out: drawn faint and not played.
+    pub disabled: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +62,8 @@ pub enum Action {
     },
     /// Take the placement out of the Song.
     Remove(u64),
+    /// Comment the placement out so it does not play, or back in.
+    ToggleComment(u64),
     /// Move the placement to start at the one-based measure of the lane, unless it overlaps
     /// another placement there.
     Move {
@@ -69,12 +74,47 @@ pub enum Action {
     /// Delete the pattern and every placement of it.
     DeletePattern(u64),
     AddLane,
-    /// Write the Song to the timeline and play it from the start.
-    PlaySong,
+    /// A new track at the end holding the kind's instrument, for patterns to sound on.
+    CreateContainer(ContainerKind),
+    /// Remove the track, one of [`PatternSongPane::removable`], and its instrument.
+    RemoveContainer {
+        track_id: String,
+    },
+    /// Write the Song to the timeline and play it from the one-based measure.
+    PlaySong {
+        measure: u32,
+        /// The pattern every open Event List then shows: its track, at `measure`.
+        show: Option<u64>,
+    },
+    /// Stop the Song playing; its clips stay on the timeline for the next [`Action::PlaySong`].
+    StopSong,
+    /// Repeat the one-based measures `a` to `b`, both included, and play the Song from `a`.
+    SetRepeat {
+        a: u32,
+        b: u32,
+    },
+    /// Repeat the whole Song again, playing on where it is.
+    ClearRepeat,
+    /// Give the open Pattern list pane focus.
+    FocusPatternList,
+    /// Give the open Song pane focus, where its cursor is.
+    FocusSong,
+}
+
+/// What a new container sounds like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContainerKind {
+    /// Surge XT's Init Saw.
+    InitSaw,
+    /// A sforzando drum kit.
+    DrumKit,
 }
 
 pub struct PatternSongPane<'a> {
     pub tracks: &'a [Track],
+    /// The tracks whose rows offer removal: the empty containers, which hold no pattern and
+    /// no clip, while another row is left.
+    pub removable: &'a [String],
     /// In the order they were made.
     pub patterns: &'a [PatternEntry],
     /// The pattern looping now.
@@ -83,8 +123,17 @@ pub struct PatternSongPane<'a> {
     pub lanes: &'a [LaneEntry],
     pub placements: &'a [PlacementEntry],
     /// Where the playhead is while the Song plays, in measures from the Song's start: 0.5 is
-    /// the middle of measure 1.
+    /// the middle of measure 1. `None` while nothing plays and while a pattern is auditioned.
     pub playing_at: Option<f32>,
+    /// The one-based measures repeated, both included: [`Action::SetRepeat`]'s.
+    pub repeat: Option<(u32, u32)>,
     /// The DLL adds its actions of this frame.
     pub actions: &'a Cell<Vec<Action>>,
+    /// The id the pane's focus is on.
+    pub focus: egui::Id,
+    /// The actions of the pane's keys of `keybinds.toml` pressed this frame while it had
+    /// focus, by name, in the order pressed.
+    pub keys: &'a [&'a str],
+    /// Why the Song's last place, move or removal failed, translated, until one succeeds.
+    pub error: Option<&'a str>,
 }

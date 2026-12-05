@@ -25,10 +25,10 @@ mod step_sequencer;
 mod track_scales;
 mod voicevox;
 
-const _: List = repl_extensions_v24;
+const _: List = repl_extensions_v25;
 
 #[no_mangle]
-pub fn repl_extensions_v24() -> &'static [Extension] {
+pub fn repl_extensions_v25() -> &'static [Extension] {
     &[
         Extension {
             name: "keyboard",

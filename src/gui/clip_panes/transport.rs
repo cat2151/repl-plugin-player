@@ -58,7 +58,26 @@ impl Editor {
         }
     }
 
+    /// Stops the timeline's playback, if it plays; a failure is shown under `stage`.
+    pub(in crate::gui) fn stop_playback(&mut self, stage: &str) {
+        self.eval_playback_in(json!({"action": "stop"}), stage);
+    }
+
+    /// Loops the timeline from the first to the second of `range` in seconds, or nothing
+    /// without it; a failure is shown under `stage`.
+    pub(in crate::gui) fn set_loop(&mut self, range: Option<(f64, f64)>, stage: &str) {
+        let args = match range {
+            Some((start, end)) => json!({"action": "repeat", "start": start, "end": end}),
+            None => json!({"action": "clearRepeat"}),
+        };
+        self.eval_playback_in(args, stage);
+    }
+
     fn eval_playback(&mut self, args: serde_json::Value) {
+        self.eval_playback_in(args, crate::i18n::t("pane_event_list"));
+    }
+
+    fn eval_playback_in(&mut self, args: serde_json::Value, stage: &str) {
         let result = match (self.control.as_mut(), PLAY.text()) {
             (None, _) => Err(crate::i18n::t("m061").to_owned()),
             (_, Err(error)) => Err(error),
@@ -67,7 +86,7 @@ impl Editor {
             }
         };
         if let Err(error) = result {
-            self.error(crate::i18n::t("pane_event_list"), error);
+            self.error(stage, error);
         }
     }
 }

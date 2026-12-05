@@ -1,6 +1,8 @@
 //! The Pattern list and Song panes (ADR 0062). The patterns and the Song live here, in
 //! memory; a click loops one pattern alone as a clip on its track, the existing editors edit
 //! that clip, and each timeline read takes the clip's changed events back into the pattern.
+mod action;
+pub(super) mod keys;
 mod playing;
 mod song;
 
@@ -9,10 +11,11 @@ use crate::{
     resources::Source,
     timeline::{projection::View, snapshot::ClipData},
 };
+use eframe::egui;
 use pattern_song::{Collection, Event, MEASURE_TICKS, TICKS_PER_BEAT};
 use repl_extension_api::{pattern_song as api, Frame};
 use serde_json::{json, Value};
-use std::{cell::Cell, sync::Arc};
+use std::{cell::Cell, collections::HashMap, sync::Arc};
 
 static AUDITION: Source = Source::new(
     "src/pattern-audition.js",
@@ -22,6 +25,10 @@ static REMOVE: Source = Source::new(
     "src/pattern-remove.js",
     include_str!("../pattern-remove.js"),
 );
+static CONTAINER: Source = Source::new(
+    "src/pattern-container.js",
+    include_str!("../pattern-container.js"),
+);
 
 const STAGE: &str = "Pattern list";
 
@@ -30,6 +37,12 @@ pub(super) struct PatternSong {
     pub(super) audition: Option<Audition>,
     /// The clips the Song wrote, while they are on the timeline.
     pub(super) song: Option<song::Written>,
+    /// The focus id of each pane, by name, as last drawn, with the pass it was drawn in.
+    drawn: HashMap<String, (egui::Id, u64)>,
+    /// The locale key of why the Song's last place, move or removal failed.
+    error: Option<&'static str>,
+    /// The one-based measures the Song repeats, both included, in place of the whole Song.
+    pub(super) repeat: Option<(u32, u32)>,
 }
 
 impl Default for PatternSong {
@@ -41,6 +54,21 @@ impl Default for PatternSong {
             collection,
             audition: None,
             song: None,
+            drawn: HashMap::new(),
+            error: None,
+            repeat: None,
+        }
+    }
+}
+
+impl PatternSong {
+    /// Gives focus to the pane `name` when it was drawn in this pass or the one before; a
+    /// closed pane takes nothing, and the focus stays.
+    fn focus_pane(&self, ctx: &egui::Context, name: &str) {
+        let pass = ctx.cumulative_pass_nr();
+        let drawn = self.drawn.get(name).filter(|(_, at)| at + 1 >= pass);
+        if let Some(&(id, _)) = drawn {
+            ctx.memory_mut(|memory| memory.request_focus(id));
         }
     }
 }
@@ -68,6 +96,15 @@ fn clip_events(midi: &Value) -> Vec<Event> {
                     .collect(),
             })
         })
+        .collect()
+}
+
+/// `events` as a clip's events, ended by the NOOP at `length` that keeps the clip a pattern
+/// long when an editor's write shrinks it to its last event.
+fn clip_json(events: &[Event], length: u64) -> Vec<Value> {
+    (events.iter())
+        .map(|e| json!({"tick": e.tick, "words": e.words}))
+        .chain([json!({"tick": length, "words": [0]})])
         .collect()
 }
 
@@ -126,16 +163,12 @@ impl Editor {
         let Some(p) = self.pattern_song.collection.pattern(pattern) else {
             return;
         };
-        let mut events: Vec<Value> = (p.events.iter())
-            .map(|e| json!({"tick": e.tick, "words": e.words}))
-            .collect();
-        // Keeps the clip a pattern long when an editor's write shrinks it to its last event.
-        events.push(json!({"tick": p.length(), "words": [0]}));
+        let events = clip_json(&p.events, p.length());
         // The Song's clips go too: the pattern sounds alone.
-        let song = self.pattern_song.song.iter().flat_map(|s| &s.clip_ids);
+        let song = self.pattern_song.song.iter().flat_map(|s| &s.clips);
         let remove: Vec<&str> = (self.pattern_song.audition.iter())
             .map(|a| a.clip_id.as_str())
-            .chain(song.map(String::as_str))
+            .chain(song.map(|c| c.id.as_str()))
             .collect();
         let args = json!({"trackId": p.container, "events": events, "ticks": p.length(),
             "remove": remove});
@@ -237,25 +270,36 @@ impl Editor {
                     pattern: p.pattern,
                     measure: p.measure,
                     measures: pattern.meters.len() as u32,
+                    disabled: p.disabled,
                 })
             })
             .collect();
+        let removable = removable(&tracks, view, collection);
         let actions = Cell::default();
+        let focus = keys::focus_id(name, id);
+        let pass = ui.ctx().cumulative_pass_nr();
+        (self.pattern_song.drawn).insert(name.to_owned(), (focus, pass));
+        let keys = keys::take(ui, name, focus);
         let frame = Frame {
             pattern_song: Some(api::PatternSongPane {
                 tracks: &tracks,
+                removable: &removable,
                 patterns: &patterns,
                 auditioning: self.pattern_song.audition.as_ref().map(|a| a.pattern),
                 lanes: &lanes,
                 placements: &placements,
                 playing_at: playing.measure,
+                repeat: self.pattern_song.repeat,
                 actions: &actions,
+                focus,
+                keys: &keys,
+                error: self.pattern_song.error.map(crate::i18n::t),
             }),
             ..frame
         };
         ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));
         for action in actions.take() {
-            self.pattern_song_action(action);
+            self.pattern_song_action(ui.ctx(), action);
         }
     }
 
@@ -276,55 +320,38 @@ impl Editor {
         }
     }
 
-    fn pattern_song_action(&mut self, action: api::Action) {
-        let collection = &mut self.pattern_song.collection;
-        match action {
-            api::Action::Create { track_id } => {
-                let pattern = collection.create_pattern(&track_id);
-                let _ = collection.set_events(pattern, first_note());
-                self.open_pattern(pattern);
-            }
-            api::Action::Audition(pattern) => self.open_pattern(pattern),
-            api::Action::AddLane => {
-                collection.add_lane();
-            }
-            api::Action::Place {
-                pattern,
-                lane,
-                measure,
-            } => {
-                // An overlapping drop places nothing.
-                if collection.place(lane, measure, pattern).is_ok() {
-                    self.rewrite_song();
-                }
-            }
-            api::Action::Remove(placement) => {
-                if collection.remove(placement).is_ok() {
-                    self.rewrite_song();
-                }
-            }
-            api::Action::Move {
-                placement,
-                lane,
-                measure,
-            } => {
-                // A move onto another placement, or where it is, moves nothing.
-                if collection.move_placement(placement, lane, measure) == Ok(true) {
-                    self.rewrite_song();
-                }
-            }
-            api::Action::DeletePattern(pattern) => {
-                if collection.delete_pattern(pattern).is_ok() {
-                    let audition = self.pattern_song.audition.as_ref();
-                    if audition.is_some_and(|a| a.pattern == pattern) {
-                        self.end_audition();
-                    }
-                    self.rewrite_song();
-                }
-            }
-            api::Action::PlaySong => self.play_song(),
-        }
+    /// Shows the track of `pattern` in every open event list, with the cursor at the start of
+    /// the one-based Song `measure`.
+    fn show_in_event_lists(&mut self, pattern: u64, measure: u32) {
+        let Some(p) = self.pattern_song.collection.pattern(pattern) else {
+            return;
+        };
+        let tick = u64::from(measure.max(1) - 1) * MEASURE_TICKS;
+        let beat = tick as f64 / TICKS_PER_BEAT as f64;
+        self.clip_panes
+            .show_in_event_lists(p.container.clone(), beat);
     }
+}
+
+/// The rows' tracks with no pattern and no clip on the timeline, while there are two rows or
+/// more: the last row stays.
+fn removable(
+    tracks: &[repl_extension_api::clips::Track],
+    view: Option<&View>,
+    collection: &Collection,
+) -> Vec<String> {
+    if tracks.len() < 2 {
+        return Vec::new();
+    }
+    let clipped = |id: &str| {
+        (view.into_iter().flat_map(|v| &v.tracks)).any(|t| t.id == id && !t.clips.is_empty())
+    };
+    let patterned = |id: &str| collection.patterns.iter().any(|p| p.container == id);
+    (tracks.iter())
+        .map(|t| &t.track_id)
+        .filter(|id| !clipped(id) && !patterned(id))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]

@@ -36,6 +36,7 @@ impl PatternSong {
             return Playing::default();
         }
         let patterns = (collection.placements.iter())
+            .filter(|placement| !placement.disabled)
             .filter_map(|placement| {
                 let pattern = collection.pattern(placement.pattern)?;
                 let start = u64::from(placement.measure - 1) * MEASURE_TICKS;
@@ -82,6 +83,15 @@ mod tests {
         assert_eq!(at.patterns, [(second, 0.25)]);
         // Measure 2 has no placement.
         assert_eq!(song.playing(MEASURE_TICKS).patterns, []);
+    }
+
+    #[test]
+    fn a_commented_out_placement_does_not_play() {
+        let mut song = song();
+        song.song = Some(super::super::song::Written::empty());
+        let placement = song.collection.placements[1].id;
+        song.collection.toggle_comment(placement).unwrap();
+        assert_eq!(song.playing(2 * MEASURE_TICKS).patterns, []);
     }
 
     #[test]

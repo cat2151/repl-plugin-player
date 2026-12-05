@@ -69,12 +69,15 @@ pub struct Placement {
     /// One-based Song measure.
     pub measure: u32,
     pub pattern: u64,
+    /// Commented out: kept and occupying its cells, but not rendered.
+    pub disabled: bool,
 }
 
 /// One placement expanded into the clip that sounds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rendered {
     pub placement: u64,
+    pub pattern: u64,
     pub track_id: String,
     pub start_tick: u64,
     pub length_ticks: u64,
@@ -154,7 +157,7 @@ impl Collection {
 
     pub fn add_lane(&mut self) -> u64 {
         let id = self.take_id();
-        let name = format!("Lane {}", self.lanes.len() + 1);
+        let name = (self.lanes.len() + 1).to_string();
         self.lanes.push(Lane { id, name });
         id
     }
@@ -208,6 +211,7 @@ impl Collection {
             lane,
             measure,
             pattern,
+            disabled: false,
         });
         self.keep_last_lane_empty();
         Ok(id)
@@ -220,6 +224,15 @@ impl Collection {
             .position(|p| p.id == placement)
             .ok_or(Error::UnknownPlacement)?;
         self.placements.remove(index);
+        Ok(())
+    }
+
+    /// Comments the placement out, or back in.
+    pub fn toggle_comment(&mut self, placement: u64) -> Result<(), Error> {
+        let p = (self.placements.iter_mut())
+            .find(|p| p.id == placement)
+            .ok_or(Error::UnknownPlacement)?;
+        p.disabled = !p.disabled;
         Ok(())
     }
 
@@ -254,14 +267,15 @@ impl Collection {
         Ok(())
     }
 
-    /// One clip per placement, in placement order.
+    /// One clip per placement not commented out, in placement order.
     pub fn render(&self) -> Vec<Rendered> {
-        self.placements
-            .iter()
+        (self.placements.iter())
+            .filter(|placement| !placement.disabled)
             .filter_map(|placement| {
                 let p = self.pattern(placement.pattern)?;
                 Some(Rendered {
                     placement: placement.id,
+                    pattern: p.id,
                     track_id: p.container.clone(),
                     start_tick: u64::from(placement.measure - 1) * MEASURE_TICKS,
                     length_ticks: p.length(),

@@ -62,6 +62,8 @@ fn a_placement_on_the_last_lane_adds_an_empty_lane_below() {
     let new_last = c.lanes[2].id;
     c.move_placement(placement, new_last, 3).unwrap();
     assert_eq!(c.lanes.len(), 4);
+    let names: Vec<_> = c.lanes.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["1", "2", "3", "4"]);
     // A rejected drop adds nothing.
     assert_eq!(c.place(new_last, 3, b), Err(Error::Overlap));
     assert_eq!(c.lanes.len(), 4);
@@ -143,6 +145,30 @@ fn removing_a_placement_frees_its_measures() {
 }
 
 #[test]
+fn a_commented_out_placement_is_not_rendered_until_commented_back_in() {
+    let (mut c, [a, b], [l1, l2]) = song();
+    let kept = c.place(l1, 1, a).unwrap();
+    let out = c.place(l2, 1, b).unwrap();
+    c.toggle_comment(out).unwrap();
+    assert!(c.placements.iter().any(|p| p.id == out && p.disabled));
+    let rendered = |c: &Collection| c.render().iter().map(|r| r.placement).collect::<Vec<_>>();
+    assert_eq!(rendered(&c), [kept]);
+    c.toggle_comment(out).unwrap();
+    assert_eq!(rendered(&c), [kept, out]);
+    assert_eq!(c.toggle_comment(999), Err(Error::UnknownPlacement));
+}
+
+#[test]
+fn a_commented_out_placement_still_occupies_its_measures() {
+    let (mut c, [a, b], [lane, _]) = song();
+    let placement = c.place(lane, 1, a).unwrap();
+    c.toggle_comment(placement).unwrap();
+    assert_eq!(c.place(lane, 1, b), Err(Error::Overlap));
+    let other = c.place(lane, 2, b).unwrap();
+    assert_eq!(c.move_placement(other, lane, 1), Err(Error::Overlap));
+}
+
+#[test]
 fn render_puts_each_placement_at_its_measure_with_the_pattern_events() {
     let (mut c, [a, b], [l1, l2]) = song();
     let notes = vec![ev(0, on2(60)), ev(120, off2(60))];
@@ -154,6 +180,7 @@ fn render_puts_each_placement_at_its_measure_with_the_pattern_events() {
         vec![
             Rendered {
                 placement: pa,
+                pattern: a,
                 track_id: "track_0".into(),
                 start_tick: 2 * BAR,
                 length_ticks: BAR,
@@ -161,6 +188,7 @@ fn render_puts_each_placement_at_its_measure_with_the_pattern_events() {
             },
             Rendered {
                 placement: pb,
+                pattern: b,
                 track_id: "track_1".into(),
                 start_tick: 0,
                 length_ticks: BAR,

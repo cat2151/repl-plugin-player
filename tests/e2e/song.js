@@ -42,6 +42,27 @@ uapmd.timeline.getClips(e2e.trackId(0)).map(clip => clip.clipId)
     repl.stepSequencer.state('song-e2e').error ?? 'none';
 }
 
+// %% open steps on track 1
+{
+    // A step sequencer pane away from track 0, where the Song's `E` is to bring it.
+    repl.ui.enableExtension('builtin/step-sequencer');
+    repl.ui.openExtension('builtin/step-sequencer', 'song-steps', {trackId: e2e.trackId(1), measure: 1});
+    e2e.trackId(1);
+}
+
+// %% song-steps track
+{
+    // The index of the track the pane `song-steps` shows, or -1.
+    const shown = repl.stepSequencer.state('song-steps').trackId;
+    [0, 1].findIndex(track => e2e.trackId(track) === shown);
+}
+
+// %% close steps
+{
+    repl.ui.closeExtension('builtin/step-sequencer', 'song-steps');
+    'closed';
+}
+
 // %% trace the plugin input
 {
     // The trace starts with the audio stopped; the Song's play starts it again.
@@ -109,4 +130,45 @@ uapmd.timeline.getClips(e2e.trackId(0)).map(clip => clip.clipId)
     const held = repl.test.notes();
     e2e.assert(held.length === 0, `Track 0 holds ${JSON.stringify(held)} again`);
     held;
+}
+
+// %% playhead seconds
+uapmd.timeline.getState().playheadSamples / uapmd.sequencer.getSampleRate()
+
+// %% is playing
+uapmd.timeline.getState().isPlaying
+
+// %% loop state
+{
+    const {isPlaying, loopEnabled, loopStartSamples, loopEndSamples, playheadSamples, tempo} =
+        uapmd.timeline.getState();
+    ({isPlaying, loopEnabled, loopStartSamples, loopEndSamples, playheadSamples, tempo,
+        rate: uapmd.sequencer.getSampleRate()});
+}
+
+// %% tempo 150
+{
+    uapmd.timeline.setTempo(150);
+    uapmd.timeline.getState().tempo;
+}
+
+// %% tempo 120
+{
+    uapmd.timeline.setTempo(120);
+    uapmd.timeline.getState().tempo;
+}
+
+// %% note-on seconds
+{
+    // `[seconds since the trace started, pitch]` of each Note On at the instrument.
+    const rate = uapmd.sequencer.getSampleRate();
+    e2e.trace().events.filter(e => e.on && e.instance === e2e.instrument())
+        .map(e => [e.frame / rate, e.note]);
+}
+
+// %% track 0 clip pitches
+{
+    // `{clipId: [pitch of each note]}` of track 0's MIDI clips.
+    Object.fromEntries(e2e.clips(0).filter(clip => clip.midi)
+        .map(clip => [clip.clipId, e2e.notes(clip.midi.events).map(note => note.pitch)]));
 }

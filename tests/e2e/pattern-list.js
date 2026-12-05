@@ -77,3 +77,50 @@
 
 // %% C4 note-ons
 e2e.trace().events.filter(e => e.on && e.note === 60 && e.instance === e2e.instrument()).length
+
+// %% track ids
+uapmd.sequencer.getTrackInfos().map(t => t.trackId)
+
+// %% instrument of
+({track}) => include('builtin/lib/plugins.js').instrumentOn(track)
+
+// %% C4 note-ons of
+({instance}) => e2e.trace().events.filter(e => e.on && e.note === 60 && e.instance === instance).length
+
+// %% master peak of
+({track}) => {
+    // The master output's peak over 2 s with every other track's plugins bypassed, which
+    // come back as they were.
+    const {sequencer} = uapmd;
+    const others = sequencer.getTrackInfos().filter((_, i) => i !== track)
+        .flatMap(t => t.nodes).filter(n => n.instanceId >= 0)
+        .map(n => ({id: n.instanceId, bypassed: sequencer.isPluginBypassed(n.instanceId)}));
+    for (const {id} of others) sequencer.setPluginBypassed(id, true);
+    try {
+        return e2e.observe(2000).peak;
+    } finally {
+        for (const {id, bypassed} of others) sequencer.setPluginBypassed(id, bypassed);
+    }
+}
+
+// %% instruments
+{
+    // Each track's id, the instance of its instrument and its number of clips.
+    const plugins = include('builtin/lib/plugins.js');
+    uapmd.sequencer.getTrackInfos().map((t, i) =>
+        [t.trackId, plugins.instrumentOn(i), uapmd.timeline.getClips(t.trackId).length]);
+}
+
+// %% put a clip on
+({trackId}) => {
+    const clipId = uapmd.timeline.createEmptyMidiClip(trackId, 0, 480, 120);
+    e2e.assert(clipId, `could not put a clip on ${trackId}`);
+    return clipId;
+}
+
+// %% clear the clips of
+({trackId}) => {
+    for (const clip of uapmd.timeline.getClips(trackId))
+        e2e.assert(uapmd.timeline.removeClip(clip.clipId), `could not remove ${clip.clipId}`);
+    return uapmd.timeline.getClips(trackId).length;
+}

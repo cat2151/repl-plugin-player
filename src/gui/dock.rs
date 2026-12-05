@@ -36,6 +36,8 @@ mod script;
 mod script_layout;
 pub(crate) mod script_regression;
 mod show_pane;
+#[cfg(test)]
+mod song_keys_tests;
 pub(crate) mod song_regression;
 pub(crate) mod spectrogram_regression;
 pub(crate) mod spectrum_regression;

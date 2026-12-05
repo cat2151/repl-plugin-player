@@ -1,5 +1,5 @@
 //! The rows the list shows: every event in Raw mode. In Notes mode, none of the note-offs
-//! paired with a note-on, one row for each run of other events between note-ons so that a
+//! paired with a note-on nor of the NOOPs that keep a clip's length, one row for each run of other events between note-ons so that a
 //! stream of controllers does not bury them, and a row for each beat up to the last event's
 //! whose start has no row, one for a whole measure with none, as cat-smf-editor's note view.
 use super::cells::note_on;
@@ -27,19 +27,22 @@ pub struct Rows {
 impl Rows {
     /// The rows of `events` at timeline ticks `at` in Raw (`raw`) or Notes mode.
     pub fn new(events: &[Event], at: &[i64], raw: bool, meter: &Meter) -> Self {
-        let mut paired = vec![false; events.len()];
+        let mut skipped = vec![false; events.len()];
         if !raw {
             for off in events.iter().filter_map(|event| event.off) {
-                if let Some(paired) = paired.get_mut(off) {
-                    *paired = true;
+                if let Some(skipped) = skipped.get_mut(off) {
+                    *skipped = true;
                 }
+            }
+            for (skipped, event) in skipped.iter_mut().zip(events) {
+                *skipped |= noop(event);
             }
         }
         let folds = match raw {
             true => vec![],
-            false => folds(events, &paired),
+            false => folds(events, &skipped),
         };
-        let mut hidden = paired;
+        let mut hidden = skipped;
         for fold in &folds {
             for &index in &fold[1..] {
                 hidden[index] = true;
@@ -47,8 +50,13 @@ impl Rows {
         }
         let shown: Vec<usize> = (0..events.len()).filter(|&index| !hidden[index]).collect();
         let ticks: Vec<i64> = shown.iter().map(|&index| at[index]).collect();
-        let beats = match (raw, at.last()) {
-            (false, Some(&last)) => empty_beats(&ticks, last, meter),
+        // A clip's closing NOOP sits on the tick after its last beat.
+        let ends = (events.iter().zip(at)).map(|(event, &tick)| match noop(event) {
+            true => (tick - 1).max(0),
+            false => tick,
+        });
+        let beats = match (raw, ends.max()) {
+            (false, Some(last)) => empty_beats(&ticks, last, meter),
             _ => vec![],
         };
         let mut rows = Self {
@@ -138,13 +146,18 @@ impl Rows {
     }
 }
 
-/// The runs of two or more events between note-ons that are not a `paired` note-off: such a
-/// note-off has no row, so it does not split a run.
-fn folds(events: &[Event], paired: &[bool]) -> Vec<Vec<usize>> {
+/// Whether `event` is a NOOP, which a clip may end with to keep its length.
+fn noop(event: &Event) -> bool {
+    event.words.first() == Some(&0)
+}
+
+/// The runs of two or more events between note-ons that are not `skipped`: a skipped event
+/// has no row, so it does not split a run.
+fn folds(events: &[Event], skipped: &[bool]) -> Vec<Vec<usize>> {
     let mut found = vec![];
     let mut run = vec![];
     for (index, event) in events.iter().enumerate() {
-        if paired[index] {
+        if skipped[index] {
             continue;
         }
         if note_on(&event.words).is_some() {

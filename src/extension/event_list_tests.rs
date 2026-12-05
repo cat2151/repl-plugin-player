@@ -81,12 +81,14 @@ fn with_transport<R>(
     with_clips(events, selected, requests, &transport, show)
 }
 
-/// The transport the pane is drawn with: the playhead and the repeat in beats.
+/// The transport the pane is drawn with: the playhead and the repeat in beats, and the beat
+/// the app has the cursor put on in every frame.
 #[derive(Default)]
 struct Transport {
     playing: bool,
     playhead: f64,
     repeat: Option<(f64, f64)>,
+    reveal: Option<f64>,
 }
 
 /// Draws `builtin/event-list` with `events` and `transport`.
@@ -143,6 +145,7 @@ fn with_clips<R>(
                 requests,
                 focus,
                 keys: &keys,
+                reveal: transport.reveal,
             }),
         };
         extensions.show("builtin/event-list", ui, &data);

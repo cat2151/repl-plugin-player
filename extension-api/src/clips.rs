@@ -123,6 +123,9 @@ pub struct ClipPane<'a> {
     /// The actions of the pane's keys of `keybinds.toml` pressed this frame while it had
     /// focus, by name, in the order pressed.
     pub keys: &'a [&'a str],
+    /// A beat the Event List puts its cursor on this frame, on the first row there, and
+    /// scrolls to, without stopping playback or the following of the playhead.
+    pub reveal: Option<f64>,
 }
 
 /// The timeline content shown by Note Flow, shared by its pane and port preview.

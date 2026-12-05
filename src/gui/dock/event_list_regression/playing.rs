@@ -92,6 +92,18 @@ pub(super) fn marks(harness: &Harness) -> Vec<Rect> {
     found
 }
 
+/// The rows the playing marks are on: each mark's height across the visible part of the pane.
+pub(in crate::gui::dock) fn marked_rows(harness: &Harness) -> Vec<Rect> {
+    let mut found = vec![];
+    for clipped in harness.shapes() {
+        let mut marks = vec![];
+        playing(&clipped.shape, clipped.clip_rect, &mut marks);
+        let row = |mark: Rect| Rect::from_x_y_ranges(clipped.clip_rect.x_range(), mark.y_range());
+        found.extend(marks.into_iter().map(row));
+    }
+    found
+}
+
 fn playing(shape: &Shape, clip: Rect, found: &mut Vec<Rect>) {
     match shape {
         Shape::LineSegment { points, stroke }

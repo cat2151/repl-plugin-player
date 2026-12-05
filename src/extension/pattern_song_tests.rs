@@ -2,7 +2,7 @@
 //! playhead's line in the sounding pattern and in the Song's playing measure.
 use super::{context, frame};
 use crate::extension::{Extensions, PATTERN_LIST, SONG};
-use eframe::egui::{epaint::Shape, Color32, Pos2, Rect, Stroke};
+use eframe::egui::{self, epaint::Shape, Color32, Pos2, Rect, Stroke};
 use repl_extension_api::{
     clips::Track,
     pattern_song::{LaneEntry, PatternEntry, PatternNote, PatternSongPane, PlacementEntry},
@@ -61,6 +61,7 @@ fn draw(name: &str, at: Option<f32>, auditioning: Option<u64>) -> Vec<Shape> {
         pattern: 1,
         measure: 1,
         measures: 1,
+        disabled: false,
     }];
     let actions = Cell::default();
     let mut shapes = vec![];
@@ -70,12 +71,17 @@ fn draw(name: &str, at: Option<f32>, auditioning: Option<u64>) -> Vec<Shape> {
                 step_sequencer: None,
                 pattern_song: Some(PatternSongPane {
                     tracks: &tracks,
+                    removable: &[],
                     patterns: &patterns,
                     auditioning,
                     lanes: &lanes,
                     placements: &placements,
                     playing_at: at,
+                    repeat: None,
                     actions: &actions,
+                    focus: egui::Id::unique("pattern-song-tests"),
+                    keys: &[],
+                    error: None,
                 }),
                 active_notes: &[],
                 range: None,

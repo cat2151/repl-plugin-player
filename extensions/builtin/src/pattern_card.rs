@@ -1,6 +1,6 @@
 //! A pattern drawn as cat-smf-editor draws one: its track's color as the ground, its notes in
 //! that color with the lowest and highest at the bottom and top, and its name on a tag.
-//! The Pattern list and the Song draw a pattern alike.
+//! The Pattern list draws a card with [`paint`]; the Song frames a placement with the parts.
 use eframe::egui::{self, Color32, Painter, Rect};
 use repl_extension_api::{clips::Track, pattern_song::PatternEntry};
 
@@ -39,22 +39,41 @@ pub fn paint(
     selected: bool,
 ) {
     let v = ui.visuals();
-    let color = track_color(tracks, &pattern.track_id);
-    let fill = color.map_or(v.faint_bg_color, |c| c.gamma_multiply(FILL_OPACITY));
     let frame = if selected {
         egui::Stroke::new(2.0, v.selection.stroke.color)
     } else {
         egui::Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)
     };
     let painter = ui.painter_at(rect);
+    let fill = ground(ui, tracks, pattern);
     painter.rect(rect, 3.0, fill, frame, egui::StrokeKind::Inside);
-    // No side inset: an inset would read as a rest at every bar line.
-    let area = rect.shrink2(egui::vec2(0.0, rect.height() * 0.05));
-    let color = color.unwrap_or(v.text_color());
-    notes(&painter, area, pattern, (first as f32, end as f32), color);
+    measure_notes(ui, &painter, rect, tracks, pattern, (first, end));
     if first == 0 {
         name_tag(ui, &painter, rect, &pattern.name);
     }
+}
+
+/// The ground under `pattern`: its track's color, fainter than its notes.
+pub fn ground(ui: &egui::Ui, tracks: &[Track], pattern: &PatternEntry) -> Color32 {
+    let color = track_color(tracks, &pattern.track_id);
+    color.map_or(ui.visuals().faint_bg_color, |c| {
+        c.gamma_multiply(FILL_OPACITY)
+    })
+}
+
+/// The notes of measures `first..end` of `pattern` across `rect`, with `painter`.
+pub fn measure_notes(
+    ui: &egui::Ui,
+    painter: &Painter,
+    rect: Rect,
+    tracks: &[Track],
+    pattern: &PatternEntry,
+    (first, end): (u32, u32),
+) {
+    // No side inset: an inset would read as a rest at every bar line.
+    let area = rect.shrink2(egui::vec2(0.0, rect.height() * 0.05));
+    let color = track_color(tracks, &pattern.track_id).unwrap_or(ui.visuals().text_color());
+    notes(painter, area, pattern, (first as f32, end as f32), color);
 }
 
 fn notes(
@@ -93,7 +112,7 @@ fn notes(
 }
 
 /// The notes span the pattern's height, so its name needs its own ground.
-fn name_tag(ui: &egui::Ui, painter: &Painter, rect: Rect, label: &str) {
+pub fn name_tag(ui: &egui::Ui, painter: &Painter, rect: Rect, label: &str) {
     let v = ui.visuals();
     let text = v.strong_text_color();
     let font = egui::TextStyle::Small.resolve(ui.style());

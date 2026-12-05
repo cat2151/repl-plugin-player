@@ -1,15 +1,27 @@
-//! Song: lanes as rows, measures as columns, a placed pattern drawn as in the Pattern list. A
+//! Song: lanes as rows, measures as columns, a placement drawn as one frame across its measures
+//! ([`block`]). A
 //! pattern dropped from the Pattern list on a cell is placed there; a placement dragged from
-//! any of its measures to a cell starts there instead, on that lane. A right click on a placed
-//! cell, or a drop of a placement on the trash below the lanes, takes it out; a pattern dropped
-//! on the trash is deleted with every placement of it. Above the lane names,
-//! `▶` plays the Song and `+` adds a lane. A line moves through the measures as the Song
-//! plays, and through the auditioned pattern where it is placed.
+//! any of its measures to a cell starts there instead, on that lane. A left click on a placed
+//! cell plays the Song from that measure and shows its pattern there in every Event List. A
+//! right click on a placed cell comments its placement out, drawn faint and not played, or
+//! back in. A placement dropped on the trash below the lanes is taken out; a pattern dropped
+//! on the trash is deleted with every placement of it; why a place, move or removal failed is
+//! shown right of the trash. Above the lane names, `▶` plays the Song, `■` in its place
+//! while the Song plays stops it, and `+` adds a lane. The measure numbers are the A-B
+//! repeat's band ([`repeat`]). A line moves through the measures as the Song plays, and through the
+//! auditioned pattern where it is placed. A click on a cell also puts the cursor there and
+//! gives the pane focus, where the keys move the cursor and act on its cell ([`cursor`]).
+mod block;
+mod cursor;
+mod repeat;
+
 use crate::{
     pattern_card,
     pattern_list::{blank, playing_line, push, PatternDrag},
 };
+use block::Block;
 use eframe::egui;
+use repeat::Band;
 use repl_extension_api::{
     pattern_song::{Action, PatternSongPane, PlacementEntry},
     Frame,
@@ -17,9 +29,16 @@ use repl_extension_api::{
 
 /// Measures drawn past the last placement, and at least this many in all.
 const SPARE_MEASURES: u32 = 8;
+/// How opaque a commented-out placement is drawn, as cat-smf-editor draws one.
+const COMMENTED_OUT: f32 = 0.3;
 /// The room around a measure's card, as a drop target's frame.
 const MARGIN: f32 = 2.0;
 const TRASH: egui::Vec2 = egui::vec2(22.0, 18.0);
+/// The cursor's frame, as the event list's cursor.
+const CURSOR: egui::Stroke = egui::Stroke {
+    width: 2.0,
+    color: egui::Color32::LIGHT_BLUE,
+};
 
 /// The payload of a placement dragged in the Song pane.
 pub struct PlacementDrag(pub u64);
@@ -29,18 +48,31 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
         blank(ui);
         return;
     };
+    let (cursor, keyed) = cursor::keys(ui, pane, ui.max_rect());
+    for action in keyed {
+        push(pane, action);
+    }
     let end = (pane.placements.iter())
         .map(|p| p.measure + p.measures)
         .max()
         .unwrap_or(1);
-    let measures = (end - 1).max(SPARE_MEASURES);
+    let repeated = pane.repeat.map_or(0, |(_, b)| b);
+    let measures = (end - 1)
+        .max(SPARE_MEASURES)
+        .max(cursor.cell.measure)
+        .max(repeated);
     // The trash stays at the pane's bottom left when the lanes scroll, small and dim so it
     // does not draw the eye before a drag.
     let mut action = None;
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        action = trash(ui);
+        ui.horizontal(|ui| {
+            action = trash(ui);
+            if let Some(error) = pane.error {
+                ui.colored_label(ui.visuals().error_fg_color, error);
+            }
+        });
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-            lanes(ui, pane, measures);
+            lanes(ui, pane, measures, &cursor);
         });
     });
     if let Some(action) = action {
@@ -48,30 +80,43 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
     }
 }
 
-fn lanes(ui: &mut egui::Ui, pane: &PatternSongPane, measures: u32) {
+fn lanes(ui: &mut egui::Ui, pane: &PatternSongPane, measures: u32, cursor: &cursor::Cursor) {
     egui::ScrollArea::both().show(ui, |ui| {
         egui::Grid::new("song-grid")
             .spacing([2.0, 2.0])
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("▶").clicked() {
-                        push(pane, Action::PlaySong);
+                    if pane.playing_at.is_some() {
+                        if ui.button("■").clicked() {
+                            push(pane, Action::StopSong);
+                        }
+                    } else if ui.button("▶").clicked() {
+                        push(
+                            pane,
+                            Action::PlaySong {
+                                measure: pane.repeat.map_or(1, |(a, _)| a),
+                                show: None,
+                            },
+                        );
                     }
                     if ui.button("+").clicked() {
                         push(pane, Action::AddLane);
                     }
                 });
+                let mut band = Band::begin(ui);
+                let width = pattern_card::MEASURE.x + 2.0 * MARGIN;
                 for measure in 1..=measures {
-                    ui.label(measure.to_string());
+                    band.header(ui, measure, width);
+                }
+                if let Some(action) = band.finish(ui, pane.repeat) {
+                    push(pane, action);
                 }
                 ui.end_row();
-                for lane in pane.lanes {
+                for (index, lane) in pane.lanes.iter().enumerate() {
                     ui.label(&lane.name);
+                    let mut block = None;
                     for measure in 1..=measures {
-                        let covering = (pane.placements.iter()).find(|p| {
-                            p.lane == lane.id
-                                && (p.measure..p.measure + p.measures).contains(&measure)
-                        });
+                        let covering = cursor::covering(pane, lane.id, measure);
                         // How far the playhead is through this measure: the Song's, or the
                         // auditioned pattern's where it is placed.
                         let auditioned = covering
@@ -84,9 +129,23 @@ fn lanes(ui: &mut egui::Ui, pane: &PatternSongPane, measures: u32) {
                         let playing = (pane.playing_at.map(|at| at - (measure - 1) as f32))
                             .or(auditioned)
                             .filter(|at| (0.0..1.0).contains(at));
-                        if let Some(action) = cell(ui, pane, lane.id, measure, covering, playing) {
+                        let at = cursor::Cell {
+                            lane: index,
+                            measure,
+                        };
+                        let place = Place {
+                            lane: lane.id,
+                            at,
+                            covering,
+                            playing,
+                            cursor: (cursor.focused && cursor.cell == at).then_some(cursor.moved),
+                        };
+                        if let Some(action) = cell(ui, pane, &place, &mut block) {
                             push(pane, action);
                         }
+                    }
+                    if let Some(block) = block {
+                        block.finish(ui, pane.tracks);
                     }
                     ui.end_row();
                 }
@@ -141,16 +200,34 @@ fn frame_stroke(v: &egui::Visuals, target: bool) -> egui::Stroke {
     }
 }
 
-/// One measure of a lane: a drop target, with its part of the covering placement's pattern,
-/// from which the placement is dragged.
-fn cell(
-    ui: &mut egui::Ui,
-    pane: &PatternSongPane,
+/// Where one cell is and what is drawn on it.
+struct Place<'a> {
     lane: u64,
-    measure: u32,
-    covering: Option<&PlacementEntry>,
+    at: cursor::Cell,
+    covering: Option<&'a PlacementEntry>,
+    /// How far the playhead is through the measure.
     playing: Option<f32>,
+    /// While the cursor is drawn here: whether a key moved it here this frame.
+    cursor: Option<bool>,
+}
+
+/// One measure of a lane: a drop target, with its part of the covering placement's pattern,
+/// from which the placement is dragged. `block` is the placement drawn on the cells left of
+/// it, finished here once this cell is not part of it.
+fn cell<'a>(
+    ui: &mut egui::Ui,
+    pane: &'a PatternSongPane,
+    place: &Place,
+    block: &mut Option<Block<'a>>,
 ) -> Option<Action> {
+    let &Place {
+        lane,
+        at,
+        covering,
+        playing,
+        cursor,
+    } = place;
+    let measure = at.measure;
     let size = pattern_card::MEASURE + egui::Vec2::splat(2.0 * MARGIN);
     let (outer, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
     let rect = outer.shrink(MARGIN);
@@ -158,9 +235,20 @@ fn cell(
         let pattern = pane.patterns.iter().find(|e| e.id == p.pattern)?;
         Some((p, pattern))
     });
+    if block.as_ref().map(|b| b.placement) != placed.map(|(p, _)| p.id) {
+        if let Some(done) = block.take() {
+            done.finish(ui, pane.tracks);
+        }
+    }
     if let Some((placement, pattern)) = placed {
-        let k = measure - placement.measure;
-        pattern_card::paint(ui, rect, pane.tracks, pattern, (k, k + 1), false);
+        let opacity = if placement.disabled {
+            COMMENTED_OUT
+        } else {
+            1.0
+        };
+        let open =
+            block.get_or_insert_with(|| Block::begin(ui, placement.id, pattern, rect, opacity));
+        open.extend(ui, pane.tracks, rect, measure - placement.measure);
     } else {
         let v = ui.visuals();
         let stroke = egui::Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color);
@@ -184,6 +272,15 @@ fn cell(
     if let Some(at) = playing {
         playing_line(ui, outer.left() + at * outer.width(), outer.y_range());
     }
+    if let Some(moved) = cursor {
+        (ui.painter()).rect_stroke(outer, 3.0, CURSOR, egui::StrokeKind::Inside);
+        if moved {
+            response.scroll_to_me(None);
+        }
+    }
+    if response.clicked() || response.secondary_clicked() {
+        cursor::click(ui, pane, at);
+    }
     // Taking a payload clears it whatever its type, so ask first.
     if moving {
         let dropped = response.dnd_release_payload::<PlacementDrag>()?;
@@ -201,7 +298,13 @@ fn cell(
         });
     }
     let placement = covering?;
+    if response.clicked() {
+        return Some(Action::PlaySong {
+            measure,
+            show: Some(placement.pattern),
+        });
+    }
     response
         .secondary_clicked()
-        .then_some(Action::Remove(placement.id))
+        .then_some(Action::ToggleComment(placement.id))
 }

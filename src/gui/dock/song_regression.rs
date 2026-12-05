@@ -1,13 +1,22 @@
-//! `--e2e song`: the user's way from the Pattern list to the Song pane. Two patterns on
-//! track 0 start with C4, the second turned into E4 by the step sequencer; they are dragged
-//! to measure 1 of lanes 1 and 2, the drop on the last lane adding an empty one below, and `▶` plays both with the playhead's lines drawn; G4 added to the first pattern's
-//! audition is heard when `▶` plays the Song again, a right click takes a placement out,
-//! and a clip the Song did not write stays. A placement dragged moves, the trash takes it
-//! out, and the auditioned pattern dropped on the trash is deleted with its clip.
-//! Last, the built-in `try-pattern-song` runs twice without an error, opens its panes, and
-//! the Song draws the playhead where its auditioned pattern is placed; then `+` on track 1
-//! is heard from track 1's instrument and shown in the snippet's step sequencer, and a C4
-//! held by the pattern on track 0 stops at another `+` on track 1.
+//! `--e2e song`: the user's way from the Pattern list to the Song pane. Two patterns on track 0
+//! start with C4, the second turned into E4 by the step sequencer; they are dragged to measure
+//! 1 of lanes 1 and 2, framed with their names (`look`), the drop on the last lane adding an
+//! empty one below, a failed drop or
+//! drag showing why beside the trash (`errors`), and `▶` plays both
+//! with the playhead's lines drawn, `■` in its place stopping them (`transport`); G4 added to the first pattern's audition is heard when `▶`
+//! plays the Song again, a right click comments a placement out and back in (`comment_out`),
+//! and a clip the Song did not write stays. The keys move a cursor and place, move, comment out
+//! and take out a placement (`keys`); `E` auditions a placement's pattern, and `Escape`, the
+//! Pattern list's `j` and `f` choose another pattern and place it (`candidates`). A left click on a placement plays from its measure (`play_from`) and shows its
+//! pattern in an Event List (`show`), whose playing mark follows it (`follow`); a drag on the
+//! measure numbers repeats measures (`repeat`); an Event List
+//! edit of a Song clip goes into its pattern and the pattern's other placements (`write_back`).
+//! A placement dragged moves without playing, the trash takes it out, and the auditioned
+//! pattern dropped on the trash is deleted with its clip. Last, the built-in `try-pattern-song`
+//! runs twice without an error, opens its panes, and the Song draws the playhead where its
+//! auditioned pattern is placed; then `+` on track 1 is heard from track 1's instrument and
+//! shown in the snippet's step sequencer, and a C4 held by the pattern on track 0 stops at
+//! another `+` on track 1.
 //! The test-owned cells are `tests/e2e/song.js`.
 use super::{
     arpeggiator_regression::{control, listen},
@@ -22,6 +31,21 @@ use eframe::egui::{
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
+mod candidates;
+mod comment_out;
+mod errors;
+mod follow;
+mod keys;
+mod lanes;
+mod look;
+mod play_from;
+mod repeat;
+mod show;
+mod transport;
+mod write_back;
+
+use lanes::{lane_name, lane_names, song_cell};
+
 const CASE: &str = "song";
 const C4: u8 = 60;
 const E4: u8 = 64;
@@ -29,7 +53,12 @@ const G4: u8 = 67;
 const SNIPPET: &str = "try-pattern-song";
 
 pub(crate) fn run(app: Control, script: &Script) -> (Control, Result<(), String>) {
-    let enabled = [crate::extension::PATTERN_LIST, crate::extension::SONG].map(str::to_owned);
+    let enabled = [
+        crate::extension::PATTERN_LIST,
+        crate::extension::SONG,
+        crate::extension::EVENT_LIST,
+    ]
+    .map(str::to_owned);
     let mut harness = Harness::with_extensions(&enabled);
     harness.editor.control = Some(app);
     crate::script_ui::enable(true);
@@ -58,16 +87,6 @@ fn beside(harness: &Harness, row: &str, needle: &str) -> Result<Rect, String> {
         .ok_or(format!("No {needle:?} on the row of {row:?}"))
 }
 
-/// The Song cell of the lane named `lane` under the measure number `measure`.
-fn song_cell(harness: &Harness, lane: &str, measure: u32) -> Result<Pos2, String> {
-    let lane = harness.text(lane).ok_or(format!("{lane:?} is not drawn"))?;
-    let header = (harness.text_rects(&measure.to_string()).into_iter())
-        .filter(|r| r.bottom() <= lane.top() + 1.0 && r.left() > lane.right())
-        .min_by(|a, b| (lane.top() - a.bottom()).total_cmp(&(lane.top() - b.bottom())))
-        .ok_or(format!("No measure {measure} above {lane:?}"))?;
-    Ok(Pos2::new(header.center().x, lane.center().y))
-}
-
 fn drop_on(harness: &mut Harness, pattern: u64, to: Pos2) -> Result<usize, String> {
     let from = harness
         .text(&format!("Pattern {pattern}"))
@@ -76,9 +95,11 @@ fn drop_on(harness: &mut Harness, pattern: u64, to: Pos2) -> Result<usize, Strin
     Ok(harness.editor.pattern_song.collection.placements.len())
 }
 
-/// A wheel turn of `delta` points at `at`, a point over the Song's lanes taken before any
-/// scroll: a lane's name may be scrolled out of the pane.
-fn scroll_song(harness: &mut Harness, at: Pos2, delta: f32) {
+/// A wheel turn of `delta` points at `at`; a negative `delta` scrolls down. `at` is best
+/// taken before any scroll, as what marks it may be scrolled out of the pane.
+/// egui spreads a wheel turn over frames and scrolls whatever is under the pointer then, so
+/// the frames go on with the pointer at `at` until the turn is spent.
+pub(super) fn wheel(harness: &mut Harness, at: Pos2, delta: f32) {
     harness.frame(DEFAULT, vec![Event::PointerMoved(at)]);
     let wheel = Event::MouseWheel {
         unit: MouseWheelUnit::Point,
@@ -88,11 +109,27 @@ fn scroll_song(harness: &mut Harness, at: Pos2, delta: f32) {
         source: MouseWheelSource::Wheel,
     };
     harness.frame(DEFAULT, vec![wheel]);
+    for _ in 0..240 {
+        if !harness.ctx.input(|input| input.is_scrolling()) {
+            break;
+        }
+        harness.frame(DEFAULT, vec![]);
+    }
     harness.settle(DEFAULT);
 }
 
+/// Drags the placement at `at` to the trash, which takes it out of the Song.
+fn trash_placement(harness: &mut Harness, at: Pos2) -> Result<(), String> {
+    let trash = harness.text("🗑").ok_or("No trash in the Song pane")?;
+    harness.drag(at, trash.center());
+    Ok(())
+}
+
+/// `▶` of the Song pane, after the timeline was stopped: a read draws `▶` in place of `■`.
 fn press_play(harness: &mut Harness) -> Result<usize, String> {
-    let play = harness.text("▶").ok_or("No ▶ in the Song pane")?;
+    harness.editor.refresh_timeline();
+    harness.settle(DEFAULT);
+    let play = transport::shown(harness, "▶")?;
     harness.click(play.center(), PointerButton::Primary);
     let song = harness
         .editor
@@ -100,7 +137,7 @@ fn press_play(harness: &mut Harness) -> Result<usize, String> {
         .song
         .as_ref()
         .ok_or("▶ wrote no Song")?;
-    Ok(song.clip_ids.len())
+    Ok(song.clips.len())
 }
 
 /// Note Ons by pitch until every one of `pitches` reached the instrument.
@@ -153,7 +190,7 @@ fn playing_lines(harness: &mut Harness) -> Result<(), String> {
 /// The snippet auditions its pattern, placed at measure 1 of lane 1: the Song follows it there.
 fn follows_audition(harness: &mut Harness) -> Result<(), String> {
     let lines = drawn_lines(harness);
-    let lanes = harness.text_rects("Lane 1");
+    let lanes = lane_names(harness, 1);
     let on_lane = |[top, bottom]: &[Pos2; 2], lane: &Rect| {
         top.x > lane.right() && top.y <= lane.center().y && bottom.y >= lane.center().y
     };
@@ -185,16 +222,16 @@ fn move_and_trash(
         let c = &harness.editor.pattern_song.collection;
         (c.placements.iter()).map(|p| p.measure).collect::<Vec<_>>()
     };
-    let (from, to) = (
-        song_cell(harness, "Lane 1", 1)?,
-        song_cell(harness, "Lane 1", 3)?,
-    );
+    let (from, to) = (song_cell(harness, 1, 1)?, song_cell(harness, 1, 3)?);
     harness.drag(from, to);
     if placements(harness) != [3] {
         return Err(format!(
             "A drag to measure 3 left {:?}",
             placements(harness)
         ));
+    }
+    if harness.editor.pattern_song.song.is_some() {
+        return Err("A drag of a placement played the Song".into());
     }
     let trash = harness
         .text("🗑")
@@ -320,13 +357,12 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     let placed = cell(harness, script, "C4 to E4")?;
     wait_pattern(harness, second, &[E4], &format!("E4 ({placed})"))?;
 
-    let lane_1 = song_cell(harness, "Lane 1", 1)?;
+    let lane_1 = song_cell(harness, 1, 1)?;
     if drop_on(harness, first, lane_1)? != 1 {
         return Err("A drop on lane 1 placed nothing".into());
     }
-    if drop_on(harness, second, lane_1)? != 1 {
-        return Err("A drop over the placement on lane 1 was placed".into());
-    }
+    look::name_at_top_left(harness, first, lane_1)?;
+    errors::check(harness, second)?;
     let lanes = |harness: &Harness| harness.editor.pattern_song.collection.lanes.len();
     if lanes(harness) != 2 {
         return Err(format!(
@@ -341,12 +377,20 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     }
     // The dock gives the Song too little height for its second lane: scroll it in and back.
     // The measure numbers scroll out with it, so measure 1's column is taken before.
-    scroll_song(harness, lane_1, -200.0);
-    let lane_2 = harness.text("Lane 2").ok_or("\"Lane 2\" is not drawn")?;
+    wheel(harness, lane_1, -200.0);
+    let lane_2 = lane_name(harness, 2)?;
     let placed = drop_on(harness, second, Pos2::new(lane_1.x, lane_2.center().y))?;
-    scroll_song(harness, lane_1, 200.0);
+    wheel(harness, lane_1, 200.0);
     if placed != 2 {
         return Err("A drop on lane 2 placed nothing".into());
+    }
+    // The rows named `1` and `2` are the first two lanes.
+    let c = &harness.editor.pattern_song.collection;
+    let on: Vec<u64> = c.placements.iter().map(|p| p.lane).collect();
+    if on != [c.lanes[0].id, c.lanes[1].id] {
+        return Err(format!(
+            "The drops on the rows 1 and 2 went to the lanes {on:?}"
+        ));
     }
 
     cell(harness, script, "trace the plugin input")?;
@@ -357,11 +401,13 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     let both = hear(harness, script, &[C4, E4])?;
     playing_lines(harness)?;
     user_clip_stays(harness, script, &user_clip)?;
+    transport::check(harness, script)?;
 
     harness.click_text(&format!("Pattern {first}"), PointerButton::Primary)?;
     if harness.editor.pattern_song.song.is_some() {
         return Err("The audition left the Song on the timeline".into());
     }
+    transport::audition_keeps_play(harness, script)?;
     let placed = cell(harness, script, "place G4")?;
     wait_pattern(harness, first, &[C4, G4], &format!("G4 ({placed})"))?;
     cell(harness, script, "trace the plugin input")?;
@@ -369,21 +415,10 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     let again = hear(harness, script, &[C4, E4, G4])?;
     user_clip_stays(harness, script, &user_clip)?;
 
-    scroll_song(harness, lane_1, -200.0);
-    let lane_2 = harness.text("Lane 2").ok_or("\"Lane 2\" is not drawn")?;
-    harness.click(
-        Pos2::new(lane_1.x, lane_2.center().y),
-        PointerButton::Secondary,
-    );
-    scroll_song(harness, lane_1, 200.0);
-    let left = harness.editor.pattern_song.collection.placements.len();
-    let rewritten = (harness.editor.pattern_song.song.as_ref()).map(|s| s.clip_ids.len());
-    if left != 1 || rewritten != Some(1) {
-        return Err(format!(
-            "A right click left {left} placements and {rewritten:?} Song clips"
-        ));
-    }
+    comment_out::check(harness, script, lane_1)?;
     user_clip_stays(harness, script, &user_clip)?;
+    keys::check(harness, script, lane_1, second)?;
+    candidates::check(harness, script, first, second)?;
 
     let user_clip_at_1 = cell(harness, script, "user clip at measure 1")?;
     harness.click_text(&format!("Pattern {first}"), PointerButton::Primary)?;
@@ -393,6 +428,9 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
         "song_user_clip_at_measure_1",
         json!({"user": user_clip_at_1, "audition": audition, "edit": edited}),
     )?;
+    play_from::check(harness, script, first, second)?;
+    repeat::check(harness, script, first, second)?;
+    write_back::check(harness, script, first)?;
     move_and_trash(harness, script, first, &user_clip)?;
     control(harness)?.log.event(
         "song_verified",

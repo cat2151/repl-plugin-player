@@ -9,9 +9,9 @@ mod audition;
 mod cells;
 mod edit;
 mod insert;
-mod keys;
+pub(super) mod keys;
 mod playback;
-mod playing;
+pub(super) mod playing;
 mod tracks;
 
 use super::{

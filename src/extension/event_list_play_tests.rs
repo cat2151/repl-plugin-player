@@ -1,6 +1,9 @@
 //! The transport and repeat keys of `builtin/event-list`.
-use super::{click_first, context, four_rows, frame, press, unheard, with_pane, with_transport};
-use eframe::egui::{self, Event as Input, Modifiers};
+use super::{
+    click_first, context, four_rows, frame, is_mbt, outlined, press, unheard, with_clips,
+    with_pane, with_transport, Transport,
+};
+use eframe::egui::{self, epaint::Shape, Event as Input, Modifiers};
 use repl_extension_api::clips::Request;
 use std::cell::Cell;
 
@@ -102,6 +105,46 @@ fn space_plays_again_while_playing() {
                 [Request::Stop, Request::ClearRepeat]
             );
             assert!(asked(Modifiers::CTRL).is_empty());
+        },
+    );
+}
+
+/// While playing, the app's beat puts the cursor on the first row there, beat 7's G4 at
+/// `3:1:0`, without asking to stop.
+#[test]
+fn the_apps_beat_puts_the_cursor_there_while_playing() {
+    let requests = Cell::default();
+    let transport = Transport {
+        playing: true,
+        reveal: Some(7.0),
+        ..Transport::default()
+    };
+    with_clips(
+        &four_rows(),
+        Some(0),
+        &requests,
+        &transport,
+        |extensions, draw| {
+            let ctx = context();
+            let mut one = |events: Vec<Input>| frame(&ctx, 0.0, events, |ui| draw(ui, extensions));
+            // The first frame lays out no rows yet.
+            one(vec![]);
+            let shapes = one(vec![]);
+            let [cursor] = outlined(&shapes)[..] else {
+                panic!("not one cursor row: {:?}", outlined(&shapes));
+            };
+            let in_cursor = |text: &str| {
+                shapes.iter().any(|shape| match shape {
+                    Shape::Text(t) => {
+                        let at = egui::Rect::from_min_size(t.pos, t.galley.size()).center();
+                        cursor.contains(at)
+                            && (t.galley.text() == text || is_mbt(t.galley.text(), text))
+                    }
+                    _ => false,
+                })
+            };
+            assert!(in_cursor("3:1:0") && in_cursor("G4"));
+            assert!(requests.take().is_empty());
         },
     );
 }
