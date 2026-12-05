@@ -4,7 +4,6 @@ use std::{
     cell::RefCell,
     ffi::{c_char, CStr, CString},
     io::Read,
-    path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -283,8 +282,9 @@ fn list_directory(directory: &str) -> Result<Value, String> {
 
 fn generated_midi_path() -> Result<String, String> {
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-    let directory = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or(crate::i18n::t("m064"))?)
-        .join("repl-plugin-player/generated-midi");
+    let directory = crate::resources::user_directory()
+        .map_err(|_| crate::i18n::t("m064"))?
+        .join(crate::retention::MIDI_DIRECTORY);
     std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)

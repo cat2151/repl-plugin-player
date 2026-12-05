@@ -13,6 +13,8 @@ use std::{
     time::Instant,
 };
 
+pub(crate) const DIRECTORY: &str = "logs";
+
 pub struct Log {
     pub path: PathBuf,
     start: Instant,
@@ -32,8 +34,9 @@ struct Line {
 
 impl Log {
     pub fn new() -> Result<Self, String> {
-        let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or(crate::i18n::t("m064"))?)
-            .join("repl-plugin-player/logs");
+        let root = crate::resources::user_directory()
+            .map_err(|_| crate::i18n::t("m064"))?
+            .join(DIRECTORY);
         std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         let session = format!("{}_{}", local_timestamp(), std::process::id());
         let path = root.join(format!("{session}.jsonl"));

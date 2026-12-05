@@ -130,6 +130,7 @@ struct Editor {
     timeline_at: Instant,
     timeline_error: String,
     startup: startup::Startup,
+    retention: crate::idle_start::IdleStart,
     installer: crate::install::Installer,
     script_ui: crate::script_ui::Renderer,
     snippet_execution: snippet_execution::Pending,
@@ -187,6 +188,7 @@ impl Editor {
             timeline_at: Instant::now(),
             timeline_error: String::new(),
             startup: startup::Startup::default(),
+            retention: Default::default(),
             installer: crate::install::Installer::default(),
             script_ui: crate::script_ui::Renderer::default(),
             snippet_execution: snippet_execution::Pending::default(),
@@ -385,6 +387,12 @@ impl eframe::App for Editor {
             || self.snippet_execution.is_pending()
             || crate::script_ui::choices::active()
             || self.layout_picker.active();
+        if self
+            .retention
+            .should_start(active || preparing || closing, Instant::now())
+        {
+            crate::retention::start(self.log_path.file_stem().map(|name| name.to_owned()));
+        }
         // Before the dock takes the panes the same scripts asked for.
         self.apply_extension_enables();
         self.dock(ui, preparing, closing);

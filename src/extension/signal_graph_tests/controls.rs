@@ -1,5 +1,6 @@
 use super::{frame, Graph};
 use eframe::egui::{self, Event, PointerButton, Pos2, Shape};
+use repl_extension_api::signal_graph::PreviewTarget;
 
 pub(super) fn check(
     ctx: &egui::Context,
@@ -41,6 +42,24 @@ pub(super) fn check(
     assert!(bypass.x < branch.x && bypass.y > branch.y);
     assert!(synth_ui.x > synth.x && synth_ui.y > synth.y);
     assert!(effect_ui.x > branch.x && effect_ui.y > branch.y);
+
+    // The previous tooltip still owns this egui layer when the pointer moves to d.
+    frame(ctx, 2.5, vec![Event::PointerMoved(bypass)], &mut *draw);
+    let shown = frame(ctx, 2.6, vec![], &mut *draw);
+    assert!(shown.iter().any(|shape| matches!(shape, Shape::Text(text)
+        if text.galley.text() == "バイパス")));
+    frame(ctx, 2.7, vec![Event::PointerMoved(diff)], &mut *draw);
+    assert!(matches!(
+        graph.preview_request.take(),
+        Some(PreviewTarget::EffectComparison(43))
+    ));
+    let shown = frame(ctx, 2.8, vec![Event::PointerMoved(effect_ui)], &mut *draw);
+    assert!(graph.preview_request.take().is_none());
+    let shown = shown.into_iter().chain(frame(ctx, 2.9, vec![], &mut *draw));
+    assert!(shown
+        .into_iter()
+        .any(|shape| matches!(shape, Shape::Text(text)
+        if text.galley.text() == "UI を表示")));
 
     let mut time = 3.0;
     let mut click = |pos: Pos2| {

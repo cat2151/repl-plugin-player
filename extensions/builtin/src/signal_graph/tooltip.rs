@@ -1,6 +1,26 @@
 use super::layout::{Lane, Node};
-use eframe::egui::{self, vec2, Id, Pos2, Rect, Ui};
+use eframe::egui::{self, vec2, Id, Pos2, Rect, Response, Tooltip, Ui};
 use repl_extension_api::signal_graph::{Clip, ClipKind, Endpoint};
+
+pub(super) fn button(response: &Response, content: impl FnOnce(&mut Ui)) {
+    let ctx = &response.ctx;
+    let style = ctx.global_style();
+    // egui gives the previous tooltip owner priority across frames, even when
+    // the pointer has already moved to this button. Use its grace period to
+    // hand off to the hovered button immediately.
+    let handoff = response.hovered()
+        && !egui::Popup::is_any_open(ctx)
+        && Tooltip::seconds_since_last_tooltip(ctx) < style.interaction.tooltip_grace_time
+        && ctx.input(|input| {
+            !input.pointer.any_down()
+                && input.time_since_last_scroll() >= style.interaction.tooltip_delay
+                && input.pointer.time_since_last_click()
+                    >= input.pointer.time_since_last_movement() + 0.1
+        });
+    if response.enabled() && (handoff || Tooltip::should_show_tooltip(response, true)) {
+        Tooltip::for_widget(response).show(content);
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct End<'a> {

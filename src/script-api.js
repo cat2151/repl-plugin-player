@@ -46,7 +46,8 @@ globalThis.mmlabc_to_smf = {
         }
     }
 };
-// Creates only the directory; returns a new path without creating or deleting a file.
+// Reserves no file. GUI startup cleanup deletes generated MIDI files once
+// they were last modified more than 24 hours ago.
 function getGeneratedMidiPath() {
     return __replCall('generatedMidiPath', {});
 }

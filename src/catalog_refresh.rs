@@ -1,36 +1,28 @@
 //! A catalog read from the plugin list cache at startup, refreshed by one scan
 //! once the GUI has been idle for a while.
-use std::time::{Duration, Instant};
-
-/// How long the GUI has to be without input before the refresh scan starts.
-const IDLE: Duration = Duration::from_secs(2);
+use crate::idle_start::IdleStart;
+use std::time::Instant;
 
 #[derive(Debug, Default, PartialEq)]
 pub enum Refresh {
     /// Nothing to refresh: the startup scan already ran, or the refresh finished.
     #[default]
     Done,
-    /// The catalog came from the cache; `idle_since` is when input last stopped.
-    Pending {
-        idle_since: Option<Instant>,
-    },
+    /// The catalog came from the cache.
+    Pending(IdleStart),
     Running,
 }
 
 impl Refresh {
     pub fn pending() -> Self {
-        Self::Pending { idle_since: None }
+        Self::Pending(IdleStart::default())
     }
     /// True once, when the refresh should start now.
     pub fn should_start(&mut self, active: bool, now: Instant) -> bool {
-        let Self::Pending { idle_since } = self else {
+        let Self::Pending(idle) = self else {
             return false;
         };
-        if active {
-            *idle_since = None;
-            return false;
-        }
-        if now.duration_since(*idle_since.get_or_insert(now)) < IDLE {
+        if !idle.should_start(active, now) {
             return false;
         }
         *self = Self::Running;
@@ -41,6 +33,7 @@ impl Refresh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn starts_once_after_two_idle_seconds_and_input_restarts_the_wait() {

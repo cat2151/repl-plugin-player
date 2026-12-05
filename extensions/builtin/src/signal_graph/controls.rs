@@ -1,4 +1,7 @@
-use super::layout::{Lane, Node};
+use super::{
+    layout::{Lane, Node},
+    tooltip,
+};
 use eframe::egui::{self, emath::TSTransform, pos2, vec2, Rect, Ui};
 use repl_extension_api::signal_graph::{Graph, PreviewTarget};
 use std::cell::Cell;
@@ -99,7 +102,7 @@ pub(super) fn for_node<'a>(
 }
 
 impl Button<'_> {
-    pub(super) fn show(&self, ui: &Ui, node: &Node, transform: TSTransform) {
+    pub(super) fn show(&self, ui: &Ui, node: &Node, transform: TSTransform) -> bool {
         let top = if self.bottom {
             node.rect.bottom() - INSET_Y - SIZE
         } else {
@@ -112,13 +115,13 @@ impl Button<'_> {
         };
         let rect = transform * Rect::from_min_size(pos2(left, top), vec2(SIZE, SIZE));
         if !ui.is_rect_visible(rect) {
-            return;
+            return false;
         }
         let response = ui
             .interact(rect, node.id.with(self.letter), egui::Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let response = match self.action {
-            Action::EffectComparison(graph, instance, ja) => response.on_hover_ui(|ui| {
+        tooltip::button(&response, |ui| match self.action {
+            Action::EffectComparison(graph, instance, ja) => {
                 let pair = graph
                     .effect_preview
                     .as_ref()
@@ -128,9 +131,12 @@ impl Button<'_> {
                 graph
                     .preview_request
                     .set(Some(PreviewTarget::EffectComparison(instance)));
-            }),
-            _ => response.on_hover_text(self.name),
-        };
+            }
+            _ => {
+                ui.set_max_width(ui.spacing().tooltip_width);
+                ui.label(self.name);
+            }
+        });
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), self.name)
         });
@@ -168,5 +174,6 @@ impl Button<'_> {
                 }
             }
         }
+        response.hovered()
     }
 }

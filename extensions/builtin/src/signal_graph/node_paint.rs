@@ -107,10 +107,11 @@ pub(super) fn paint_node(
         egui::Sense::hover()
     };
     let mut response = ui.interact(rect, node.id, sense);
+    let mut button_hovered = false;
     for button in buttons.iter().flatten() {
-        button.show(ui, node, transform);
+        button_hovered |= button.show(ui, node, transform);
     }
-    if !port_hovered {
+    if !port_hovered && !button_hovered {
         response = response.on_hover_ui(|ui| tooltip::node_details(ui, node, clips, None, ja));
     }
     if clickable {
