@@ -90,19 +90,19 @@ fn loudest_on_guide(harness: &Harness) -> Result<(f32, f32), String> {
         .images
         .iter()
         .find_map(|delta| match &delta.image {
-            ImageData::Color(image) if image.size[1] == plot.height().round() as usize => {
+            ImageData::Color(image) if image.height() == plot.height().round() as usize => {
                 Some(image)
             }
             _ => None,
         })
         .ok_or("No spectrogram image was uploaded")?;
-    let [width, rows] = image.size;
+    let [width, rows] = image.resolution();
     let column = (0..width)
         .rev()
-        .find(|&x| (0..rows).any(|y| image.pixels[y * width + x] != BACKGROUND))
+        .find(|&x| (0..rows).any(|y| image.pixels()[y * width + x] != BACKGROUND))
         .ok_or("Every column is silent")?;
     let loudness = |y: usize| {
-        let pixel = image.pixels[y * width + column];
+        let pixel = image.pixels()[y * width + column];
         u16::from(pixel.r()) + u16::from(pixel.g()) + u16::from(pixel.b())
     };
     let row = (0..rows).max_by_key(|&y| loudness(y)).unwrap();

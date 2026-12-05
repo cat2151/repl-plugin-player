@@ -197,7 +197,7 @@ pub(super) fn paint(ui: &Ui, node: &Node, bounds: Rect) -> bool {
         ui.data_mut(|data| data.insert_temp(texture_id, texture.clone()));
         texture
     });
-    let size = texture.size_vec2();
+    let size = texture.resolution_vec2();
     let size = size * (bounds.width() / size.x).min(bounds.height() / size.y);
     let center = egui::pos2(bounds.right() - size.x * 0.5, bounds.center().y);
     ui.painter().image(

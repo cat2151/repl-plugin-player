@@ -84,7 +84,7 @@ fn track_rows_use_the_project_scale_and_show_notes_and_keys_on_hover() {
     let details = frame(&ctx, 2.0, vec![], &mut draw);
     let notes = labels(&details, "notes: D F# G").next().unwrap();
     let promoted = labels(&details, "A minor")
-        .find(|scale| scale.top() > notes.bottom())
+        .find(|scale| scale.left() == notes.left() && scale.top() > notes.bottom())
         .unwrap();
     assert!(labels(&details, "66.7%").any(|fit| promoted.y_range().contains(fit.center().y)));
     assert!(labels(&details, "2/3").any(|fit| promoted.y_range().contains(fit.center().y)));

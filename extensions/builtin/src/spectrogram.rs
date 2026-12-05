@@ -160,7 +160,7 @@ fn update(
                         .iter()
                         .flat_map(|bin| *bin)
                         .fold(FLOOR_DB, f32::max);
-                    image.pixels[row] = color(db);
+                    image.pixels_mut()[row] = color(db);
                 }
             }
         }
@@ -184,8 +184,8 @@ fn update(
             let mut image = ColorImage::filled([len, rows], BACKGROUND);
             for i in 0..columns.len() {
                 let x = place(i);
-                for (row, pixel) in column(i).pixels.into_iter().enumerate() {
-                    image.pixels[row * len + x] = pixel;
+                for (row, pixel) in column(i).pixels().iter().copied().enumerate() {
+                    image.pixels_mut()[row * len + x] = pixel;
                 }
             }
             let texture = match ring {

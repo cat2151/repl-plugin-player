@@ -104,7 +104,7 @@ fn draw(pitches: &[u8], clicks: &[&str]) -> Drawn {
         .values()
         .flatten()
         .find_map(|delta| match &delta.image {
-            ImageData::Color(image) if image.size[0] == 100 => Some((**image).clone()),
+            ImageData::Color(image) if image.width() == 100 => Some((**image).clone()),
             _ => None,
         });
     output.drop_without_applying_deltas();
@@ -166,18 +166,18 @@ fn newest_peak_is_drawn_at_the_right_edge_on_its_pitch_row() {
     let drawn = draw(&[], &[]);
     let plot = plot(&drawn.shapes);
     let image = drawn.image.expect("no spectrogram texture");
-    let rows = image.size[1];
+    let rows = image.height();
     assert_eq!(rows, plot.height().round() as usize);
     let (low, high) = (note(20.0), note(20_000.0));
     let row = ((high - 69.0) / (high - low) * rows as f32) as usize;
     let brightest = (0..rows)
         .max_by_key(|&y| {
-            let pixel = image.pixels[y * 100 + 99];
+            let pixel = image.pixels()[y * 100 + 99];
             u16::from(pixel.r()) + u16::from(pixel.g()) + u16::from(pixel.b())
         })
         .unwrap();
     assert!(brightest.abs_diff(row) <= 1, "{brightest} vs {row}");
-    assert!((0..rows).all(|y| image.pixels[y * 100] == BACKGROUND));
+    assert!((0..rows).all(|y| image.pixels()[y * 100] == BACKGROUND));
 }
 
 /// Guide lines start off; turned on from the ☰ menu, they are drawn only at the track's

@@ -58,7 +58,7 @@ impl Portrait {
 
     pub(super) fn paint_crop(&self, ui: &egui::Ui, bounds: Rect) {
         let uv = rect_from_array(self.frame.portrait_uv);
-        let size = self.texture.size_vec2() * uv.size();
+        let size = self.texture.resolution_vec2() * uv.size();
         let size = size * (bounds.width() / size.x).min(bounds.height() / size.y);
         let center = egui::pos2(bounds.right() - size.x * 0.5, bounds.center().y);
         ui.painter().image(
