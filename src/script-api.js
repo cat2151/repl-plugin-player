@@ -332,7 +332,15 @@ repl.test = {
     notes: function() { return __replCall('test.notes', {}); },
     loopTrace: function(start) { return __replCall('test.loopTrace', {start:start === true}); },
     pluginState: function(instanceId) { return __replCall('test.pluginState', {instanceId:instanceId}); },
-    instances: function() { return __replCall('test.instances', {}); }
+    instances: function() { return __replCall('test.instances', {}); },
+    // recordWav(path): writes the final master mix to a WAV file (32-bit float stereo) until
+    // stopWav(), which returns {path, frames}. A relative path is under %LOCALAPPDATA%\repl-plugin-player.
+    // The scope shows the master while it records.
+    recordWav(path) {
+        repl.scope.setTarget(-2);
+        return __replCall('test.recordWav', {path});
+    },
+    stopWav() { return __replCall('test.stopWav', {}); }
 };
 // The player's catalog patch `patch` (its display path) for `pluginId`. Given `instance`
 // (a track instance of the plugin; `created:true` when it is new), the patch goes into
@@ -386,6 +394,16 @@ repl.patchBrowser = {
     },
     poll: function() { return __replCall('patchBrowser.poll', {}); },
     answer: function(error) { return __replCall('patchBrowser.answer', {error:error === undefined ? null : error}); }
+};
+
+// Replace the Pattern list and the Song (in memory) at the GUI's next frame; the clips the
+// ones before had on the timeline go, and the Song's ▶ writes the new one. patterns: [{trackId, events:[{tick, words}]}]
+// (one 4/4 measure, 480 ticks a beat, UMP words); placements: [{pattern, lane, measure}],
+// pattern and lane as indexes (lane 0 by default) and measure from 1.
+repl.patternSong = {
+    replace(song) { __replCall('patternSong.replace', song); },
+    // The Song pane's ▶ at the GUI's next frame, after a replace in the same cell.
+    play() { __replCall('patternSong.play', {}); }
 };
 
 repl.ui = {

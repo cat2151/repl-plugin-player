@@ -45,6 +45,7 @@ fn track_rows_use_the_project_scale_and_show_notes_and_keys_on_hover() {
     ];
     let data = Frame {
         step_sequencer: None,
+        pattern_song: None,
         active_notes: &[],
         range: None,
         language: "ja",
@@ -140,6 +141,7 @@ fn project_row_shows_tied_leaders_only_on_hover() {
     let tracks = [track("Bass", &[(45, 8)], &[])];
     let data = Frame {
         step_sequencer: None,
+        pattern_song: None,
         active_notes: &[],
         range: None,
         language: "en",
@@ -215,6 +217,7 @@ fn all_diatonic_chords_match_their_scale_steps_and_degree_labels() {
                 });
                 let data = Frame {
                     step_sequencer: None,
+                    pattern_song: None,
                     active_notes: &[],
                     range: None,
                     language: "en",

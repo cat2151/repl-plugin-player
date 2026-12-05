@@ -3,7 +3,8 @@ use crate::extension::{EFFECT_COMPARISONS, EFFECT_DIFF_INSTANCE, SIGNAL_GRAPH};
 use crate::extension::{MASCOT, TRACK_SCALES, VOICEVOX};
 use crate::script_ui::{ExtensionAction, ExtensionInput};
 use eframe::egui;
-use egui_tiles::{Container, Grid, GridLayout, Tile, TileId, Tiles, Tree};
+use eframe::egui::Rect;
+use egui_tiles::{Container, Grid, GridLayout, LinearDir, Tile, TileId, Tiles, Tree};
 use std::collections::HashSet;
 
 #[cfg(test)]
@@ -113,10 +114,18 @@ impl Layout {
         &mut self,
     ) -> Vec<(String, String, ExtensionInput)> {
         let mut selections = Vec::new();
+        // The actions come from the cells run since the last frame: the panes they open
+        // stack below the first, in the order they were asked for.
+        let mut previous = None;
         for action in crate::script_ui::take_extension_actions() {
             match action {
                 ExtensionAction::Open(request) => {
-                    self.open_extension(&request.view, &request.instance, request.input.is_some());
+                    previous = self.open_beside(
+                        &request.view,
+                        &request.instance,
+                        request.input.is_some(),
+                        previous.take(),
+                    );
                     if let Some(input) = request.input {
                         selections.push((request.view, request.instance, input));
                     }
@@ -152,13 +161,25 @@ impl Layout {
     }
 
     pub(super) fn open_extension(&mut self, name: &str, id: &str, with_input: bool) {
+        self.open_beside(name, id, with_input, None);
+    }
+
+    /// Opens the pane as `open_extension` does. A pane with no place yet goes below
+    /// `previous`, or beside the active tabs when there is none. Returns the pane shown.
+    fn open_beside(
+        &mut self,
+        name: &str,
+        id: &str,
+        with_input: bool,
+        previous: Option<Pane>,
+    ) -> Option<Pane> {
         if matches!(name, TRACK_SCALES | SIGNAL_GRAPH | MASCOT | VOICEVOX) {
             if let Some((tree, tile)) = self
                 .trees_mut()
                 .find_map(|tree| extension_anchor(tree, name).map(|tile| (tree, tile)))
             {
                 reveal(tree, tile);
-                return;
+                return shown(tree, tile);
             }
         }
         let pane = Pane::ExtensionInstance {
@@ -172,7 +193,7 @@ impl Layout {
             if with_input {
                 reveal(tree, tile);
             }
-            return;
+            return shown(tree, tile);
         }
         if with_input
             && !self
@@ -187,17 +208,34 @@ impl Layout {
             {
                 *tree.tiles.get_mut(tile).unwrap() = Tile::Pane(pane);
                 reveal(tree, tile);
-                return;
+                return shown(tree, tile);
             }
         }
-        let target = self
+        let same_view = self
             .trees_mut()
             .find_map(|tree| extension_anchor(tree, name).map(|anchor| (tree, anchor)));
-        if let Some((tree, anchor)) = target {
-            split_beside(tree, anchor, pane);
-        } else {
-            self.dock(pane);
+        if let Some((tree, anchor)) = same_view {
+            let area = tree.tiles.rect(anchor);
+            split_beside(tree, anchor, pane.clone(), area);
+            return Some(pane);
         }
+        if let Some(before) = previous {
+            let target = self
+                .trees_mut()
+                .find_map(|tree| tree.tiles.find_pane(&before).map(|tile| (tree, tile)));
+            if let Some((tree, tile)) = target {
+                stack_below(tree, tile, pane.clone());
+                return Some(pane);
+            }
+        }
+        match self.target() {
+            Some(tabs) => {
+                let area = self.tree.tiles.rect(tabs).or(self.area);
+                split_beside(&mut self.tree, tabs, pane.clone(), area);
+            }
+            None => self.dock(pane.clone()),
+        }
+        Some(pane)
     }
 
     fn trees_mut(&mut self) -> impl Iterator<Item = &mut Tree<Pane>> {
@@ -239,23 +277,69 @@ fn extension_anchor(tree: &Tree<Pane>, name: &str) -> Option<TileId> {
         .map(|(_, tile)| tile)
 }
 
-fn split_beside(tree: &mut Tree<Pane>, anchor: TileId, pane: Pane) {
+/// The pane at `tile`.
+fn shown(tree: &Tree<Pane>, tile: TileId) -> Option<Pane> {
+    match tree.tiles.get(tile) {
+        Some(Tile::Pane(pane)) => Some(pane.clone()),
+        _ => None,
+    }
+}
+
+/// Splits `anchor`'s place, of `area`, along its longer side (side by side when it is
+/// unknown) and puts `pane` in the right or lower half.
+fn split_beside(tree: &mut Tree<Pane>, anchor: TileId, pane: Pane, area: Option<Rect>) {
     reveal(tree, anchor);
     let tiles = &mut tree.tiles;
-    let beside = tiles
-        .parent_of(anchor)
-        .filter(|&id| matches!(tiles.get(id), Some(Tile::Container(Container::Tabs(_)))))
-        .unwrap_or(anchor);
+    let beside = tabs_of(tiles, anchor);
     let parent = tiles.parent_of(beside);
     let child = tiles.insert_pane(pane);
     let tabs = tiles.insert_tab_tile(vec![child]);
-    let split = tiles.insert_horizontal_tile(vec![beside, tabs]);
+    let wide = area.is_none_or(|area| area.width() >= area.height());
+    let split = if wide {
+        tiles.insert_horizontal_tile(vec![beside, tabs])
+    } else {
+        tiles.insert_vertical_tile(vec![beside, tabs])
+    };
     if let Some(Tile::Container(container)) = parent.and_then(|id| tiles.get_mut(id)) {
         let replaced = container.replace_child(beside, split);
         debug_assert!(replaced.is_some());
     } else {
         tree.root = Some(split);
     }
+}
+
+/// Puts `pane` in tabs of its own below `anchor`'s tabs, in the column they are in or
+/// in a new one; every tabs in the column has the same height.
+fn stack_below(tree: &mut Tree<Pane>, anchor: TileId, pane: Pane) {
+    let tiles = &mut tree.tiles;
+    let above = tabs_of(tiles, anchor);
+    let parent = tiles.parent_of(above);
+    let child = tiles.insert_pane(pane);
+    let tabs = tiles.insert_tab_tile(vec![child]);
+    if let Some(Tile::Container(Container::Linear(column))) =
+        parent.and_then(|id| tiles.get_mut(id))
+    {
+        if column.dir == LinearDir::Vertical {
+            let index = column.children.iter().position(|&id| id == above).unwrap();
+            column.children.insert(index + 1, tabs);
+            return;
+        }
+    }
+    let column = tiles.insert_vertical_tile(vec![above, tabs]);
+    if let Some(Tile::Container(container)) = parent.and_then(|id| tiles.get_mut(id)) {
+        let replaced = container.replace_child(above, column);
+        debug_assert!(replaced.is_some());
+    } else {
+        tree.root = Some(column);
+    }
+}
+
+/// The tabs container `tile` is a tab of, or `tile` itself.
+fn tabs_of(tiles: &Tiles<Pane>, tile: TileId) -> TileId {
+    tiles
+        .parent_of(tile)
+        .filter(|&id| matches!(tiles.get(id), Some(Tile::Container(Container::Tabs(_)))))
+        .unwrap_or(tile)
 }
 
 pub(super) fn reveal(tree: &mut Tree<Pane>, mut visible: TileId) {

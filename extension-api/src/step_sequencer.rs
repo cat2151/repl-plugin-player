@@ -119,6 +119,9 @@ pub struct StepSequencerPane<'a> {
     pub grid: Option<&'a Grid>,
     /// The shown measure, 1 being the timeline's first.
     pub measure: u32,
+    /// Whether a clip holds the measure before and the one after `measure`.
+    pub previous_page: bool,
+    pub next_page: bool,
     /// The loop's first and last measures.
     pub first: u32,
     pub last: u32,

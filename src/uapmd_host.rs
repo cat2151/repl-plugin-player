@@ -47,6 +47,7 @@ impl UapmdHost {
             sample_rate,
         )?);
         let (capture, scope) = crate::scope::Scope::start(sample_rate)?;
+        crate::master_wav::set_rate(sample_rate);
         self.capture = Some(Box::new(capture));
         self.scope = Some(scope);
         // Registered before instrument creation. Close stops and joins the host's

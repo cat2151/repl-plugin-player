@@ -115,6 +115,11 @@ impl Script {
             .ok_or_else(|| format!("E2E script has no cell '{title}'"))
     }
 
+    /// Every cell's title and code, in file order.
+    pub fn cells(&self) -> impl Iterator<Item = (&str, &str)> {
+        (self.cells.iter()).map(|cell| (cell.title.as_str(), cell.code.as_str()))
+    }
+
     /// Code that calls the function-expression cell `title` with `args`.
     pub fn call(&self, title: &str, args: &Value) -> Result<String, String> {
         let function = self.cell(title)?.trim_end_matches(';');

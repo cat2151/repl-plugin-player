@@ -142,7 +142,14 @@ fn dispatch(input: &Value) -> Result<Value, String> {
             crate::status::save_multiple_instances(&crate::status::path()?, allow)?;
             Ok(json!(allow))
         }
-        api if api.starts_with("ui.") || api == "app.restart" => {
+        "test.recordWav" => crate::master_wav::start(argument(input, "path")?).map(|p| json!(p)),
+        "test.stopWav" => {
+            crate::master_wav::stop().map(|(path, frames)| json!({"path": path, "frames": frames}))
+        }
+        api if api.starts_with("ui.")
+            || api == "app.restart"
+            || api.starts_with("patternSong.") =>
+        {
             crate::script_ui::dispatch(api, input)
         }
         api if api.starts_with("keys.") => crate::keybinds::dispatch(api, input),

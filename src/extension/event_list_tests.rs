@@ -122,6 +122,7 @@ fn with_clips<R>(
         let keys = crate::gui::event_list_keys::take(ui, focus);
         let data = Frame {
             step_sequencer: None,
+            pattern_song: None,
             active_notes: &[],
             range: None,
             language: "en",

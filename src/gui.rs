@@ -39,6 +39,7 @@ mod pane_inputs;
 mod pane_load_tests;
 mod panes;
 mod patch;
+mod pattern_song;
 mod performance;
 mod player_download;
 mod recording_monitor;
@@ -153,6 +154,7 @@ struct Editor {
     extensions: crate::extension::Extensions,
     scope_panes: scope_panes::ScopePanes,
     clip_panes: clip_panes::ClipPanes,
+    pattern_song: pattern_song::PatternSong,
     pane_inputs: pane_inputs::Store,
     /// `projectLoads` of the last timeline read that had it.
     project_loads: Option<u64>,
@@ -207,6 +209,7 @@ impl Editor {
             extensions: crate::extension::Extensions::default(),
             scope_panes: scope_panes::ScopePanes::default(),
             clip_panes: clip_panes::ClipPanes::default(),
+            pattern_song: pattern_song::PatternSong::default(),
             pane_inputs: pane_inputs::Store::open(None).0,
             project_loads: None,
             frames: None,

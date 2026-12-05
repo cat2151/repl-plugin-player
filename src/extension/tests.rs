@@ -16,8 +16,12 @@ mod lissajous;
 mod mascot;
 #[path = "note_flow_tests.rs"]
 mod note_flow;
+#[path = "pattern_song_tests.rs"]
+mod pattern_song;
 #[path = "signal_graph_tests.rs"]
 mod signal_graph;
+#[path = "song_drag_tests.rs"]
+mod song_drag;
 #[path = "spectrogram_tests.rs"]
 mod spectrogram;
 #[path = "spectrum_tests.rs"]
@@ -98,6 +102,7 @@ fn keyboard<'a>(
     move |ui| {
         let frame = Frame {
             step_sequencer: None,
+            pattern_song: None,
             active_notes: &active,
             range,
             language: &language,
@@ -135,7 +140,9 @@ fn builtin_dll_lists_its_panes() {
             #[cfg(windows)]
             "mascot",
             "step-sequencer",
-            "voicevox"
+            "voicevox",
+            "pattern-list",
+            "song"
         ]
     );
 }
@@ -297,6 +304,7 @@ fn every_extension_in_the_workspace_loads_and_draws() {
             let ctx = context();
             let frame_data = Frame {
                 step_sequencer: None,
+                pattern_song: None,
                 active_notes: &[60],
                 range: Some((60, 60)),
                 language: "en",
@@ -323,6 +331,7 @@ fn missing_pane_names_the_panes_the_dll_has() {
     let mut extensions = Extensions::default();
     let frame_data = Frame {
         step_sequencer: None,
+        pattern_song: None,
         active_notes: &[],
         range: None,
         language: "en",

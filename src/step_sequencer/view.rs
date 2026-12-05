@@ -19,6 +19,9 @@ pub struct Shown {
     /// `None` when the measure has no grid.
     pub grid: Option<api::Grid>,
     pub measure: u32,
+    /// Whether a clip holds the measure before and the one after `measure`.
+    pub previous_page: bool,
+    pub next_page: bool,
     pub first: u32,
     pub last: u32,
     pub looping: bool,
@@ -164,6 +167,8 @@ pub fn shown(
         let mut shown = Shown {
             grid: None,
             measure: pane.measure,
+            previous_page: false,
+            next_page: false,
             first: pane.a,
             last: pane.b,
             looping: pane.looping,
@@ -180,6 +185,8 @@ pub fn shown(
                 return shown;
             }
         };
+        shown.previous_page = pane.measure > 1 && context.target(pane.measure - 1).is_ok();
+        shown.next_page = (pane.measure.checked_add(1)).is_some_and(|m| context.target(m).is_ok());
         let target = match pane.shown(&context) {
             Ok(target) => target,
             Err(error) => {

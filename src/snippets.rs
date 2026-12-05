@@ -59,6 +59,7 @@ const BUILTIN_ORDER: &[&str] = &[
     "try-mascot",
     "try-sing-zundamon",
     "try-change-voicevox",
+    "try-pattern-song",
     "play",
     "play-loop",
     "stop-playback",

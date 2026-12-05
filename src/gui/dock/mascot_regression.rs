@@ -92,18 +92,23 @@ fn check(harness: &mut Harness, script: &Script, wav: &Path) -> Result<(), Strin
         &serde_json::json!({"filepath":wav}),
     )?;
 
-    let start = operation(harness, script, &listener, "start", |playing, beat| {
-        playing && (0.0..1.0).contains(&beat)
-    })?;
-    let seek = operation(harness, script, &listener, "seek", |playing, beat| {
-        playing && (5.0..5.8).contains(&beat)
-    })?;
+    check_silent_while_closed(harness, &listener)?;
     check_input_singer(harness, None)?;
     harness
         .editor
         .layout
         .open_extension(MASCOT, "mascot", false);
     harness.frame(DEFAULT, vec![]);
+    let opened = receive(&listener)?;
+    if opened.playing {
+        return Err(format!("first request after opening the pane: {opened:?}"));
+    }
+    let start = operation(harness, script, &listener, "start", |playing, beat| {
+        playing && (0.0..1.0).contains(&beat)
+    })?;
+    let seek = operation(harness, script, &listener, "seek", |playing, beat| {
+        playing && (5.0..5.8).contains(&beat)
+    })?;
     check_input_singer(harness, Some("四国めたん"))?;
     let rest = operation(harness, script, &listener, "rest", |playing, beat| {
         playing && (6.625..7.3).contains(&beat)
@@ -137,6 +142,21 @@ fn check(harness: &mut Harness, script: &Script, wav: &Path) -> Result<(), Strin
         serde_json::json!({"start": start, "seek": seek, "rest": rest, "muted":muted, "beforeWrap": loop_upper,
             "afterWrap": loop_lower, "stop": stop}),
     )
+}
+
+/// With the extension on and its pane closed, the mascot server gets nothing.
+fn check_silent_while_closed(harness: &mut Harness, listener: &TcpListener) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_millis(400);
+    while Instant::now() < deadline {
+        harness.editor.refresh_timeline();
+        harness.frame(DEFAULT, vec![]);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    match listener.accept() {
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(()),
+        Err(error) => Err(error.to_string()),
+        Ok(_) => Err("the mascot server was contacted while its pane was closed".into()),
+    }
 }
 
 fn check_input_singer(harness: &Harness, expected: Option<&str>) -> Result<(), String> {

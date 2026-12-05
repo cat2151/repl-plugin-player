@@ -150,13 +150,12 @@ fn adr0051_notes_cut_while_sounding_get_a_note_off() {
 }
 
 #[test]
-fn s05_paging_outside_the_clip_errs_and_stays() {
+fn s05_paging_outside_the_clip_stays_without_an_error() {
     let context = context(json!([noop(7680)]));
     let mut pane = Pane::default();
     action::select(&mut pane, &context, &json!({"measure":4})).unwrap();
     run(&mut pane, &context, json!("page-next"));
-    assert_eq!(pane.measure, 4);
-    assert_eq!(pane.error.as_deref(), Some("Measure 5 is outside the clip"));
+    assert_eq!((pane.measure, pane.error.as_deref()), (4, None));
     run(&mut pane, &context, json!("page-prev"));
     assert_eq!(
         (pane.measure, pane.a, pane.b, pane.error.as_deref()),

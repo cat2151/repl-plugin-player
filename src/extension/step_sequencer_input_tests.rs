@@ -63,6 +63,12 @@ fn s4b_toolbar_buttons_and_wheels_send_their_actions() {
         click(&mut pane, &ctx, center(item), PointerButton::Primary);
         assert_eq!(pane.actions(), [action], "{item}");
     }
+    // Without a clip there, ◀ and ▶ are off.
+    pane.pages = false;
+    for item in ["◀", "▶"] {
+        click(&mut pane, &ctx, center(item), PointerButton::Primary);
+        assert_eq!(pane.actions(), [], "{item}");
+    }
     // Solo chooses what a loop sounds, so it waits for Loop.
     click(&mut pane, &ctx, center("Solo"), PointerButton::Primary);
     assert_eq!(pane.actions(), []);

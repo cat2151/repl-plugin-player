@@ -8,11 +8,13 @@ pub fn show(ui: &mut egui::Ui, pane: &StepSequencerPane, language: &str) {
     ui.horizontal_wrapped(|ui| {
         track(ui, pane, language);
         let keys = pane.keys;
-        if ui.button("◀").on_hover_text(keys.previous).clicked() {
+        let previous = ui.add_enabled(pane.previous_page, egui::Button::new("◀"));
+        if previous.on_hover_text(keys.previous).clicked() {
             push(pane, Action::Page { next: false });
         }
         ui.label(pane.measure.to_string());
-        if ui.button("▶").on_hover_text(keys.next).clicked() {
+        let next = ui.add_enabled(pane.next_page, egui::Button::new("▶"));
+        if next.on_hover_text(keys.next).clicked() {
             push(pane, Action::Page { next: true });
         }
         for (end, label, number, hint) in [

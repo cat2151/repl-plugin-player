@@ -316,6 +316,7 @@ impl Editor {
     ) {
         let mut frame = Frame {
             step_sequencer: None,
+            pattern_song: None,
             active_notes: notes,
             range: view.and_then(View::pitch_range),
             language: crate::i18n::language(),
@@ -352,6 +353,10 @@ impl Editor {
         }
         if self.extensions.uses_step_sequencer(name) {
             self.step_sequencer_pane(ui, name, id, frame, view);
+            return;
+        }
+        if self.extensions.uses_pattern_song(name) {
+            self.pattern_song_pane(ui, name, id, frame, view);
             return;
         }
         if crate::extension::EFFECT_COMPARISONS.contains(&name) {

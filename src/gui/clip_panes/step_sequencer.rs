@@ -74,7 +74,7 @@ fn action(action: &api::Action) -> Value {
 
 impl Editor {
     /// Shows `track` and `measure` in the pane `key`, as `openExtension` asked.
-    pub(super) fn select_step_sequencer(
+    pub(in crate::gui) fn select_step_sequencer(
         &mut self,
         key: PaneKey,
         track: String,
@@ -210,6 +210,8 @@ impl Editor {
                 selected: &selected,
                 grid: shown.as_ref().and_then(|shown| shown.grid.as_ref()),
                 measure: shown.as_ref().map_or(1, |s| s.measure),
+                previous_page: shown.as_ref().is_some_and(|s| s.previous_page),
+                next_page: shown.as_ref().is_some_and(|s| s.next_page),
                 first: shown.as_ref().map_or(1, |s| s.first),
                 last: shown.as_ref().map_or(1, |s| s.last),
                 looping: shown.as_ref().is_some_and(|s| s.looping),

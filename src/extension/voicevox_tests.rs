@@ -53,6 +53,7 @@ fn draw(
     frame(ctx, 0.0, events, |ui| {
         let data = Frame {
             step_sequencer: None,
+            pattern_song: None,
             active_notes: &[],
             range: None,
             language: "ja",

@@ -15,6 +15,8 @@ use std::cell::Cell;
 
 #[path = "step_sequencer_input_tests.rs"]
 mod input;
+#[path = "step_sequencer_toolbar_tests.rs"]
+mod toolbar;
 
 const NAME: &str = "builtin/step-sequencer";
 const LABEL: f32 = 44.0;
@@ -90,6 +92,8 @@ fn grid() -> Grid {
 struct Pane {
     grid: Option<Grid>,
     error: Option<&'static str>,
+    /// Whether ◀ and ▶ are on.
+    pages: bool,
     looping: bool,
     zoom: f32,
     focus: egui::Id,
@@ -110,6 +114,7 @@ impl Pane {
         Self {
             grid: Some(grid),
             error: None,
+            pages: true,
             looping: false,
             zoom: 1.0,
             focus: egui::Id::unique("step-sequencer-test"),
@@ -163,6 +168,8 @@ impl Pane {
                             selected: &self.selected,
                             grid: self.grid.as_ref(),
                             measure: 2,
+                            previous_page: self.pages,
+                            next_page: self.pages,
                             first: 2,
                             last: 3,
                             looping: self.looping,
@@ -175,6 +182,7 @@ impl Pane {
                             gesture: &self.gesture,
                             actions: &self.actions,
                         }),
+                        pattern_song: None,
                         active_notes: &[],
                         range: None,
                         language: "en",
@@ -378,62 +386,6 @@ fn s48_the_cursor_frame_blinks_only_with_focus() {
         half[0].color.to_array()[..3].iter().all(|&c| c >= 250),
         "{half:?}"
     );
-}
-
-#[test]
-fn s4b_s4a_toolbar_with_key_hovers_and_the_error_below() {
-    let ctx = context();
-    let mut pane = Pane::new(grid());
-    pane.error = Some("Measure 5 is outside the clip");
-    pane.draw(&ctx);
-    let shapes = pane.draw(&ctx);
-    let texts = texts(&shapes);
-    for item in [
-        "Track 0",
-        "◀",
-        "2",
-        "▶",
-        "A",
-        "meas. 2",
-        "B",
-        "meas. 3",
-        "Loop",
-        "Solo",
-        "Chromatic",
-        "Scale",
-        "Penta",
-        "Chord",
-    ] {
-        assert!(texts.iter().any(|t| t == item), "{item} in {texts:?}");
-    }
-    let error = shapes.iter().find_map(|shape| match shape {
-        Shape::Text(text) if text.galley.text() == "Measure 5 is outside the clip" => {
-            Some((text.pos.y, text.galley.job.sections[0].format.color))
-        }
-        _ => None,
-    });
-    let (y, color) = error.expect("the error is drawn");
-    assert_eq!(color, Color32::LIGHT_RED);
-    // Below the grid's six rows.
-    assert!(y >= origin(&shapes).y + HEADER + 6.0 * CELL.y, "{y}");
-
-    // Solo answers only while it is enabled, with Loop on.
-    pane.looping = true;
-    for (item, hint) in [
-        ("◀", "PageUp"),
-        ("▶", "PageDown"),
-        ("meas. 2", "[ / ]"),
-        ("meas. 3", "Shift+[ / Shift+]"),
-        ("Loop", "R"),
-        ("Solo", "S"),
-        ("Penta", "/"),
-    ] {
-        let at = text_rect(&shapes, item).unwrap().center();
-        pane.step(&ctx, vec![Event::PointerMoved(at)]);
-        let tips = self::texts(&pane.step(&ctx, vec![]));
-        assert!(tips.iter().any(|t| t == hint), "{item}: {hint} in {tips:?}");
-        pane.step(&ctx, vec![Event::PointerGone]);
-    }
 }
 
 fn press(at: Pos2, button: PointerButton, pressed: bool) -> Event {

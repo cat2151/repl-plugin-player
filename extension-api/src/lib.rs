@@ -9,7 +9,7 @@
 //!    (`[lib]` with `test = false` and `doctest = false`), and depend on
 //!    `eframe.workspace = true` and `repl-extension-api = { path = "../../extension-api" }`.
 //!    The path counts from the junction (`extensions/<dll>/`), not from the repo's real place.
-//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v23() -> &'static [Extension]`,
+//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v24() -> &'static [Extension]`,
 //!    one [`Extension`] per pane. Panes of one DLL can share its statics.
 //! 4. Turn each pane `<dll>/<pane>` on in the settings (`Ctrl+,`), then restart the app.
 //! 5. Build and test in this repo without `-p` (`cargo build --release`, `cargo test --release`).
@@ -25,6 +25,7 @@
 use eframe::egui;
 pub mod audio;
 pub mod clips;
+pub mod pattern_song;
 pub mod sequence;
 pub mod signal_graph;
 pub mod step_sequencer;
@@ -44,6 +45,7 @@ pub struct Frame<'a> {
     pub track_pitches: &'a [clips::TrackPitches],
     pub signal_graph: Option<&'a signal_graph::Graph>,
     pub step_sequencer: Option<step_sequencer::StepSequencerPane<'a>>,
+    pub pattern_song: Option<pattern_song::PatternSongPane<'a>>,
     pub voicevox: Option<voicevox::VoicePane<'a>>,
 }
 
@@ -62,13 +64,15 @@ pub struct Extension {
     pub track_pitches: bool,
     /// Provide the step sequencer's grid of the pane's track and take its actions.
     pub step_sequencer: bool,
+    /// Provide the patterns and the Song, and take their actions.
+    pub pattern_song: bool,
 }
 
 /// The function every extension DLL exports as [`LIST`]: its panes.
 pub type List = fn() -> &'static [Extension];
 
 /// The symbol name of the [`List`] function.
-pub const LIST: &[u8] = b"repl_extensions_v23\0";
+pub const LIST: &[u8] = b"repl_extensions_v24\0";
 
 /// The `TypeId` of `egui::Context` in the build that links this crate. Every DLL exports
 /// it through this crate, so the app can compare it with its own before calling the DLL.

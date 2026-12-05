@@ -186,3 +186,90 @@ fn check_closing_and_reopening(view: &str, instance: &str) {
         HashSet::from([(view, Some(instance))])
     );
 }
+
+#[test]
+fn panes_opened_by_one_cell_stack_beside_the_editor() {
+    use crate::extension::{PATTERN_LIST, SONG, SPECTRUM, STEP_SEQUENCER};
+    let views = [PATTERN_LIST, SONG, STEP_SEQUENCER, SPECTRUM].map(String::from);
+    let opened = [
+        (SONG, "song"),
+        (PATTERN_LIST, "patterns"),
+        (STEP_SEQUENCER, "steps"),
+    ];
+    let pane = |view: &str, instance: &str| Pane::ExtensionInstance {
+        name: view.into(),
+        id: instance.into(),
+    };
+    script_ui::enable(true);
+    script_ui::set_enabled_extensions(&views);
+    let open = |layout: &mut Layout, panes: &[(&str, &str)]| {
+        for (view, instance) in panes {
+            script_ui::dispatch(
+                "ui.openExtension",
+                &json!({"view": view, "instance": instance}),
+            )
+            .unwrap();
+        }
+        layout.open_requested_extensions();
+    };
+    let shown = |layout: &Layout, pane: &Pane| {
+        let tile = layout.tree.tiles.find_pane(pane).unwrap();
+        layout.tree.active_tiles().contains(&tile)
+    };
+    // The tabs of each pane, in the order of the column they are in.
+    let column = |layout: &Layout, panes: &[(&str, &str)]| {
+        let tiles = &layout.tree.tiles;
+        let tabs: Vec<_> = (panes.iter())
+            .map(|(view, instance)| {
+                tiles
+                    .parent_of(tiles.find_pane(&pane(view, instance)).unwrap())
+                    .unwrap()
+            })
+            .collect();
+        let parent = tiles.parent_of(tabs[0]).unwrap();
+        match tiles.get(parent) {
+            Some(Tile::Container(Container::Linear(linear))) => {
+                assert_eq!(linear.dir, egui_tiles::LinearDir::Vertical);
+                assert_eq!(linear.children, tabs);
+            }
+            _ => panic!("the panes are not in a column"),
+        }
+        parent
+    };
+
+    let mut layout = super::super::initial(&views);
+    layout.area = Some(egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        vec2(1200.0, 800.0),
+    ));
+    open(&mut layout, &opened);
+    assert!(shown(&layout, &Pane::Editor));
+    for (view, instance) in opened {
+        assert!(
+            shown(&layout, &pane(view, instance)),
+            "{view} is behind a tab"
+        );
+    }
+    let stacked = column(&layout, &opened);
+    match layout.tree.tiles.get(layout.tree.root.unwrap()) {
+        Some(Tile::Container(Container::Linear(row))) => {
+            assert_eq!(row.dir, egui_tiles::LinearDir::Horizontal);
+            assert_eq!(
+                row.children[1], stacked,
+                "the column is not right of the editor"
+            );
+        }
+        _ => panic!("the editor and the column are not side by side"),
+    }
+
+    // A later cell's pane gets a place of its own too.
+    open(&mut layout, &[(SPECTRUM, "later")]);
+    assert!(shown(&layout, &pane(SPECTRUM, "later")));
+    assert!(shown(&layout, &Pane::Editor));
+
+    let mut layout = super::super::initial(&views);
+    layout.close_all_panes();
+    open(&mut layout, &opened);
+    assert_eq!(layout.tree.root, Some(column(&layout, &opened)));
+    script_ui::enable(false);
+}

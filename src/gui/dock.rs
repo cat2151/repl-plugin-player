@@ -18,6 +18,7 @@ mod file;
 mod float;
 #[cfg(test)]
 mod global_keys_tests;
+pub(crate) mod gui_cells;
 mod harness;
 mod history;
 pub(crate) mod key_regression;
@@ -26,6 +27,7 @@ pub(crate) mod mascot_regression;
 mod monitor;
 pub(crate) mod note_flow_regression;
 mod owner;
+pub(crate) mod pattern_list_regression;
 pub(super) mod persist;
 pub(super) mod picker;
 pub(crate) mod regression;
@@ -34,6 +36,7 @@ mod script;
 mod script_layout;
 pub(crate) mod script_regression;
 mod show_pane;
+pub(crate) mod song_regression;
 pub(crate) mod spectrogram_regression;
 pub(crate) mod spectrum_regression;
 pub(crate) mod step_sequencer_regression;
@@ -110,6 +113,8 @@ pub(super) struct Layout {
     /// Legacy files have no field at all.
     pub inputs: Option<pane_inputs::Inputs>,
     folded_tabs: HashSet<Vec<Pane>>,
+    /// Where the main tree was last drawn; a pane docked into an empty tree takes it.
+    pub area: Option<egui::Rect>,
 }
 
 /// An OS window outside the main window, with a tree of its own.
@@ -214,6 +219,7 @@ impl Default for Layout {
             extensions: vec![],
             inputs: None,
             folded_tabs: HashSet::new(),
+            area: None,
         }
     }
 }

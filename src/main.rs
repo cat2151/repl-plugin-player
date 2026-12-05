@@ -22,6 +22,7 @@ mod install;
 mod keybinds;
 mod lissajous;
 mod log;
+mod master_wav;
 mod min_processor_state;
 mod patch_browse;
 mod patch_browse_e2e;

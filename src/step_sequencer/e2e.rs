@@ -80,7 +80,7 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     }
     for title in [
         "loop and solo measures 2 to 3",
-        "page outside the clip fails and stays",
+        "page outside the clip stays",
         "notes cut while sounding go silent",
         "notes cut just before their head stay silent",
         "adjacent notes of one pitch",

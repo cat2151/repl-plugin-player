@@ -34,6 +34,7 @@ fn signal_graph_animates_only_measured_wires() {
     let mut draw = |time, graph: &Graph| {
         let data = Frame {
             step_sequencer: None,
+            pattern_song: None,
             active_notes: &[],
             range: None,
             language: "en",

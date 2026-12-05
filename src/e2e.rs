@@ -33,6 +33,9 @@ fn rust_case(case: &str) -> bool {
         "event-list",
         "step-sequencer",
         "step-sequencer-pane",
+        "pattern-list",
+        "song",
+        "song-wav",
         "timeline-refresh",
         "mascot-pane",
         "spectrum-panes",
@@ -115,6 +118,9 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "note-flow-panes"
             | "event-list"
             | "step-sequencer-pane"
+            | "pattern-list"
+            | "song"
+            | "song-wav"
             | "timeline-refresh"
             | "mascot-pane"
             | "voicevox-voice-pane"
@@ -136,6 +142,9 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "note-flow-panes"
             | "event-list"
             | "step-sequencer-pane"
+            | "pattern-list"
+            | "song"
+            | "song-wav"
             | "timeline-refresh"
             | "mascot-pane"
             | "voicevox-voice-pane"
@@ -154,6 +163,9 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             "note-flow-panes" => crate::gui::note_flow_panes_regression,
             "event-list" => crate::gui::event_list_regression,
             "step-sequencer-pane" => crate::gui::dock::step_sequencer_regression::run,
+            "pattern-list" => crate::gui::dock::pattern_list_regression::run,
+            "song" => crate::gui::dock::song_regression::run,
+            "song-wav" => crate::gui::dock::gui_cells::run,
             "timeline-refresh" => crate::gui::dock::timeline_refresh_regression::run,
             "mascot-pane" => crate::gui::dock::mascot_regression::run,
             "voicevox-voice-pane" => crate::gui::dock::voicevox_regression::run,

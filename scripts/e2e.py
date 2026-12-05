@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "target/release/repl-plugin-player.exe"
 LOGS = Path(os.environ["LOCALAPPDATA"]) / "repl-plugin-player/logs"
 CASES = ["evolve-host", "evolve-protocol", "evolve", "evolve-timbre", "live-sequence", "cold", "sample", "rerun", "stop", "close", "syntax", "missing",
-         "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay", "note-flow-panes", "event-list", "step-sequencer", "step-sequencer-pane", "timeline-refresh", "mascot-pane", "voicevox-voice-pane", "spectrum-panes", "lissajous-panes", "spectrogram-panes",
+         "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay", "note-flow-panes", "event-list", "step-sequencer", "step-sequencer-pane", "pattern-list", "song", "timeline-refresh", "mascot-pane", "voicevox-voice-pane", "spectrum-panes", "lissajous-panes", "spectrogram-panes",
          "syntax-sustain", "runtime-error", "stop-run", "timeline", "timeline-view", "piano-roll-cut-paste", "note-monitor", "scope", "partial-run", "snippets", "tutorials", "demo-play", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-timbre", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "scale-snap", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"]
 
 
@@ -87,7 +87,7 @@ def main():
             assert any(e["event"] == "cleanup" and e["details"]["result"]["ok"] for e in events), paths[0]
             calls = [e for e in events if e["event"] == "api"]
             note_on = [e for e in calls if e["details"]["call"]["api"] == "uapmd.sequencer.sendNoteOn"]
-            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "piano-roll-cut-paste", "step-sequencer", "step-sequencer-pane", "timeline-refresh", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
+            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "piano-roll-cut-paste", "step-sequencer", "step-sequencer-pane", "pattern-list", "song", "song-wav", "timeline-refresh", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
                 assert not note_on, f"{case}: unexpected NoteOn"
             elif case in ("tutorials", "demo-play", "easy", "browser-change", "evolve"):
                 pass  # Built-in snippets and lib playback may play notes however they are written.
@@ -138,6 +138,10 @@ def main():
                 assert any(e["event"] == "step_sequencer_verified" for e in events), paths[0]
             if case == "step-sequencer-pane":
                 assert any(e["event"] == "step_sequencer_pane_verified" for e in events), paths[0]
+            if case == "pattern-list":
+                assert any(e["event"] == "pattern_list_verified" for e in events), paths[0]
+            if case == "song":
+                assert any(e["event"] == "song_verified" for e in events), paths[0]
             if case == "timeline-refresh":
                 assert any(e["event"] == "timeline_refresh_verified" for e in events), paths[0]
             if case == "arpeggiator-pane":

@@ -45,8 +45,8 @@ impl Queue {
         })
     }
 
-    // Called only by Capture on the audio thread.
-    fn push(&self, sample: Sample) {
+    // Called only on the audio thread: by Capture, and by `master_wav` for the master tap.
+    pub(crate) fn push(&self, sample: Sample) {
         let write = self.write.load(Ordering::Relaxed);
         if write.wrapping_sub(self.read.load(Ordering::Acquire)) >= CAPACITY {
             return;
@@ -205,6 +205,9 @@ pub unsafe extern "C" fn record_native(
     if (capture.note == UNPITCHED) != (note == UNPITCHED) {
         capture.reset();
         capture.note = note;
+    }
+    if note == UNPITCHED {
+        crate::master_wav::record(unsafe { planar_samples(left, right, frames, doubles & 1 != 0) });
     }
     unsafe { capture.record_planar(left, right, frames, doubles & 1 != 0, events) };
 }

@@ -273,6 +273,7 @@ impl Editor {
         let elapsed = self.timeline_at.elapsed().as_secs_f64();
         let frame = Frame {
             step_sequencer: None,
+            pattern_song: None,
             active_notes: frame.active_notes,
             range: frame.range,
             language: frame.language,

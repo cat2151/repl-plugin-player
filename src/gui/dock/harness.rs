@@ -190,6 +190,24 @@ impl Harness {
         self.settle(DEFAULT);
     }
 
+    /// Presses at `from`, moves to `to` over a few frames and releases there.
+    pub fn drag(&mut self, from: Pos2, to: Pos2) {
+        let press = |at, pressed| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(DEFAULT, vec![Event::PointerMoved(from)]);
+        self.frame(DEFAULT, vec![press(from, true)]);
+        for step in 1..=6 {
+            let at = from.lerp(to, step as f32 / 6.0);
+            self.frame(DEFAULT, vec![Event::PointerMoved(at)]);
+        }
+        self.frame(DEFAULT, vec![press(to, false)]);
+        self.settle(DEFAULT);
+    }
+
     pub fn click_text(&mut self, needle: &str, button: PointerButton) -> Result<(), String> {
         let rect = self
             .text(needle)

@@ -88,15 +88,15 @@ repl.stepSequencer.do('e2e', 'undo').error ?? 'ok';
     looping;
 }
 
-// %% page outside the clip fails and stays
+// %% page outside the clip stays
 {
     repl.stepSequencer.select('e2e', {measure: 4});
     const state = repl.stepSequencer.do('e2e', 'page-next');
-    e2e.assert(state.measure === 4 && /outside the clip/.test(state.error),
+    e2e.assert(state.measure === 4 && state.error === null,
         `Page past the clip: ${state.measure} ${state.error}`);
     const back = repl.stepSequencer.select('e2e', {measure: 2});
     e2e.assert(back.error === null && back.a === 2 && back.b === 2, `Back: ${back.error}`);
-    state.error;
+    state.measure;
 }
 
 // %% notes cut while sounding go silent

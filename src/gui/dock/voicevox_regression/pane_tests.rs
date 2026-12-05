@@ -177,6 +177,11 @@ fn choosing_another_character_shows_it_as_the_mascot_or_zundamon_without_a_psd()
     let (address, requested) = mascot_server(r#"["ずんだもん立ち絵素材2.3.psd","四国めたん.psd"]"#);
     let mut harness = Harness::with_extensions(&[VOICEVOX.to_owned(), MASCOT.to_owned()]);
     harness.editor.mascot_playback = Playback::at(address);
+    // The look follows the singer only while the mascot pane is open.
+    harness
+        .editor
+        .layout
+        .open_extension(MASCOT, "mascot", false);
     harness.editor.startup.update(true, false);
     harness.editor.code = code(METAN);
     caret_at(&mut harness, METAN);

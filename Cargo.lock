@@ -3685,6 +3685,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "73072a9470554c8e794778acece2312661218aaabb635600957d952cf01c716e"
 
 [[package]]
+name = "pattern-song"
+version = "0.1.0"
+
+[[package]]
 name = "peniko"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4374,6 +4378,7 @@ dependencies = [
  "mascot-render-client",
  "mascot-render-protocol",
  "mmlabc-to-smf",
+ "pattern-song",
  "raw-window-handle",
  "regex",
  "repl-extension-api",

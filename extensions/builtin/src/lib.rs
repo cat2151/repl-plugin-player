@@ -13,8 +13,11 @@ mod lissajous_overlay;
 #[cfg(windows)]
 mod mascot;
 mod note_flow;
+mod pattern_card;
+mod pattern_list;
 mod scope;
 mod signal_graph;
+mod song;
 mod spectrogram;
 mod spectrum;
 mod spectrum_comparison;
@@ -22,10 +25,10 @@ mod step_sequencer;
 mod track_scales;
 mod voicevox;
 
-const _: List = repl_extensions_v23;
+const _: List = repl_extensions_v24;
 
 #[no_mangle]
-pub fn repl_extensions_v23() -> &'static [Extension] {
+pub fn repl_extensions_v24() -> &'static [Extension] {
     &[
         Extension {
             name: "keyboard",
@@ -34,6 +37,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "scope",
@@ -42,6 +46,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "note-flow",
@@ -50,6 +55,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: true,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "track-scales",
@@ -58,6 +64,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: true,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "spectrum",
@@ -66,6 +73,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "lissajous",
@@ -74,6 +82,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "spectrogram",
@@ -82,6 +91,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "signal-graph",
@@ -90,6 +100,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "spectrum-overlay",
@@ -98,6 +109,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "spectrum-delta",
@@ -106,6 +118,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "lissajous-overlay",
@@ -114,6 +127,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "gain-delta",
@@ -122,6 +136,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "event-list",
@@ -130,6 +145,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: true,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         #[cfg(windows)]
         Extension {
@@ -139,6 +155,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
         },
         Extension {
             name: "step-sequencer",
@@ -147,6 +164,7 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: true,
+            pattern_song: false,
         },
         Extension {
             name: "voicevox",
@@ -155,6 +173,25 @@ pub fn repl_extensions_v23() -> &'static [Extension] {
             clips: false,
             track_pitches: false,
             step_sequencer: false,
+            pattern_song: false,
+        },
+        Extension {
+            name: "pattern-list",
+            show: pattern_list::show,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+            step_sequencer: false,
+            pattern_song: true,
+        },
+        Extension {
+            name: "song",
+            show: song::show,
+            audio: false,
+            clips: false,
+            track_pitches: false,
+            step_sequencer: false,
+            pattern_song: true,
         },
     ]
 }

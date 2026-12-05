@@ -2,3 +2,8 @@
 - mascot が複数キャラの合同表示（ensemble）中は、VOICEVOX pane で歌い手を変えても mascot の見た目が変わらない
 - mascot pane を閉じている間に VOICEVOX pane で歌い手を変えると、後で mascot pane を開いても前の歌い手の見た目のまま
 - `repl.ui.show` の窓をタブとして本体に入れると、segmented の選択肢をクリックしても値が変わらないことがある
+- Pattern list で pattern を試聴中に Undo を重ねると、試聴の loop が鳴り止む（試聴 clip の作成まで戻る。pattern をクリックし直すと鳴る）
+- Pattern list の pattern を試聴する track の先頭の小節に snippet などの clip があると、step sequencer で置いた音が pattern に入らない（step sequencer が試聴 clip でなく先にあった clip を編集する）
+- テンポの変化点がある project で Song を再生すると、置いた小節と鳴る位置がずれるかもしれない（確かめていない）
+- snippet `try-pattern-song` を通さずに Pattern list を開くと、音色の無い track の「+」で作った pattern は無音（演奏位置の線は動く）
+- 試聴中の pattern をゴミ箱で消すと、音は止まるが再生は止まらず、無音の loop が回り続ける

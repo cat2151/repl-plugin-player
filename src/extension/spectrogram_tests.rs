@@ -47,6 +47,7 @@ fn draw(pitches: &[u8], clicks: &[&str]) -> Drawn {
                 egui::CentralPanel::default().show(ui, |ui| {
                     let data = Frame {
                         step_sequencer: None,
+                        pattern_song: None,
                         active_notes: &[],
                         range: None,
                         language: "en",

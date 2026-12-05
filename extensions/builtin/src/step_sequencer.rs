@@ -14,7 +14,7 @@ mod toolbar;
 mod zoom;
 
 /// The cursor and the playing line.
-const ORANGE: Color32 = Color32::from_rgb(0xfd, 0x97, 0x1f);
+pub(crate) const ORANGE: Color32 = Color32::from_rgb(0xfd, 0x97, 0x1f);
 
 pub fn show(ui: &mut egui::Ui, frame: &Frame) {
     let Some(pane) = &frame.step_sequencer else {

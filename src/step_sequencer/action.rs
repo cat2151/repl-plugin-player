@@ -268,9 +268,10 @@ fn run(
             } else {
                 pane.measure.saturating_sub(1).max(1)
             };
-            if let Err(error) = context.target(pane.measure) {
+            // A page with no clip is not offered (its button is off), so it stays silently.
+            if context.target(pane.measure).is_err() {
                 pane.measure = before;
-                return Err(error);
+                return Ok(());
             }
             (pane.a, pane.b) = (pane.measure, pane.measure);
             pane.shown(context)?;

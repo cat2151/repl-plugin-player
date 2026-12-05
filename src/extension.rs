@@ -11,6 +11,8 @@ pub const SIGNAL_GRAPH: &str = "builtin/signal-graph";
 pub const SPECTRUM: &str = "builtin/spectrum";
 pub const EVENT_LIST: &str = "builtin/event-list";
 pub const STEP_SEQUENCER: &str = "builtin/step-sequencer";
+pub const PATTERN_LIST: &str = "builtin/pattern-list";
+pub const SONG: &str = "builtin/song";
 pub const MASCOT: &str = "builtin/mascot";
 pub const VOICEVOX: &str = "builtin/voicevox";
 pub const EFFECT_COMPARISONS: [&str; 4] = [
@@ -144,6 +146,10 @@ impl Extensions {
 
     pub fn uses_step_sequencer(&mut self, name: &str) -> bool {
         self.declares(name, |extension| extension.step_sequencer)
+    }
+
+    pub fn uses_pattern_song(&mut self, name: &str) -> bool {
+        self.declares(name, |extension| extension.pattern_song)
     }
 
     fn declares(&mut self, name: &str, wants: impl Fn(&Extension) -> bool) -> bool {

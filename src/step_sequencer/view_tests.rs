@@ -125,6 +125,19 @@ fn s4a_s81_a_track_without_a_clip_at_the_measure_has_no_grid_and_says_why() {
 }
 
 #[test]
+fn the_pages_are_offered_only_where_a_clip_holds_the_measure() {
+    let mut snapshot = snapshot(json!([[0]]));
+    let pages = |snapshot: &Snapshot| {
+        let shown = shown("view-pages", snapshot, "t1", None, None);
+        (shown.previous_page, shown.next_page)
+    };
+    assert_eq!(pages(&snapshot), (false, true));
+    // A one-measure clip, as a pattern's audition is.
+    snapshot.light["tracks"][0]["clips"][0]["durationSamples"] = json!(96000);
+    assert_eq!(pages(&snapshot), (false, false));
+}
+
+#[test]
 fn s71_the_zoom_is_kept_with_its_lower_limit() {
     let snapshot = snapshot(json!([[0]]));
     set_zoom("view-zoom", 2.5);

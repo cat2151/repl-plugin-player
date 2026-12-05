@@ -28,6 +28,8 @@ impl Editor {
                 }
             }
             self.follow_timeline();
+            self.write_back_pattern();
+            self.follow_song_tempo();
         }
     }
 }

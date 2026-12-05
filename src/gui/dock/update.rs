@@ -15,16 +15,14 @@ impl Editor {
             let progress = crate::recording::preview(&snapshot.light);
             self.projected.take(snapshot, progress.as_ref())
         });
-        let mascot_enabled = !closing
-            && self
-                .layout
-                .extensions
-                .iter()
-                .any(|name| name == crate::extension::MASCOT);
-        self.mascot_playback
-            .update(mascot_enabled, projected.as_ref(), self.timeline_at);
+        let mascot_shown = self.layout.has_extension_pane(crate::extension::MASCOT);
+        self.mascot_playback.update(
+            !closing && mascot_shown,
+            projected.as_ref(),
+            self.timeline_at,
+        );
         if let Some(graph) = &mut self.signal_graph {
-            graph.input_singers = if self.layout.has_extension_pane(crate::extension::MASCOT) {
+            graph.input_singers = if mascot_shown {
                 self.mascot_playback.input_singers(projected.as_ref())
             } else {
                 Default::default()
@@ -64,6 +62,7 @@ impl Editor {
                     ui.visuals_mut().disabled_alpha = 1.0;
                     ui.disable();
                 }
+                layout.area = Some(ui.max_rect());
                 panes.draw_tree(&mut layout.tree, ui, !closing);
             });
         let window_actions = if std::mem::take(&mut layout.switched) {
@@ -106,6 +105,11 @@ impl Editor {
                     layout.close_all_panes();
                 }
                 self.replace_requested_layout(&mut layout);
+                // The audition clip is there before a step sequencer opened with it selects.
+                self.replace_requested_pattern_song();
+                if crate::script_ui::take_pattern_song_play() {
+                    self.play_song();
+                }
                 self.open_extension_requests(&mut layout);
                 if let Some(name) = crate::script_ui::take_shown_pane() {
                     layout.show_pane(&name);
