@@ -1,5 +1,5 @@
 // `step-sequencer-pane`: the built-in `try-step-sequencer` opens its pane in the dock and a
-// key in the pane places a note (Rust: `src/gui/dock/step_sequencer_regression.rs`, which
+// key in the pane places a note (Rust: `src/gui/clip_panes/step_sequencer_regression.rs`, which
 // runs these cells by title). The snippet's notes and plugin are not asserted.
 
 // %% trace the plugin input

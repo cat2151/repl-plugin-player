@@ -1,6 +1,10 @@
 //! Publish the latest timeline state and the chosen singer without blocking the editor.
+//! The rest of the app calls in only through thin entries (ADR 0067).
 mod character;
+#[cfg(all(test, windows))]
+mod draw_tests;
 mod looks;
+pub(crate) mod mascot_regression;
 mod server;
 mod vocals;
 
@@ -31,6 +35,22 @@ pub(super) fn register_app() -> Option<std::os::windows::io::OwnedHandle> {
     let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };
     // SAFETY: A non-null handle is owned by this GUI session.
     (!event.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(event) })
+}
+
+impl super::Editor {
+    /// Publish this frame's timeline to the mascot and hand its singers to the Signal Graph.
+    pub(super) fn update_mascot(&mut self, closing: bool, projected: Option<&View>) {
+        let mascot_shown = self.layout.has_extension_pane(crate::extension::MASCOT);
+        self.mascot_playback
+            .update(!closing && mascot_shown, projected, self.timeline_at);
+        if let Some(graph) = &mut self.signal_graph {
+            graph.input_singers = if mascot_shown {
+                self.mascot_playback.input_singers(projected)
+            } else {
+                Default::default()
+            };
+        }
+    }
 }
 
 pub(super) struct Playback {

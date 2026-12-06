@@ -15,19 +15,7 @@ impl Editor {
             let progress = crate::recording::preview(&snapshot.light);
             self.projected.take(snapshot, progress.as_ref())
         });
-        let mascot_shown = self.layout.has_extension_pane(crate::extension::MASCOT);
-        self.mascot_playback.update(
-            !closing && mascot_shown,
-            projected.as_ref(),
-            self.timeline_at,
-        );
-        if let Some(graph) = &mut self.signal_graph {
-            graph.input_singers = if mascot_shown {
-                self.mascot_playback.input_singers(projected.as_ref())
-            } else {
-                Default::default()
-            };
-        }
+        self.update_mascot(closing, projected.as_ref());
         let ctx = ui.ctx().clone();
         let windows = crate::script_ui::snapshot();
         self.script_ui.retain(&windows);

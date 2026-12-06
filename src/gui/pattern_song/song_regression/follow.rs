@@ -2,10 +2,8 @@
 //! placement there: the playing mark is on a row of measure 3, `3:1:0` with `second`'s E4.
 use super::{control, show::texts_in};
 use crate::e2e_script::Script;
-use crate::gui::dock::{
-    event_list_regression::playing::marked_rows,
-    harness::{Harness, DEFAULT},
-};
+use crate::gui::clip_panes::event_list_regression::playing::marked_rows;
+use crate::gui::dock::harness::{Harness, DEFAULT};
 use std::{
     ops::Range,
     time::{Duration, Instant},

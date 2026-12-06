@@ -9,23 +9,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(crate) mod arpeggiator;
 mod console;
 pub(crate) mod dock;
-pub(crate) use dock::arpeggiator_regression::run as arpeggiator_pane_regression;
-pub(crate) use dock::arpeggiator_visualizer_regression::run as arpeggiator_visualizers_regression;
-pub(crate) use dock::event_list_regression::run as event_list_regression;
 pub(crate) use dock::key_regression::run as keys_regression;
-pub(crate) use dock::lissajous_regression::run as lissajous_panes_regression;
-pub(crate) use dock::note_flow_regression::run as note_flow_panes_regression;
 pub(crate) use dock::regression::run as dock_regression;
-pub(crate) use dock::scope_regression::run as scope_panes_regression;
-pub(crate) use dock::scope_regression::run_delay as scope_delay_regression;
 pub(crate) use dock::script_regression::run as dock_script_ui_regression;
-pub(crate) use dock::spectrogram_regression::run as spectrogram_panes_regression;
-pub(crate) use dock::spectrum_regression::run as spectrum_panes_regression;
-mod clip_panes;
-#[cfg(test)]
-pub(crate) use clip_panes::event_list_keys;
+pub(crate) mod clip_panes;
 mod dialog;
 mod extension_enables;
 mod global_keys;
@@ -33,7 +23,7 @@ mod help;
 #[cfg(test)]
 mod lifecycle_tests;
 mod logs;
-mod mascot_playback;
+pub(crate) mod mascot_playback;
 mod pane_inputs;
 #[cfg(test)]
 mod pane_load_tests;
@@ -43,13 +33,14 @@ pub(crate) mod pattern_song;
 mod performance;
 mod player_download;
 mod recording_monitor;
-mod scope_panes;
+pub(crate) mod scope_panes;
 mod settings;
 pub(crate) mod signal_graph;
 mod snippet_execution;
 mod startup;
 mod timeline_read;
-mod voicevox_pane;
+mod track_scales;
+pub(crate) mod voicevox_pane;
 
 /// The main window's title.
 const TITLE: &str = "REPL Plugin Player";

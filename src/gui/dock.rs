@@ -7,39 +7,26 @@ use egui_tiles::{Tile, TileId, Tiles, Tree, UiResponse};
 use std::collections::{HashMap, HashSet};
 use title::Labels;
 
-pub(crate) mod arpeggiator_regression;
-pub(crate) mod arpeggiator_visualizer_regression;
 pub(super) mod collapse;
-#[cfg(test)]
-mod event_list_keys_tests;
-pub(crate) mod event_list_regression;
+pub(super) mod e2e_engine;
 mod extensions;
 pub(super) mod file;
 mod float;
 #[cfg(test)]
-mod global_keys_tests;
+pub(super) mod global_keys_tests;
 pub(crate) mod gui_cells;
 pub(super) mod harness;
 mod history;
 pub(crate) mod key_regression;
-pub(crate) mod lissajous_regression;
-pub(crate) mod mascot_regression;
 mod monitor;
-pub(crate) mod note_flow_regression;
 mod owner;
 pub(super) mod persist;
 pub(super) mod picker;
 pub(crate) mod regression;
-pub(crate) mod scope_regression;
 mod script;
 mod script_layout;
 pub(crate) mod script_regression;
 mod show_pane;
-pub(crate) mod spectrogram_regression;
-pub(crate) mod spectrum_regression;
-pub(crate) mod step_sequencer_regression;
-#[cfg(test)]
-mod step_sequencer_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -47,7 +34,6 @@ mod timeline_load_probe;
 pub(crate) mod timeline_refresh_regression;
 mod title;
 mod update;
-pub(crate) mod voicevox_regression;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Pane {

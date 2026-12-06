@@ -6,10 +6,8 @@
 //! cell, `Delete` takes the placement out.
 use super::{cell, control, hear, lane_name, song_cell, wheel, E4};
 use crate::e2e_script::Script;
-use crate::gui::dock::{
-    event_list_regression::keys::press,
-    harness::{Harness, DEFAULT},
-};
+use crate::gui::clip_panes::event_list_regression::keys::press;
+use crate::gui::dock::harness::{Harness, DEFAULT};
 use eframe::egui::{self, epaint::Shape, Color32, PointerButton, Pos2, Rect};
 use serde_json::json;
 

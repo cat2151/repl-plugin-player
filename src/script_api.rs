@@ -153,7 +153,9 @@ fn dispatch(input: &Value) -> Result<Value, String> {
             crate::script_ui::dispatch(api, input)
         }
         api if api.starts_with("keys.") => crate::keybinds::dispatch(api, input),
-        api if api.starts_with("stepSequencer.") => crate::step_sequencer::dispatch(api, input),
+        api if api.starts_with("stepSequencer.") => {
+            crate::gui::clip_panes::step_sequencer::model::dispatch(api, input)
+        }
         api if api.starts_with("patchBrowser.") => crate::patch_browse::dispatch(api, input),
         "text" => {
             let key = argument(input, "key")?;

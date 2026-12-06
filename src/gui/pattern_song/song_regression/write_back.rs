@@ -5,10 +5,8 @@
 use super::super::pattern_list_regression::wait_pattern;
 use super::{cell, drop_on, hear, show::texts_in, song_cell, C4};
 use crate::e2e_script::Script;
-use crate::gui::dock::{
-    event_list_regression::keys::{drawn, press},
-    harness::{Harness, DEFAULT},
-};
+use crate::gui::clip_panes::event_list_regression::keys::{drawn, press};
+use crate::gui::dock::harness::{Harness, DEFAULT};
 use eframe::egui::{Event, PointerButton};
 use serde_json::Value;
 

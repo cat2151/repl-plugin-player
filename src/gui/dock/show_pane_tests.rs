@@ -6,9 +6,9 @@
 use super::super::{
     file,
     harness::{keyboard, with_keyboard, Harness, DEFAULT},
-    voicevox_regression::{drawn, Drawn, HIDDEN_TIMELINE},
     Pane,
 };
+use crate::gui::voicevox_pane::voicevox_regression::{drawn, Drawn, HIDDEN_TIMELINE};
 use crate::{extension::VOICEVOX, script_ui};
 use eframe::egui;
 use serde_json::{json, Value};

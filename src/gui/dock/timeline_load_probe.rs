@@ -317,11 +317,11 @@ fn measure(harness: &mut Harness, script: &Script, phases: &mut Phases) -> Resul
         control(h)?.run(&script.call("open panes", &json!({"trackId": track}))?)?;
         let opened = Instant::now();
         frames(h, 1500, times)?;
-        let rows = super::event_list_regression::text_rects(h, "1:1:0");
+        let rows = crate::gui::clip_panes::event_list_regression::text_rects(h, "1:1:0");
         // How long after opening the first row is drawn, when it is not within 1.5 s.
         let mut rows_ms = None;
         while opened.elapsed() < Duration::from_secs(6) {
-            if !super::event_list_regression::text_rects(h, "1:1:0").is_empty() {
+            if !crate::gui::clip_panes::event_list_regression::text_rects(h, "1:1:0").is_empty() {
                 rows_ms = Some(opened.elapsed().as_millis());
                 break;
             }
@@ -330,7 +330,7 @@ fn measure(harness: &mut Harness, script: &Script, phases: &mut Phases) -> Resul
         let before = events_of(h, script, &track)?;
         let mut edits = vec![];
         for _ in 0..5 {
-            let row = super::event_list_regression::text_rects(h, "1:1:0");
+            let row = crate::gui::clip_panes::event_list_regression::text_rects(h, "1:1:0");
             let row_found = !row.is_empty();
             if let Some(row) = row.first() {
                 click(h, row.center());

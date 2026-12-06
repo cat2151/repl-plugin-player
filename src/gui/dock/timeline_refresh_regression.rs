@@ -5,7 +5,7 @@
 //! change and equals what a fresh read projects.
 //! The test-owned cells are `tests/e2e/timeline-refresh.js`.
 use super::{
-    arpeggiator_regression::{call, control},
+    e2e_engine::{call, control},
     harness::{Harness, DEFAULT},
 };
 use crate::{
@@ -50,7 +50,9 @@ fn drawn(snapshot: &Snapshot, view: &View, instance: &str) -> Result<Drawn, Stri
     let id = snapshot.light["tracks"][0]["trackId"]
         .as_str()
         .ok_or("No track 0 id")?;
-    let shown = crate::step_sequencer::view::shown(instance, snapshot, id, None, None);
+    let shown = crate::gui::clip_panes::step_sequencer::model::view::shown(
+        instance, snapshot, id, None, None,
+    );
     Ok(Drawn {
         clips: track.clips.iter().map(|c| (c.start, c.end)).collect(),
         notes: (track.clips.iter().flat_map(|c| &c.notes))

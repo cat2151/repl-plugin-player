@@ -2,7 +2,7 @@
 // `try-arpeggiator` plays the loaded track's own instrument, and each choice picked in its
 // docked pane changes the notes reaching that instrument, on their grid; the song loop
 // plays the song through, the arpeggio loop one cycle. The run is Rust
-// (`src/gui/dock/arpeggiator_regression.rs`); it calls these function cells by title.
+// (`src/gui/arpeggiator/arpeggiator_regression.rs`); it calls these function cells by title.
 // The snippet's track, plugin and settings are not expected values.
 
 // %% song

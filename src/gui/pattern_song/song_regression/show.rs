@@ -1,6 +1,7 @@
 //! A left click on a placement shows its pattern in the Event List the dock has with no track:
 //! the pane takes the pattern's track, and its cursor the row of the placement's first event.
-use crate::gui::dock::{event_list_regression::keys::drawn, harness::Harness};
+use crate::gui::clip_panes::event_list_regression::keys::drawn;
+use crate::gui::dock::harness::Harness;
 use eframe::egui::{epaint::Shape, Rect};
 
 /// The Event List follows `track_id`, and its cursor's row shows `mbt` and `note`.

@@ -2,7 +2,7 @@
 // one naming none is an error, a phrase on a track number past the last track adds tracks
 // up to it, `replace` leaves only the new phrase where phrases overlap, and singing brings
 // the Timeline tab to the front, and a click in the singer pane sings the caret's cell again
-// in the clicked voice. The run is Rust (`src/gui/dock/voicevox_regression.rs`); it calls these
+// in the clicked voice. The run is Rust (`src/gui/voicevox_pane/voicevox_regression.rs`); it calls these
 // function cells by title. Test-owned: the built-in snippets' contents are not expectations.
 
 // %% tracks

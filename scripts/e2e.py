@@ -93,7 +93,7 @@ def main():
                 pass  # Built-in snippets and lib playback may play notes however they are written.
             elif case == "event-list":
                 # Auditions go through repl.midi.note; the Rust case counts them at the
-                # instrument's input (src/gui/dock/event_list_regression/audition.rs).
+                # instrument's input (src/gui/clip_panes/event_list_regression/audition.rs).
                 assert not note_on, paths[0]
             elif case == "mascot-pane":
                 assert not note_on, paths[0]

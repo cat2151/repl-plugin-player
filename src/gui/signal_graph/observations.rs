@@ -38,7 +38,7 @@ impl PreviewInput {
 }
 
 impl Editor {
-    pub(in crate::gui) fn read_signal_graph_observations(&mut self, view: Option<&View>) {
+    pub(super) fn read_signal_graph_observations(&mut self, view: Option<&View>) {
         let Some(graph) = self.signal_graph.as_mut() else {
             return;
         };

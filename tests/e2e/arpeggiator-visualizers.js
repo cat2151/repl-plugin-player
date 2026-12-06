@@ -1,6 +1,6 @@
 // `arpeggiator-visualizers`: while the built-in `try-arpeggiator` plays, Note Flow,
 // Oscilloscope and Spectrum panes opened on its track show its notes and sound. The run
-// is Rust (`src/gui/dock/arpeggiator_visualizer_regression.rs`); it calls these function
+// is Rust (`src/gui/arpeggiator/arpeggiator_visualizer_regression.rs`); it calls these function
 // cells by title. The snippet's track, plugin and settings are not expected values.
 
 // %% open visualizers

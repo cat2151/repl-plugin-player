@@ -3,7 +3,7 @@
 //! between cells; a cell titled with the word `listen` returns how many milliseconds of
 //! frames to run after it. Its checks, if any, are in the cells.
 use super::{
-    arpeggiator_regression::{control, listen},
+    e2e_engine::{control, listen},
     harness::{Harness, DEFAULT},
 };
 use crate::{control::Control, e2e_script::Script};

@@ -7,30 +7,6 @@ const WHITE_ACTIVE: Color32 = Color32::from_rgb(60, 190, 150);
 const WHITE: Color32 = Color32::from_gray(225);
 const BLACK: Color32 = Color32::from_gray(35);
 
-#[path = "event_list_tests.rs"]
-mod event_list;
-#[path = "lissajous_tests.rs"]
-mod lissajous;
-#[cfg(windows)]
-#[path = "mascot_tests.rs"]
-mod mascot;
-#[path = "note_flow_tests.rs"]
-mod note_flow;
-#[path = "signal_graph_tests.rs"]
-mod signal_graph;
-#[path = "spectrogram_tests.rs"]
-mod spectrogram;
-#[path = "spectrum_tests.rs"]
-mod spectrum;
-#[path = "spectrum_comparison_tests.rs"]
-mod spectrum_comparison;
-#[path = "step_sequencer_tests.rs"]
-mod step_sequencer;
-#[path = "track_scales_tests.rs"]
-mod track_scales;
-#[path = "voicevox_tests.rs"]
-mod voicevox;
-
 pub(crate) fn context() -> egui::Context {
     let ctx = egui::Context::default();
     ctx.all_styles_mut(|style| {

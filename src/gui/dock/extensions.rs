@@ -7,10 +7,6 @@ use eframe::egui::Rect;
 use egui_tiles::{Container, Grid, GridLayout, LinearDir, Tile, TileId, Tiles, Tree};
 use std::collections::HashSet;
 
-#[cfg(test)]
-#[path = "track_scales_project_test.rs"]
-mod track_scales_project_test;
-
 impl Pane {
     pub(super) fn is_closable_extension(&self) -> bool {
         self.extension()
@@ -25,7 +21,7 @@ impl Pane {
         }
     }
 
-    pub(super) fn is_effect_diff(&self) -> bool {
+    pub(in crate::gui) fn is_effect_diff(&self) -> bool {
         self.extension().is_some_and(|(view, instance)| {
             instance == Some(EFFECT_DIFF_INSTANCE) && EFFECT_COMPARISONS.contains(&view)
         })
@@ -160,7 +156,7 @@ impl Layout {
         self.floating.retain(|float| !float.panes().is_empty());
     }
 
-    pub(super) fn open_extension(&mut self, name: &str, id: &str, with_input: bool) {
+    pub(in crate::gui) fn open_extension(&mut self, name: &str, id: &str, with_input: bool) {
         self.open_beside(name, id, with_input, None);
     }
 
@@ -243,7 +239,7 @@ impl Layout {
             .chain(self.floating.iter_mut().map(|window| &mut window.tree))
     }
 
-    pub(super) fn has_extension_pane(&self, name: &str) -> bool {
+    pub(in crate::gui) fn has_extension_pane(&self, name: &str) -> bool {
         extension_anchor(&self.tree, name).is_some()
             || self
                 .floating

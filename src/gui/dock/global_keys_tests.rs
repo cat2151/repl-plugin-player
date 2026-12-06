@@ -40,7 +40,7 @@ fn timeline() -> serde_json::Value {
 
 /// A timeline at 120 BPM in 4/4 (a measure is 96000 samples) with one track whose clip of
 /// `samples` holds each `(sample, key)` note-on, a quarter of a second long.
-pub(super) fn notes_timeline(notes: &[(u32, u32)], samples: u32) -> serde_json::Value {
+pub(in crate::gui) fn notes_timeline(notes: &[(u32, u32)], samples: u32) -> serde_json::Value {
     let note = |sample: u32, words: [u32; 2]| json!({"sample": sample, "words": words});
     let on = |pitch: u32| [0x4090_0000 | pitch << 8, 0xC800_0000];
     let off = |pitch: u32| [0x4080_0000 | pitch << 8, 0];
@@ -58,12 +58,12 @@ pub(super) fn notes_timeline(notes: &[(u32, u32)], samples: u32) -> serde_json::
                 {"clipId": "track_0::clip_1", "events": events}]}]}})
 }
 
-pub(super) fn harness() -> Harness {
+pub(in crate::gui) fn harness() -> Harness {
     harness_with(timeline())
 }
 
 /// [`harness`] with the event list showing the first track of `timeline`.
-pub(super) fn harness_with(timeline: serde_json::Value) -> Harness {
+pub(in crate::gui) fn harness_with(timeline: serde_json::Value) -> Harness {
     let enabled = [STEPS.to_owned(), EVENTS.to_owned()];
     let mut harness = Harness::with_extensions(&enabled);
     harness.editor.layout = file::read(LAYOUT, &enabled).unwrap();
@@ -140,7 +140,7 @@ fn step_sequencer_takes_its_key(harness: &mut Harness) {
 }
 
 /// The top of the event list's cursor: the outline of a row, as cat-smf-editor's.
-pub(super) fn event_cursor(harness: &Harness) -> f32 {
+pub(in crate::gui) fn event_cursor(harness: &Harness) -> f32 {
     fn find(shape: &Shape, found: &mut Vec<Rect>) {
         match shape {
             Shape::Rect(rect)
@@ -169,14 +169,14 @@ fn event_list_takes_its_key(harness: &mut Harness) {
 }
 
 /// Presses and releases `key` with the text it types, as a real keyboard does.
-pub(super) fn press_text(harness: &mut Harness, key: &str, text: &str) {
+pub(in crate::gui) fn press_text(harness: &mut Harness, key: &str, text: &str) {
     let event = |pressed| keybinds::key_event(key, pressed).unwrap();
     harness.frame(DEFAULT, vec![event(true), Event::Text(text.into())]);
     harness.frame(DEFAULT, vec![event(false)]);
     harness.settle(DEFAULT);
 }
 
-pub(super) fn click_event_list(harness: &mut Harness) {
+pub(in crate::gui) fn click_event_list(harness: &mut Harness) {
     let c4 = harness
         .text("C4")
         .expect("the event list lists C4")

@@ -1,10 +1,10 @@
 //! Persistent input locations and session selections for extension panes.
 use super::{
-    clip_panes::{keep_step_view, step_view},
+    clip_panes::{keep_step_view, step_sequencer::model::view::Kept, step_view},
     dock::{picker::InputChange, Layout},
     Editor,
 };
-use crate::{graph_scopes::Input as ScopeInput, step_sequencer::view::Kept};
+use crate::graph_scopes::Input as ScopeInput;
 use eframe::egui;
 use repl_extension_api::audio::Direction;
 use serde::{Deserialize, Serialize};

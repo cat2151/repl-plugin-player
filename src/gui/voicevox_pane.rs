@@ -1,6 +1,7 @@
 //! The VOICEVOX singer pane: the engine's singers, with the singer the caret's script cell
 //! names shown chosen. A click writes the clicked singer's names into that cell and runs
 //! it again, so the phrase is sung in the new voice, and shows the new singer as the mascot.
+//! The rest of the app calls in only through thin entries (ADR 0067).
 use super::{mascot_playback::has_look, Editor};
 use crate::execution::Scope;
 use crate::voicevox::voices::{self, Catalog};
@@ -12,6 +13,9 @@ use repl_extension_api::{
 use std::cell::Cell;
 
 mod cell_names;
+#[cfg(test)]
+mod draw_tests;
+pub(crate) mod voicevox_regression;
 
 impl Editor {
     pub(super) fn voicevox_pane(

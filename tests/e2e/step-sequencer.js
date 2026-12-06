@@ -1,5 +1,5 @@
 // `step-sequencer`: repl.stepSequencer edits track 0's MIDI clip with the transport looping,
-// as the timeline shows it (Rust: `src/step_sequencer/e2e.rs`, which runs these cells by
+// as the timeline shows it (Rust: `src/gui/clip_panes/step_sequencer/model/e2e.rs`, which runs these cells by
 // title) and as the plugin hears it (these cells). Test-owned notes: no snippet is read.
 
 // %% a looping clip on track 0

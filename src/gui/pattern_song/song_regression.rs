@@ -20,7 +20,7 @@
 //! The test-owned cells are `tests/e2e/song.js`.
 use super::pattern_list_regression::{plus, wait_pattern};
 use crate::gui::dock::{
-    arpeggiator_regression::{control, listen},
+    e2e_engine::{control, listen},
     harness::{Harness, DEFAULT},
     Pane,
 };

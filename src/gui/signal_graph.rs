@@ -1,3 +1,6 @@
+//! The Signal Graph pane: the project's tracks and nodes drawn by `builtin.dll`, and the
+//! clicks on them carried to the engine.
+//! The rest of the app calls in only through thin entries (ADR 0067).
 use super::Editor;
 use crate::{
     control::Control,
@@ -7,12 +10,18 @@ use crate::{
     patch_reference::Source as PatchSource,
     resident_ipc::{NodeBrowser, NodePreset, Selected},
     resources::Source,
-    timeline::Snapshot,
+    timeline::{projection::View, Snapshot},
 };
-use repl_extension_api::signal_graph::{Graph, Node, Track};
+use eframe::egui;
+use repl_extension_api::{
+    signal_graph::{Graph, Node, Track},
+    Frame,
+};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[cfg(test)]
+mod draw_tests;
 pub(super) mod observations;
 
 static APPLY: Source = Source::new(
@@ -21,6 +30,24 @@ static APPLY: Source = Source::new(
 );
 
 impl Editor {
+    pub(super) fn signal_graph_pane(
+        &mut self,
+        ui: &mut egui::Ui,
+        name: &str,
+        id: Option<&str>,
+        frame: Frame<'_>,
+        view: Option<&View>,
+    ) {
+        // A shorter-lived frame, so it can borrow the graph.
+        let mut frame = frame;
+        if !self.scope_panes.signal_graph_visible && ui.is_visible() {
+            self.read_signal_graph_observations(view);
+            self.scope_panes.signal_graph_visible = true;
+        }
+        frame.signal_graph = self.signal_graph.as_ref();
+        ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));
+    }
+
     pub(super) fn update_signal_graph(&mut self) {
         let result = (|| {
             if let Some(graph) = &self.signal_graph {

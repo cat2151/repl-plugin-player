@@ -2,13 +2,15 @@
 //! pane's track in step with it, turns the pane's keys and mouse into actions run as
 //! `repl.stepSequencer.do`, and draws the grid from the last timeline read.
 use super::super::{pane_inputs::PaneKey, Editor};
-use crate::{extension::STEP_SEQUENCER, step_sequencer::view, timeline::projection::View};
+use crate::{extension::STEP_SEQUENCER, timeline::projection::View};
 use eframe::egui;
+use model::view;
 use repl_extension_api::{step_sequencer as api, Frame};
 use serde_json::{json, Value};
 use std::cell::Cell;
 
 mod keys;
+pub(crate) mod model;
 pub(in crate::gui) use keys::focused;
 
 /// What a pane keeps between frames.

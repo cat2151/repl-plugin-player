@@ -97,7 +97,9 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             _ if !rust => script.run(app, case),
             "timeline-view" => crate::timeline::regression::run(app, &script),
             "piano-roll-cut-paste" => crate::piano_roll_e2e::run(app, &script),
-            "step-sequencer" => crate::step_sequencer::e2e::run(app, &script),
+            "step-sequencer" => {
+                crate::gui::clip_panes::step_sequencer::model::e2e::run(app, &script)
+            }
             "scope" => crate::scope_e2e::run(app, &script),
             "scope-master" => crate::scope_e2e::run_master(app, &script),
             "scope-load" => crate::scope_e2e::run_load(app, &script),
@@ -155,23 +157,25 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
     {
         let regression = match case {
             "dock" => crate::gui::dock_regression,
-            "arpeggiator-pane" => crate::gui::arpeggiator_pane_regression,
-            "arpeggiator-visualizers" => crate::gui::arpeggiator_visualizers_regression,
+            "arpeggiator-pane" => crate::gui::arpeggiator::arpeggiator_regression::run,
+            "arpeggiator-visualizers" => {
+                crate::gui::arpeggiator::arpeggiator_visualizer_regression::run
+            }
             "keys" => crate::gui::keys_regression,
-            "scope-panes" => crate::gui::scope_panes_regression,
-            "scope-delay" => crate::gui::scope_delay_regression,
-            "note-flow-panes" => crate::gui::note_flow_panes_regression,
-            "event-list" => crate::gui::event_list_regression,
-            "step-sequencer-pane" => crate::gui::dock::step_sequencer_regression::run,
+            "scope-panes" => crate::gui::scope_panes::scope_regression::run,
+            "scope-delay" => crate::gui::scope_panes::scope_regression::run_delay,
+            "note-flow-panes" => crate::gui::clip_panes::note_flow_regression::run,
+            "event-list" => crate::gui::clip_panes::event_list_regression::run,
+            "step-sequencer-pane" => crate::gui::clip_panes::step_sequencer_regression::run,
             "pattern-list" => crate::gui::pattern_song::pattern_list_regression::run,
             "song" => crate::gui::pattern_song::song_regression::run,
             "song-wav" => crate::gui::dock::gui_cells::run,
             "timeline-refresh" => crate::gui::dock::timeline_refresh_regression::run,
-            "mascot-pane" => crate::gui::dock::mascot_regression::run,
-            "voicevox-voice-pane" => crate::gui::dock::voicevox_regression::run,
-            "spectrum-panes" => crate::gui::spectrum_panes_regression,
-            "lissajous-panes" => crate::gui::lissajous_panes_regression,
-            "spectrogram-panes" => crate::gui::spectrogram_panes_regression,
+            "mascot-pane" => crate::gui::mascot_playback::mascot_regression::run,
+            "voicevox-voice-pane" => crate::gui::voicevox_pane::voicevox_regression::run,
+            "spectrum-panes" => crate::gui::scope_panes::spectrum_regression::run,
+            "lissajous-panes" => crate::gui::scope_panes::lissajous_regression::run,
+            "spectrogram-panes" => crate::gui::scope_panes::spectrogram_regression::run,
             _ => crate::gui::dock_script_ui_regression,
         };
         let (returned, dock) = regression(app, &script);
@@ -185,7 +189,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
     let closed = app.close();
     if case == "mascot-pane" {
         // The native engine can keep the test WAV open until it closes.
-        crate::gui::dock::mascot_regression::cleanup_fixture()
+        crate::gui::mascot_playback::mascot_regression::cleanup_fixture()
             .map_err(|error| error.to_string())?;
     }
     closed?;

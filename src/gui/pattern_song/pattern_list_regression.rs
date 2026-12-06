@@ -9,7 +9,7 @@
 //! The test-owned cells are `tests/e2e/pattern-list.js`.
 use super::song_regression::wheel;
 use crate::gui::dock::{
-    arpeggiator_regression::{call, control, listen},
+    e2e_engine::{call, control, listen},
     harness::{Harness, DEFAULT},
     Pane,
 };

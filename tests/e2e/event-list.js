@@ -1,5 +1,5 @@
 // `event-list`: a track imported from an SMF whose meter turns 3/4 after the first measure,
-// shown in a `builtin/event-list` pane. The Rust case (`src/gui/dock/event_list_regression.rs`)
+// shown in a `builtin/event-list` pane. The Rust case (`src/gui/clip_panes/event_list_regression.rs`)
 // reads the drawn rows.
 //
 // Music track (480 ticks per quarter): program change and CC7 at tick 0; C4 D4 E4 F4 on the

@@ -2,9 +2,10 @@
 use super::{logs, Editor};
 use crate::{
     control::{Control, TIMELINE_MIDI, TIMELINE_READ},
-    timeline,
+    timeline::{self, projection::View},
 };
 use eframe::egui;
+use repl_extension_api::Frame;
 
 impl Editor {
     /// The Stop button and the script editor.
@@ -145,6 +146,62 @@ impl Editor {
             self.refresh_timeline();
         }
         crate::scope_ui::show(ui, self.control.as_ref().and_then(Control::scope));
+    }
+
+    pub(super) fn extension_pane(
+        &mut self,
+        ui: &mut egui::Ui,
+        name: &str,
+        id: Option<&str>,
+        notes: &[u8],
+        view: Option<&View>,
+    ) {
+        let frame = Frame {
+            step_sequencer: None,
+            pattern_song: None,
+            active_notes: notes,
+            range: view.and_then(View::pitch_range),
+            language: crate::i18n::language(),
+            audio: None,
+            clips: None,
+            track_pitches: &[],
+            signal_graph: None,
+            voicevox: None,
+            audio_comparison: None,
+        };
+        if name == crate::extension::VOICEVOX {
+            self.voicevox_pane(ui, name, id, frame);
+            return;
+        }
+        if name == crate::extension::SIGNAL_GRAPH {
+            self.signal_graph_pane(ui, name, id, frame, view);
+            return;
+        }
+        if self.extensions.uses_track_pitches(name) {
+            self.track_scales_pane(ui, name, id, frame, view);
+            return;
+        }
+        if self.extensions.uses_clips(name) {
+            self.clip_pane(ui, name, id, frame, view);
+            return;
+        }
+        if self.extensions.uses_step_sequencer(name) {
+            self.step_sequencer_pane(ui, name, id, frame, view);
+            return;
+        }
+        if self.extensions.uses_pattern_song(name) {
+            self.pattern_song_pane(ui, name, id, frame, view);
+            return;
+        }
+        if crate::extension::EFFECT_COMPARISONS.contains(&name) {
+            self.audio_comparison_pane(ui, name, id, frame);
+            return;
+        }
+        if !self.extensions.uses_audio(name) {
+            self.extensions.show(name, ui, &frame);
+            return;
+        }
+        self.audio_pane(ui, name, id, frame, view);
     }
 
     pub(super) fn log_pane(&mut self, ui: &mut egui::Ui) {

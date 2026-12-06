@@ -61,7 +61,6 @@ mod snippets_ui;
 mod spectrogram;
 mod spectrum;
 mod status;
-mod step_sequencer;
 mod surge_home;
 mod syntax_highlight;
 mod timeline;

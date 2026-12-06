@@ -1,3 +1,5 @@
+//! The source each audio pane reads, and the scope data it is given each frame.
+//! The rest of the app calls in only through thin entries (ADR 0067).
 use super::{
     dock::Layout,
     pane_inputs::{PaneKey, Place, Port},
@@ -23,6 +25,18 @@ use std::{
 
 mod bindings;
 mod comparisons;
+#[cfg(test)]
+mod lissajous_draw_tests;
+pub(crate) mod lissajous_regression;
+pub(crate) mod scope_regression;
+#[cfg(test)]
+mod spectrogram_draw_tests;
+pub(crate) mod spectrogram_regression;
+#[cfg(test)]
+mod spectrum_comparison_draw_tests;
+#[cfg(test)]
+mod spectrum_draw_tests;
+pub(crate) mod spectrum_regression;
 
 #[derive(Default)]
 pub(super) struct ScopePanes {
@@ -39,7 +53,7 @@ pub(super) struct ScopePanes {
     /// The plugin that receives each track's MIDI, by track id. A source chosen in a pane's
     /// list reads its notes there, so the window follows the pitch being played.
     midi_nodes: HashMap<String, String>,
-    signal_graph_visible: bool,
+    pub(super) signal_graph_visible: bool,
     pub(super) signal_graph_preview: Option<PreviewInput>,
     comparisons: comparisons::Comparisons,
     error: Option<String>,
@@ -306,67 +320,16 @@ impl Editor {
         }
     }
 
-    pub(super) fn extension_pane(
+    pub(super) fn audio_pane(
         &mut self,
         ui: &mut egui::Ui,
         name: &str,
         id: Option<&str>,
-        notes: &[u8],
+        frame: Frame<'_>,
         view: Option<&View>,
     ) {
-        let mut frame = Frame {
-            step_sequencer: None,
-            pattern_song: None,
-            active_notes: notes,
-            range: view.and_then(View::pitch_range),
-            language: crate::i18n::language(),
-            audio: None,
-            clips: None,
-            track_pitches: &[],
-            signal_graph: None,
-            voicevox: None,
-            audio_comparison: None,
-        };
-        if name == crate::extension::VOICEVOX {
-            self.voicevox_pane(ui, name, id, frame);
-            return;
-        }
-        if name == crate::extension::SIGNAL_GRAPH {
-            if !self.scope_panes.signal_graph_visible && ui.is_visible() {
-                self.read_signal_graph_observations(view);
-                self.scope_panes.signal_graph_visible = true;
-            }
-            frame.signal_graph = self.signal_graph.as_ref();
-            ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));
-            return;
-        }
-        if self.extensions.uses_track_pitches(name) {
-            let track_pitches =
-                super::clip_panes::track_pitches(view, self.timeline_at.elapsed().as_secs_f64());
-            frame.track_pitches = &track_pitches;
-            ui.push_id((name, id), |ui| self.extensions.show(name, ui, &frame));
-            return;
-        }
-        if self.extensions.uses_clips(name) {
-            self.clip_pane(ui, name, id, frame, view);
-            return;
-        }
-        if self.extensions.uses_step_sequencer(name) {
-            self.step_sequencer_pane(ui, name, id, frame, view);
-            return;
-        }
-        if self.extensions.uses_pattern_song(name) {
-            self.pattern_song_pane(ui, name, id, frame, view);
-            return;
-        }
-        if crate::extension::EFFECT_COMPARISONS.contains(&name) {
-            self.audio_comparison_pane(ui, name, id, frame);
-            return;
-        }
-        if !self.extensions.uses_audio(name) {
-            self.extensions.show(name, ui, &frame);
-            return;
-        }
+        // A shorter-lived frame, so it can borrow the scope data read below.
+        let mut frame = frame;
         let panes = &mut self.scope_panes;
         let key = (name.to_owned(), id.map(str::to_owned));
         let previous = panes.selected_index(&key);

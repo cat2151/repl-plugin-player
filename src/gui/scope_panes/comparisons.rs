@@ -126,7 +126,7 @@ impl Editor {
         layout.open_effect_comparisons();
     }
 
-    pub(super) fn audio_comparison_pane(
+    pub(in crate::gui) fn audio_comparison_pane(
         &mut self,
         ui: &mut egui::Ui,
         name: &str,
