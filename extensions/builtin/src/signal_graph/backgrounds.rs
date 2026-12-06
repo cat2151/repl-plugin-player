@@ -11,16 +11,16 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-type Cache = Arc<OnceLock<Images>>;
+pub(super) type Cache = Arc<OnceLock<Images>>;
 
 #[derive(Default)]
-struct Images {
-    pngs: HashMap<String, ColorImage>,
+pub(super) struct Images {
+    pub(super) pngs: HashMap<String, ColorImage>,
     by_format: HashMap<String, HashMap<String, String>>,
 }
 
 #[derive(Deserialize)]
-struct Entry {
+pub(super) struct Entry {
     plugin: Plugin,
 }
 
@@ -59,7 +59,7 @@ impl Images {
         images
     }
 
-    fn index(&mut self, mut entries: Vec<Entry>) {
+    pub(super) fn index(&mut self, mut entries: Vec<Entry>) {
         // Match cat-plugin-player's order for old images shared by CLAP and VST3.
         entries.sort_by(|a, b| {
             (&a.plugin.format, &a.plugin.id).cmp(&(&b.plugin.format, &b.plugin.id))
@@ -91,7 +91,7 @@ impl Images {
         }
     }
 
-    fn find(&self, format: &str, id: &str) -> Option<(&str, &ColorImage)> {
+    pub(super) fn find(&self, format: &str, id: &str) -> Option<(&str, &ColorImage)> {
         if self.pngs.is_empty() {
             return None;
         }
@@ -126,7 +126,7 @@ fn identity(format: &str, id: &str, name: &str, vendor: &str) -> String {
     format!("{prefix}-{:x}", hash.finalize())
 }
 
-fn legacy_identity(format: &str, id: &str) -> String {
+pub(super) fn legacy_identity(format: &str, id: &str) -> String {
     let mut hash = Sha256::new();
     hash.update((format.len() as u64).to_le_bytes());
     hash.update(format.as_bytes());
@@ -155,7 +155,7 @@ fn read_png(path: &Path) -> Option<ColorImage> {
     })
 }
 
-fn cache_id() -> egui::Id {
+pub(super) fn cache_id() -> egui::Id {
     egui::Id::unique("signal-flow-plugin-images")
 }
 
@@ -207,99 +207,4 @@ pub(super) fn paint(ui: &Ui, node: &Node, bounds: Rect) -> bool {
         Color32::WHITE.gamma_multiply(if node.bypassed { 0.32 } else { 0.75 }),
     );
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::signal_graph::{layout::Lane, paint_node, Colors, NodeStyle};
-    use egui::{emath::TSTransform, Shape};
-    use repl_extension_api::signal_graph::{Endpoint, Track};
-    use serde_json::json;
-
-    #[test]
-    fn signal_graph_paints_a_shared_thumbnail_behind_the_plugin_label() {
-        // cat-plugin-player's shared filename for "Synth" by "Vendor".
-        let name = "shared-221fc7c5aca0443d6f3bacc06a181570a83b7bae8b4661d72fc67016cee66f6b";
-        let image = ColorImage::filled([30, 20], Color32::BLUE);
-        let mut images = Images::default();
-        images.pngs.insert(name.into(), image.clone());
-        images.pngs.insert(legacy_identity("VST3", "vst-id"), image);
-        let entries = || {
-            serde_json::from_value(json!([
-                {"plugin": {"format":"CLAP","id":"clap-id","name":" Synth ","vendor":"Vendor"}},
-                {"plugin": {"format":"VST3","id":"vst-id","name":"synth","vendor":"vendor"}}
-            ]))
-            .unwrap()
-        };
-        images.index(entries());
-        assert_eq!(images.find("CLAP", "clap-id").unwrap().0, name);
-        assert_eq!(images.find("VST3", "vst-id").unwrap().0, name);
-        assert!(images.find("CLAP", "unknown").is_none());
-
-        let cache = Cache::default();
-        assert!(cache.set(images).is_ok());
-        let ctx = egui::Context::default();
-        ctx.data_mut(|data| data.insert_temp(cache_id(), cache));
-
-        let track: Track = serde_json::from_value(json!({
-            "nodes": [{"id":"instrument","name":"Synth","plugin_format":"CLAP",
-                       "plugin_id":"clap-id","bypassed":false}],
-            "inputs":0,"outputs":0,"muted":false,"solo":false
-        }))
-        .unwrap();
-        let mut lane = Lane::new(&track, "Track".into(), egui::Id::unique("track"), false);
-        let node = lane
-            .nodes
-            .get_mut(&Endpoint::Node {
-                id: "instrument".into(),
-            })
-            .unwrap();
-        node.rect = Rect::from_min_size(egui::pos2(12.0, 12.0), egui::vec2(124.0, 42.0));
-        let colors = Colors {
-            audio: Color32::BLUE,
-            event: Color32::RED,
-            pulse: Color32::WHITE,
-        };
-
-        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_node(
-                ui,
-                node,
-                TSTransform::IDENTITY,
-                colors,
-                None,
-                false,
-                NodeStyle::plain(0.0),
-            );
-        });
-        let (image_index, image_bounds) = output
-            .shapes
-            .iter()
-            .enumerate()
-            .find_map(|(i, shape)| match &shape.shape {
-                Shape::Mesh(mesh) => Some((i, mesh.calc_bounds())),
-                _ => None,
-            })
-            .unwrap();
-        let label_index = output
-            .shapes
-            .iter()
-            .position(
-                |shape| matches!(&shape.shape, Shape::Text(text) if text.galley.text() == "Synth"),
-            )
-            .unwrap();
-        assert!(image_index < label_index);
-        assert!(node.rect.contains_rect(image_bounds));
-        assert_eq!(image_bounds.width() / image_bounds.height(), 1.5);
-        output.drop_without_applying_deltas();
-
-        let mut images = Images::default();
-        let legacy = legacy_identity("VST3", "vst-id");
-        images
-            .pngs
-            .insert(legacy.clone(), ColorImage::filled([2, 2], Color32::BLUE));
-        images.index(entries());
-        assert_eq!(images.find("CLAP", "clap-id").unwrap().0, legacy);
-    }
 }

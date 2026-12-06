@@ -9,6 +9,7 @@ use repl_extension_api::{
 use std::cell::Cell;
 
 mod cell;
+mod describe;
 mod look;
 mod mode;
 mod moves;
@@ -124,7 +125,7 @@ fn with_clips<R>(
             range: None,
             language: "en",
             audio: None,
-            track_pitches: &[],
+            tracks: None,
             signal_graph: None,
             voicevox: None,
             audio_comparison: None,

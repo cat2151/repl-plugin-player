@@ -1,8 +1,10 @@
 use eframe::egui;
-use repl_extension_api::{clips::TrackPitches, Frame};
+use pitches::TrackPitches;
+use repl_extension_api::Frame;
 use std::cmp::Reverse;
 
 mod chords;
+mod pitches;
 
 const NOTES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -59,7 +61,7 @@ struct TrackEvidence {
     total: usize,
 }
 
-impl From<&TrackPitches> for TrackEvidence {
+impl From<&TrackPitches<'_>> for TrackEvidence {
     fn from(track: &TrackPitches) -> Self {
         let mut evidence = Self::default();
         for (note, &count) in track
@@ -175,8 +177,14 @@ fn fit(ui: &mut egui::Ui, candidate: Candidate, total: usize) {
     ui.label(format!("{}/{total}", candidate.matching));
 }
 
-fn show_row(ui: &mut egui::Ui, frame: &Frame, analysis: &Analysis, index: usize) {
-    let track = &frame.track_pitches[index];
+fn show_row(
+    ui: &mut egui::Ui,
+    frame: &Frame,
+    tracks: &[TrackPitches],
+    analysis: &Analysis,
+    index: usize,
+) {
+    let track = &tracks[index];
     let evidence = &analysis.tracks[index];
     let is_bass = analysis.bass == Some(index);
     let is_drum = evidence.total == 0 && track.percussion.iter().any(|&count| count > 0);
@@ -200,7 +208,7 @@ fn show_row(ui: &mut egui::Ui, frame: &Frame, analysis: &Analysis, index: usize)
             if is_bass {
                 ui.strong(format!("{} (Bass)", track.label));
             } else {
-                ui.strong(&track.label);
+                ui.strong(track.label);
             }
             if let Some(candidate) = top {
                 scale_label(ui, candidate.scale, highlight);
@@ -267,7 +275,7 @@ fn show_row(ui: &mut egui::Ui, frame: &Frame, analysis: &Analysis, index: usize)
     }
 }
 
-fn show_project(ui: &mut egui::Ui, frame: &Frame, analysis: &Analysis) {
+fn show_project(ui: &mut egui::Ui, frame: &Frame, tracks: &[TrackPitches], analysis: &Analysis) {
     let ja = frame.language == "ja";
     let total = analysis.tracks.iter().map(|track| track.total).sum();
     let leader = sole_leader(&analysis.project);
@@ -282,9 +290,7 @@ fn show_project(ui: &mut egui::Ui, frame: &Frame, analysis: &Analysis) {
             });
             if let Some(candidate) = leader {
                 scale_label(ui, candidate.scale, true);
-                if let Some(chord) =
-                    chords::project(candidate.scale, frame.track_pitches, analysis.bass)
-                {
+                if let Some(chord) = chords::project(candidate.scale, tracks, analysis.bass) {
                     ui.label(chord);
                 }
             } else {
@@ -324,17 +330,18 @@ fn show_project(ui: &mut egui::Ui, frame: &Frame, analysis: &Analysis) {
 }
 
 pub fn show(ui: &mut egui::Ui, frame: &Frame) {
-    let analysis = Analysis::infer(frame.track_pitches);
+    let tracks = frame.tracks.as_ref().map_or_else(Vec::new, pitches::count);
+    let analysis = Analysis::infer(&tracks);
     egui::ScrollArea::vertical().show(ui, |ui| {
         if !analysis.project.is_empty() {
-            show_project(ui, frame, &analysis);
+            show_project(ui, frame, &tracks, &analysis);
             ui.separator();
         }
-        for (index, _) in frame.track_pitches.iter().enumerate() {
+        for index in 0..tracks.len() {
             if index > 0 {
                 ui.separator();
             }
-            ui.push_id(index, |ui| show_row(ui, frame, &analysis, index));
+            ui.push_id(index, |ui| show_row(ui, frame, &tracks, &analysis, index));
         }
     });
 }

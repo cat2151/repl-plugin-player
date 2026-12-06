@@ -1,17 +1,34 @@
 //! The singer pane in a headless `Editor::dock`, with a fixed `/singers` list and no engine:
 //! a click names the singer in the caret's cell, undo takes it back, and the chosen
-//! labels follow the caret's cell.
+//! labels follow the caret's cell. The mascot's looks are checked through the builtin DLL's
+//! probes, which take the mascot server's address instead of the DLL's statics that other
+//! tests' panes also use.
+use super::mascot_server;
+use crate::execution::{request, Scope};
+use crate::extension::{tests::context, VOICEVOX};
 use crate::gui::dock::harness::{Harness, DEFAULT};
-use crate::{
-    extension::{MASCOT, VOICEVOX},
-    gui::mascot_playback::Playback,
-    voicevox::voices,
-};
-use eframe::egui::{Event, Key, Modifiers, PointerButton, Shape};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
-use std::sync::mpsc;
+use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Shape};
+use repl_extension_api::voicevox::Edit;
+use std::net::SocketAddr;
 use std::time::Duration;
+use voicevox_voices::Voice;
+
+/// The builtin DLL's `symbol`.
+///
+/// # Safety
+/// `T` must be the signature the DLL exports `symbol` with.
+unsafe fn builtin<T: Copy>(symbol: &[u8]) -> T {
+    crate::extension::probe("builtin", symbol).unwrap()
+}
+
+/// Holds [`SINGERS`] as the pane's list.
+fn hold() -> Vec<Voice> {
+    let voices = voicevox_voices::voices(SINGERS).unwrap();
+    // SAFETY: The signature of the DLL's export.
+    let hold = unsafe { builtin::<fn(Vec<Voice>)>(b"repl_voicevox_hold") };
+    hold(voices.clone());
+    voices
+}
 
 const SINGERS: &str = r#"[
     {"name":"ずんだもん","speaker_uuid":"z","styles":[
@@ -76,7 +93,12 @@ fn chosen(harness: &Harness) -> Vec<String> {
 
 #[test]
 fn a_click_names_the_singer_in_the_caret_cell_and_the_chosen_labels_follow_the_caret() {
-    voices::hold(voicevox_voices::voices(SINGERS).unwrap());
+    hold();
+    // The pane's looks are asked of a stand-in, so no running mascot server changes its look.
+    let (address, _requested) = mascot_server("[]").unwrap();
+    // SAFETY: The signature of the DLL's export.
+    let looks_at = unsafe { builtin::<fn(SocketAddr)>(b"repl_voicevox_looks_at") };
+    looks_at(address);
     let mut harness = Harness::with_extensions(&[VOICEVOX.to_owned()]);
     // Without a host the editor waits for one and does not hold the focus.
     harness.editor.startup.update(true, false);
@@ -128,96 +150,97 @@ fn opening_the_pane_again_keeps_the_one_pane() {
     }
 }
 
-/// Answers the mascot server's PSD list and reports each requested character.
-fn mascot_server(psd_file_names: &'static str) -> (std::net::SocketAddr, mpsc::Receiver<String>) {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let address = listener.local_addr().unwrap();
-    let (send, receive) = mpsc::channel();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let mut reader = BufReader::new(&mut stream);
-            let (mut request, mut line, mut length) = (String::new(), String::new(), 0);
-            reader.read_line(&mut request).unwrap();
-            while reader.read_line(&mut line).unwrap() > 2 {
-                if let Some(value) = line.strip_prefix("Content-Length: ") {
-                    length = value.trim().parse().unwrap();
-                }
-                line.clear();
-            }
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).unwrap();
-            let answer = match request.trim_end() {
-                "GET /psd-filenames HTTP/1.1" => psd_file_names,
-                "POST /change-character HTTP/1.1" => {
-                    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
-                    let _ = send.send(body["character_name"].as_str().unwrap().to_owned());
-                    "ok"
-                }
-                other => panic!("unexpected request {other:?}"),
-            };
-            write!(
-                stream,
-                "HTTP/1.1 200 OK
-Content-Length: {}
-Connection: close
-
-{answer}",
-                answer.len()
-            )
-            .unwrap();
-        }
-    });
-    (address, receive)
-}
-
 #[test]
 fn choosing_another_character_shows_it_as_the_mascot_or_zundamon_without_a_psd() {
-    voices::hold(voicevox_voices::voices(SINGERS).unwrap());
-    let (address, requested) = mascot_server(r#"["ずんだもん立ち絵素材2.3.psd","四国めたん.psd"]"#);
-    let mut harness = Harness::with_extensions(&[VOICEVOX.to_owned(), MASCOT.to_owned()]);
-    harness.editor.mascot_playback = Playback::at(address);
-    // The look follows the singer only while the mascot pane is open.
-    harness
-        .editor
-        .layout
-        .open_extension(MASCOT, "mascot", false);
-    harness.editor.startup.update(true, false);
-    harness.editor.code = code(METAN);
-    caret_at(&mut harness, METAN);
+    let voices = hold();
+    let (address, requested) =
+        mascot_server(r#"["ずんだもん立ち絵素材2.3.psd","四国めたん.psd"]"#).unwrap();
+    // SAFETY: The signature of the DLL's export.
+    let click_probe = unsafe {
+        builtin::<fn(SocketAddr, bool, &[Voice], &str, usize, u32) -> Option<Edit>>(
+            b"repl_voicevox_click_probe",
+        )
+    };
+    let style = |character: &str, style: Option<&str>| {
+        let voice = voices.iter().find(|voice| {
+            voice.name == character && style.is_none_or(|style| voice.style_name == style)
+        });
+        voice.unwrap().style_id
+    };
+    let mut cell = request(&code(METAN), 0, 0, Scope::Cell).code;
+    assert_eq!(cell, METAN);
+    // A character's label hands over its first style; the look follows the singer while
+    // the mascot pane is in the layout.
+    let click = |cell: &mut String, style_id| {
+        let edit = click_probe(address, true, &voices, cell, 0, style_id).unwrap();
+        *cell = edit.cell;
+    };
     let next = || requested.recv_timeout(Duration::from_secs(5)).unwrap();
 
-    click(&mut harness, "春日部つむぎ");
+    click(&mut cell, style("春日部つむぎ", None));
     assert_eq!(next(), "ずんだもん");
-    click(&mut harness, "四国めたん");
+    click(&mut cell, style("四国めたん", None));
     assert_eq!(next(), "四国めたん");
     // A style of the same character, and a move between two singers without a PSD,
     // leave the look as it is.
-    click(&mut harness, "あまあま");
-    click(&mut harness, "春日部つむぎ");
+    click(&mut cell, style("四国めたん", Some("あまあま")));
+    click(&mut cell, style("春日部つむぎ", None));
     assert_eq!(next(), "ずんだもん");
-    caret_at(&mut harness, ZUNDAMON);
-    click(&mut harness, "春日部つむぎ");
+    let mut zundamon = ZUNDAMON.to_owned();
+    click(&mut zundamon, style("春日部つむぎ", None));
     assert!(requested.recv_timeout(Duration::from_millis(500)).is_err());
 }
 
 #[test]
 fn the_singers_the_mascot_server_has_a_psd_of_are_listed_first() {
-    voices::hold(voicevox_voices::voices(SINGERS).unwrap());
-    let (address, _requested) = mascot_server(r#"["春日部つむぎ.psd"]"#);
-    let mut harness = Harness::with_extensions(&[VOICEVOX.to_owned()]);
-    harness.editor.mascot_playback = Playback::at(address);
-    harness.editor.startup.update(true, false);
-    harness.settle(DEFAULT);
-    let top = |harness: &Harness, label| harness.text_rects(label)[0].top();
-    // The PSD list arrives from another thread.
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while top(&harness, "春日部つむぎ") > top(&harness, "ずんだもん") {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the order did not change"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-        harness.settle(DEFAULT);
-    }
+    let voices = voicevox_voices::voices(SINGERS).unwrap();
+    let (address, _requested) = mascot_server(r#"["春日部つむぎ.psd"]"#).unwrap();
+    // SAFETY: The signatures of the DLL's exports.
+    let (with_look, draw) = unsafe {
+        (
+            builtin::<fn(SocketAddr, &[Voice]) -> Result<Vec<String>, String>>(
+                b"repl_voicevox_with_look",
+            ),
+            builtin::<
+                fn(
+                    &mut egui::Ui,
+                    Option<Result<&[Voice], &str>>,
+                    Option<&str>,
+                    Option<&str>,
+                    &[&str],
+                ) -> Option<u32>,
+            >(b"repl_voicevox_draw_probe"),
+        )
+    };
+    let with_look = with_look(address, &voices).unwrap();
+    assert_eq!(with_look, ["春日部つむぎ"]);
+    let with_look: Vec<&str> = with_look.iter().map(String::as_str).collect();
+    let ctx = context();
+    crate::i18n::fonts(&ctx);
+    let shapes = crate::extension::tests::frame(&ctx, 0.0, vec![], |ui| {
+        draw(ui, Some(Ok(&voices)), None, None, &with_look);
+    });
+    let top = |label: &str| {
+        shapes
+            .iter()
+            .find_map(|shape| match shape {
+                Shape::Text(text) if text.galley.text() == label => Some(text.pos.y),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!(top("春日部つむぎ") < top("ずんだもん"));
+}
+
+#[test]
+fn a_singer_without_a_psd_shows_the_fallback() {
+    // SAFETY: The signature of the DLL's export.
+    let look = unsafe { builtin::<fn(&[String], &str) -> String>(b"repl_voicevox_look") };
+    let names = [
+        "ずんだもん立ち絵素材2.3.psd".to_owned(),
+        "四国めたん.psd".to_owned(),
+    ];
+    assert_eq!(look(&names, "四国めたん"), "四国めたん");
+    assert_eq!(look(&names, "春日部つむぎ"), "ずんだもん");
+    assert_eq!(look(&[], "四国めたん"), "ずんだもん");
 }

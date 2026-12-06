@@ -45,7 +45,7 @@ fn draw(peak_hz: usize) -> Vec<Shape> {
                 spectrogram: None,
                 pitches: &[],
             }),
-            track_pitches: &[],
+            tracks: None,
             signal_graph: None,
             voicevox: None,
             audio_comparison: None,

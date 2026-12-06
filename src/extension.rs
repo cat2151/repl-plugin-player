@@ -1,8 +1,8 @@
-//! Extension DLLs (`extensions/<dll>`), each loaded the first time one of its panes is
-//! drawn. A pane is named `<dll>/<pane>`.
+//! Extension DLLs (`extensions/<dll>`), each loaded the first time one of its panes is in
+//! the layout or drawn. A pane is named `<dll>/<pane>`.
 use eframe::egui;
 use libloading::Library;
-use repl_extension_api::{Extension, Frame, List, EGUI_TYPE_ID, LIST};
+use repl_extension_api::{Extension, Frame, List, Update, EGUI_TYPE_ID, LIST};
 use std::any::TypeId;
 use std::collections::BTreeMap;
 
@@ -27,10 +27,19 @@ pub fn is_pane_closable(view: &str, instance: Option<&str>) -> bool {
     instance.is_some() || matches!(view, SIGNAL_GRAPH | MASCOT)
 }
 
-/// The load result of every DLL drawn so far, by DLL name.
+/// The load result of every DLL loaded so far, by DLL name.
 #[derive(Default)]
 pub struct Extensions {
     loaded: BTreeMap<String, Result<&'static [Extension], String>>,
+    exited: bool,
+}
+
+/// Dropping the app without `exit` (a test's app) still stops what the DLLs started,
+/// such as a server process.
+impl Drop for Extensions {
+    fn drop(&mut self) {
+        self.exit();
+    }
 }
 
 /// `<dll>/<pane>` as its two parts, when both are there and neither has a `/`.
@@ -108,6 +117,22 @@ fn load(dll: &str) -> Result<&'static [Extension], String> {
     }
 }
 
+/// The function `symbol` that DLL `dll` exports for the app's checks, from the same
+/// loaded copy whose statics the panes use.
+///
+/// # Safety
+/// `T` must be the Rust signature the DLL exports `symbol` with.
+pub unsafe fn probe<T: Copy>(dll: &str, symbol: &[u8]) -> Result<T, String> {
+    let path = crate::resources::extension(dll)?;
+    let library = Library::new(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let function = *library
+        .get::<T>(symbol)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    // Kept loaded like `load`, so the statics stay while `function` is used.
+    std::mem::forget(library);
+    Ok(function)
+}
+
 impl Extensions {
     /// Each DLL a draw asked for, with the reason it did not load.
     #[cfg(test)]
@@ -140,8 +165,8 @@ impl Extensions {
         self.declares(name, |extension| extension.clips)
     }
 
-    pub fn uses_track_pitches(&mut self, name: &str) -> bool {
-        self.declares(name, |extension| extension.track_pitches)
+    pub fn uses_tracks(&mut self, name: &str) -> bool {
+        self.declares(name, |extension| extension.tracks)
     }
 
     pub fn uses_step_sequencer(&mut self, name: &str) -> bool {
@@ -150,6 +175,31 @@ impl Extensions {
 
     pub fn uses_pattern_song(&mut self, name: &str) -> bool {
         self.declares(name, |extension| extension.pattern_song)
+    }
+
+    /// The update of each pane of the loaded DLLs that has one, by `<dll>/<pane>`.
+    pub fn updates(&self) -> Vec<(String, Update)> {
+        self.panes()
+            .filter_map(|(dll, extension)| {
+                Some((format!("{dll}/{}", extension.name), extension.update?))
+            })
+            .collect()
+    }
+
+    /// Tells each pane of the loaded DLLs that the app exits, the first time only.
+    pub fn exit(&mut self) {
+        if std::mem::replace(&mut self.exited, true) {
+            return;
+        }
+        for exit in self.panes().filter_map(|(_, extension)| extension.exit) {
+            exit();
+        }
+    }
+
+    fn panes(&self) -> impl Iterator<Item = (&str, &'static Extension)> {
+        (self.loaded.iter())
+            .filter_map(|(dll, list)| Some((dll.as_str(), *list.as_ref().ok()?)))
+            .flat_map(|(dll, list)| list.iter().map(move |extension| (dll, extension)))
     }
 
     fn declares(&mut self, name: &str, wants: impl Fn(&Extension) -> bool) -> bool {

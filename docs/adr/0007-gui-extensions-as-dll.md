@@ -14,7 +14,7 @@
 - GUI の拡張は、即時性の QuickJS（`repl.ui` などの JS）と、速さの DLL の2本にする。JS で遅くなった物を DLL にする。
 - DLL は root の cargo workspace の member（`extensions/<名前>/`、`crate-type = ["cdylib"]`、`[lib]` に `test = false`・`doctest = false`）にし、`default-members` に入れて `cargo build --release` で本体と一緒に build する。egui は `[workspace.dependencies]` の `eframe` を本体と DLL の両方が引く。
 - DLL の口は Rust の呼び出し規約の `#[no_mangle] pub fn`（C ABI にしない）で、`&mut egui::Ui` を直接受け取る。文言など本体にしか無い物は引数で渡す。
-- 本体は最初に描く frame で `libloading` で1回読み、最後まで unload しない。repo の中の exe は自分の profile の dir（`target/release` など。test の実行ファイルなら `deps` の親）の DLL を読み、repo の外の exe は exe に埋め込んだ bytes を `%LOCALAPPDATA%` の下へ書き出して読む。
+- 本体は最初に描く frame（欄が layout にあれば描く前。[0069](0069-extension-update-exit-and-tracks.md)）で `libloading` で1回読み、最後まで unload しない。repo の中の exe は自分の profile の dir（`target/release` など。test の実行ファイルなら `deps` の親）の DLL を読み、repo の外の exe は exe に埋め込んだ bytes を `%LOCALAPPDATA%` の下へ書き出して読む。
 - DLL が読めないときは、その欄に path と理由を赤字で出し、本体はそのまま動く。他の場所や埋め込みへ黙って戻らない。
 - 配布の zip は exe 1つのまま。`scripts/build.py` が workspace を1回 build して DLL を `build/out/` へ写し、もう1回 build して exe に埋め込む。
 - 最初の DLL は keyboard 表示（今は `extensions/builtin` の `builtin/keyboard`）。DLL の名前・口・on/off は [0011](0011-extensions-cloned-into-workspace.md)。

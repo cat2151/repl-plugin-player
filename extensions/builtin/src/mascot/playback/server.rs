@@ -30,8 +30,12 @@ pub(super) fn editor_enables_mascot() -> bool {
 }
 
 fn read_enabled(path: &Path) -> io::Result<bool> {
-    let status = serde_json::from_slice::<EditorStatus>(&std::fs::read(path)?)?;
-    Ok(status.mascot_enabled)
+    parse_enabled(&std::fs::read(path)?)
+}
+
+/// The mascot flag of cat-smf-editor's `status.json`.
+pub(in crate::mascot) fn parse_enabled(status: &[u8]) -> io::Result<bool> {
+    Ok(serde_json::from_slice::<EditorStatus>(status)?.mascot_enabled)
 }
 
 pub(super) fn run(
@@ -96,13 +100,13 @@ fn health(address: SocketAddr) -> io::Result<()> {
 }
 
 #[derive(Default)]
-struct Server {
+pub(in crate::mascot) struct Server {
     child: Option<Child>,
     last_start: Option<Instant>,
 }
 
 impl Server {
-    fn ensure_started(
+    pub(in crate::mascot) fn ensure_started(
         &mut self,
         healthy: impl FnOnce() -> bool,
         launch: impl FnOnce() -> io::Result<Child>,
@@ -140,7 +144,10 @@ impl Drop for Server {
     }
 }
 
-fn candidates(editor: &Path, search_path: Option<&std::ffi::OsStr>) -> Vec<PathBuf> {
+pub(in crate::mascot) fn candidates(
+    editor: &Path,
+    search_path: Option<&std::ffi::OsStr>,
+) -> Vec<PathBuf> {
     let name = "mascot-render-server.exe";
     let mut paths = Vec::new();
     if let Some(directory) = editor.parent() {
@@ -182,6 +189,3 @@ fn spawn() -> io::Result<Child> {
         .spawn()
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
 }
-
-#[cfg(test)]
-mod tests;

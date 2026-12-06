@@ -38,7 +38,7 @@ fn draw(samples: &[[f32; 2]]) -> Vec<Pos2> {
                 spectrogram: None,
                 pitches: &[],
             }),
-            track_pitches: &[],
+            tracks: None,
             signal_graph: None,
             voicevox: None,
             audio_comparison: None,

@@ -53,7 +53,7 @@ fn draws_colored_overlay_and_signed_curve_from_the_louder_channel() {
             frame: Some(&comparison),
         }),
         clips: None,
-        track_pitches: &[],
+        tracks: None,
         signal_graph: None,
         voicevox: None,
     };
@@ -133,7 +133,7 @@ fn lissajous_overlay_colors_stereo_width_changes_and_shares_the_scale() {
                 frame: Some(&comparison),
             }),
             clips: None,
-            track_pitches: &[],
+            tracks: None,
             signal_graph: None,
             voicevox: None,
         };
@@ -188,7 +188,7 @@ fn gain_delta_draws_the_difference_above_the_shared_level_and_scrolls_left() {
                 frame: Some(comparison),
             }),
             clips: None,
-            track_pitches: &[],
+            tracks: None,
             signal_graph: None,
             voicevox: None,
         };

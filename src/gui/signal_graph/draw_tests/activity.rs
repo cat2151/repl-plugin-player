@@ -40,7 +40,7 @@ fn signal_graph_animates_only_measured_wires() {
             language: "en",
             audio: None,
             clips: None,
-            track_pitches: &[],
+            tracks: None,
             signal_graph: Some(graph),
             voicevox: None,
             audio_comparison: None,

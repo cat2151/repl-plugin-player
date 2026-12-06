@@ -1,6 +1,12 @@
-//! The server picks the PNG and geometry. Keep them together through image loading.
+//! The mascot pane and its server: the timeline is published to the server every frame
+//! while the pane is in the layout, and the server's frames are drawn. The server picks the
+//! PNG and geometry. Keep them together through image loading.
 mod feed;
 mod image_loader;
+mod playback;
+mod probe;
+
+pub(super) use playback::{exit, input_singers, shown, update};
 
 use eframe::egui::{self, Color32, Mesh, Pos2, Rect, TextureHandle};
 use feed::{Feed, Frame, Sample};
@@ -191,6 +197,3 @@ fn bent_image(texture: egui::TextureId, rect: Rect, bend: f32) -> Mesh {
     }
     mesh
 }
-
-#[cfg(test)]
-mod tests;

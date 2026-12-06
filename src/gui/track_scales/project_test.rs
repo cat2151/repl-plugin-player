@@ -30,6 +30,14 @@ fn drawn_text(harness: &Harness) -> Vec<&str> {
     labels
 }
 
+fn drum_hint() -> &'static str {
+    if crate::i18n::language() == "ja" {
+        "Drum（Ch.10から推定）"
+    } else {
+        "Drum (inferred from Ch.10)"
+    }
+}
+
 fn project_heading() -> &'static str {
     if crate::i18n::language() == "ja" {
         "全トラック"
@@ -61,33 +69,33 @@ fn track_scales_from_project_archive() -> Result<(), String> {
         app.run(&script.call("load project", &json!({ "path": path }))?)?;
         let snapshot = app.read_timeline()?;
         let view = crate::timeline::projection::project(&snapshot);
-        let tracks = crate::gui::clip_panes::track_pitches(Some(&view), 0.0);
         let enabled = [TRACK_SCALES.to_owned()];
         let mut harness = Harness::with_extensions(&enabled);
         harness.editor.layout = file::read("[root]\nview = 'builtin/track-scales'", &enabled)?;
         harness.editor.timeline = Some(snapshot.into());
-        assert!(harness.in_tree(&Pane::Extension(TRACK_SCALES.into())));
+        if !harness.in_tree(&Pane::Extension(TRACK_SCALES.into())) {
+            return Err("The pane is not in the tree".into());
+        }
         harness
             .ctx
             .all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
-        let size = egui::vec2(1000.0, (tracks.len() as f32 * 25.0 + 300.0).max(500.0));
+        let size = egui::vec2(1000.0, (view.tracks.len() as f32 * 25.0 + 300.0).max(500.0));
         harness.settle(size);
         let mut melodic = None;
         let mut percussion = None;
-        for track in &tracks {
+        for track in &view.tracks {
+            let label = crate::gui::clip_panes::track_label(track.index);
             let row = harness
-                .text(&track.label)
-                .ok_or_else(|| format!("Missing {}", track.label))?;
-            let total = track.melodic.iter().sum::<usize>();
-            let drums = track.percussion.iter().sum::<usize>();
-            println!(
-                "{}: {total} melodic notes, {drums} on channel 10",
-                track.label
-            );
-            if total > 0 && melodic.is_none() {
+                .text(&label)
+                .or_else(|| harness.text(&format!("{label} (Bass)")))
+                .ok_or_else(|| format!("Missing {label}"))?;
+            let notes = crate::gui::clip_panes::notes(&view, &track.id).len();
+            let drums = crate::gui::clip_panes::is_drum_track(&view, &track.id);
+            println!("{label}: {notes} notes, drums: {drums}");
+            if notes > 0 && !drums && melodic.is_none() {
                 melodic = Some(row);
             }
-            if total == 0 && drums > 0 && percussion.is_none() {
+            if drums && percussion.is_none() {
                 percussion = Some(row);
             }
         }
@@ -102,27 +110,38 @@ fn track_scales_from_project_archive() -> Result<(), String> {
         println!("First project candidate: {first}");
         harness.frame(size, vec![Event::PointerMoved(project.center())]);
         harness.settle(size);
-        assert!(drawn_text(&harness).iter().any(|text| text.ends_with('%')));
+        if !drawn_text(&harness).iter().any(|text| text.ends_with('%')) {
+            return Err("Hovering the project row shows no fit".into());
+        }
         for text in drawn_text(&harness)
             .into_iter()
             .filter(|text| text.contains(" · "))
         {
             println!("{text}");
         }
-        assert!(harness.text("Ch. 10").is_none());
+        if harness.text(drum_hint()).is_some() {
+            return Err("The drum hint is shown without hovering a percussion row".into());
+        }
         if let Some(row) = percussion {
-            assert!(harness
+            if !harness
                 .text_rects("-")
                 .iter()
-                .any(|dash| row.y_range().contains(dash.center().y)));
+                .any(|dash| row.y_range().contains(dash.center().y))
+            {
+                return Err("The percussion row shows no dash".into());
+            }
             harness.frame(size, vec![Event::PointerMoved(row.center())]);
             harness.settle(size);
-            assert!(harness.text("Ch. 10").is_some());
+            if harness.text(drum_hint()).is_none() {
+                return Err("Hovering the percussion row shows no drum hint".into());
+            }
         }
         let row = melodic.ok_or("The project has no track with melodic notes")?;
         harness.frame(size, vec![Event::PointerMoved(row.center())]);
         harness.settle(size);
-        assert!(drawn_text(&harness).iter().any(|text| text.ends_with('%')));
+        if !drawn_text(&harness).iter().any(|text| text.ends_with('%')) {
+            return Err("Hovering a melodic row shows no fit".into());
+        }
         harness.frame(size, vec![Event::PointerGone]);
         harness.settle(size);
         let baseline: BTreeSet<_> = drawn_text(&harness)
@@ -161,7 +180,7 @@ fn track_scales_from_project_archive() -> Result<(), String> {
         println!("Project chords: {project_chords:?}");
         app.log.event(
             "track_chords_drawn",
-            json!({"labels": chords, "project": project_chords}),
+            json!({"labels": chords, "project": project_chords, "idle": baseline}),
         )?;
         if chords.is_empty() {
             return Err("The project showed no chords during playback".into());

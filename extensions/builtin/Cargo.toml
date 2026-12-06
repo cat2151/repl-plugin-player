@@ -12,10 +12,15 @@ doctest = false
 cmrt-chord = { path = "../../../clap-mml-render-tui/chord" }
 eframe.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
+mascot-render-client = { path = "../../../mascot-render-server/crates/mascot-render-client" }
+regex = "1"
 repl-extension-api = { path = "../../extension-api" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+toml = "=1.2.1"
+ureq = { version = "3", default-features = false }
+voicevox-voices = { path = "../../../cat-smf-editor/voicevox-voices" }
 
 [target.'cfg(windows)'.dependencies]
 mascot-render-protocol = { path = "../../../mascot-render-server/crates/mascot-render-protocol" }

@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{fs, path::Path};
+use std::path::Path;
 
 const FRAME_SECONDS: f64 = 256.0 / 24_000.0;
 
+/// The singer and sung intervals of a generated phrase, beside it as `.singing.json`.
+/// The mascot in the `builtin` DLL reads this file with its own type.
 #[derive(Debug, Deserialize, Serialize)]
 pub(crate) struct Singing {
     pub character: String,
@@ -11,8 +13,9 @@ pub(crate) struct Singing {
 }
 
 impl Singing {
+    #[cfg(test)]
     pub(crate) fn read(path: &Path) -> Option<Self> {
-        serde_json::from_slice(&fs::read(path.with_extension("singing.json")).ok()?).ok()
+        serde_json::from_slice(&std::fs::read(path.with_extension("singing.json")).ok()?).ok()
     }
 
     pub(super) fn save(
@@ -31,22 +34,13 @@ impl Singing {
         crate::resources::write_missing(&path.with_extension("singing.json"), &data)
     }
 
-    pub(crate) fn at(&self, seconds: f64) -> bool {
+    #[cfg(test)]
+    fn at(&self, seconds: f64) -> bool {
         let next = self.intervals.partition_point(|(_, end)| *end <= seconds);
         self.intervals
             .get(next)
             .is_some_and(|(start, _)| *start <= seconds)
     }
-}
-
-pub(crate) fn is_generated(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.eq_ignore_ascii_case("VOICEVOX.wav"))
-        && path
-            .ancestors()
-            .nth(2)
-            .and_then(Path::file_name)
-            .is_some_and(|name| name.eq_ignore_ascii_case("generated-voicevox"))
 }
 
 fn note_intervals(score: &Value, lead: u32) -> Option<Vec<(f64, f64)>> {

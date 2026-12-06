@@ -18,6 +18,7 @@ fn lane_bounds(shapes: &[Shape], header: Rect) -> Rect {
 mod activity;
 mod controls;
 mod observation;
+mod thumbnail;
 
 #[test]
 fn signal_graph_keeps_all_routes_visible_when_lane_headers_are_clicked() {
@@ -70,7 +71,7 @@ fn signal_graph_keeps_all_routes_visible_when_lane_headers_are_clicked() {
         language: "ja",
         audio: None,
         clips: None,
-        track_pitches: &[],
+        tracks: None,
         signal_graph: Some(&graph),
         voicevox: None,
         audio_comparison: None,
@@ -360,7 +361,7 @@ fn signal_graph_hover_shows_wire_endpoints_and_node_details() {
         language: "en",
         audio: None,
         clips: None,
-        track_pitches: &[],
+        tracks: None,
         signal_graph: Some(&graph),
         voicevox: None,
         audio_comparison: None,

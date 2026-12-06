@@ -4,7 +4,7 @@ use super::{dock::Layout, pane_inputs::PaneKey, Editor};
 use crate::{script_ui::ExtensionInput, timeline::projection::View};
 use eframe::egui;
 use repl_extension_api::{
-    clips::{note_span, ClipPane, Note, Signature, Track, TrackPitches},
+    clips::{ClipPane, Note, Signature, Track},
     Frame,
 };
 use std::{cell::Cell, collections::HashMap};
@@ -134,52 +134,13 @@ pub(super) fn tracks(view: Option<&View>) -> Vec<Track> {
         .collect()
 }
 
-fn track_label(index: usize) -> String {
+pub(super) fn track_label(index: usize) -> String {
     let word = if crate::i18n::language() == "ja" {
         "トラック"
     } else {
         "Track"
     };
     format!("{word} {index}")
-}
-
-pub(super) fn track_pitches(view: Option<&View>, elapsed: f64) -> Vec<TrackPitches> {
-    let Some(view) = view else {
-        return Vec::new();
-    };
-    let now = view.playing.then(|| view.playhead_after(elapsed));
-    let repeat = view.loop_start.zip(view.loop_end);
-    view.tracks
-        .iter()
-        .map(|track| {
-            let mut melodic = [0; 128];
-            let mut percussion = [0; 12];
-            let mut active_classes = 0;
-            let mut active_lowest: Option<u8> = None;
-            for note in track_notes(track) {
-                if note.channel == PERCUSSION_CHANNEL {
-                    percussion[usize::from(note.pitch % 12)] += 1;
-                } else {
-                    melodic[usize::from(note.pitch)] += 1;
-                    if now.is_some_and(|now| {
-                        note_span(note.start, note.end, repeat)
-                            .is_some_and(|(on, off)| on <= now && now < off)
-                    }) {
-                        active_classes |= 1 << (note.pitch % 12);
-                        active_lowest =
-                            Some(active_lowest.map_or(note.pitch, |low| low.min(note.pitch)));
-                    }
-                }
-            }
-            TrackPitches {
-                label: track_label(track.index),
-                melodic,
-                percussion,
-                active_classes,
-                active_lowest,
-            }
-        })
-        .collect()
 }
 
 fn track_notes(
@@ -192,7 +153,8 @@ fn track_notes(
         .flat_map(|clip| &clip.notes)
 }
 
-/// Same channel-10 convention as Track Scales, over unmuted MIDI clips.
+/// Whether every note of the track's unmuted MIDI clips is on channel 10, the percussion
+/// convention `builtin/track-scales` also reads.
 pub(super) fn is_drum_track(view: &View, track_id: &str) -> bool {
     view.tracks
         .iter()
@@ -317,7 +279,7 @@ impl Editor {
             range: frame.range,
             language: frame.language,
             audio: None,
-            track_pitches: &[],
+            tracks: None,
             signal_graph: None,
             voicevox: None,
             audio_comparison: None,

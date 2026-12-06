@@ -171,7 +171,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             "song" => crate::gui::pattern_song::song_regression::run,
             "song-wav" => crate::gui::dock::gui_cells::run,
             "timeline-refresh" => crate::gui::dock::timeline_refresh_regression::run,
-            "mascot-pane" => crate::gui::mascot_playback::mascot_regression::run,
+            "mascot-pane" => crate::gui::mascot::mascot_regression::run,
             "voicevox-voice-pane" => crate::gui::voicevox_pane::voicevox_regression::run,
             "spectrum-panes" => crate::gui::scope_panes::spectrum_regression::run,
             "lissajous-panes" => crate::gui::scope_panes::lissajous_regression::run,
@@ -189,7 +189,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
     let closed = app.close();
     if case == "mascot-pane" {
         // The native engine can keep the test WAV open until it closes.
-        crate::gui::mascot_playback::mascot_regression::cleanup_fixture()
+        crate::gui::mascot::mascot_regression::cleanup_fixture()
             .map_err(|error| error.to_string())?;
     }
     closed?;

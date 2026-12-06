@@ -10,12 +10,17 @@ use crate::gui::dock::{
     Pane,
 };
 use crate::{
-    control::Control, e2e_script::Script, extension::VOICEVOX, snippets::Library, voicevox::voices,
+    control::Control,
+    e2e_script::Script,
+    extension::{MASCOT, VOICEVOX},
+    snippets::Library,
 };
 use eframe::egui;
 use serde_json::{json, Value};
 use std::{
-    sync::Arc,
+    io::{BufRead, BufReader, Read, Write},
+    net::{SocketAddr, TcpListener},
+    sync::{mpsc, Arc},
     time::{Duration, Instant},
 };
 use voicevox_voices::Voice;
@@ -121,16 +126,33 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
 }
 
 /// The track's clips once a click on zundamon in the pane has sung the editor's `pane` cell
-/// again, which names the other singer, over the phrase `track` holds alone.
+/// again, which names the other singer, over the phrase `track` holds alone; and the look
+/// a stand-in mascot server was asked to show, with the mascot pane in the layout.
 fn clicked(
     harness: &mut Harness,
     script: &Script,
     track: u64,
     expected: &str,
 ) -> Result<Value, String> {
+    let (mascot, looks) = mascot_server(r#"["ずんだもん.psd","四国めたん.psd"]"#)
+        .map_err(|error| format!("stand-in mascot server: {error}"))?;
+    // SAFETY: The builtin DLL exports these probes with these signatures.
+    let (send_to, looks_at) = unsafe {
+        (
+            crate::extension::probe::<fn(SocketAddr)>("builtin", b"repl_mascot_send_to")?,
+            crate::extension::probe::<fn(SocketAddr)>("builtin", b"repl_voicevox_looks_at")?,
+        )
+    };
+    // Before the mascot pane is in the layout, so no mascot server is started.
+    send_to(mascot);
+    looks_at(mascot);
     // The caret stays at the start, where the editor that was never typed in left it.
     harness.editor.code = script.cell("pane")?.to_owned();
     harness.editor.layout = file::read(HIDDEN_TIMELINE, &[VOICEVOX.to_owned()])?;
+    harness
+        .editor
+        .layout
+        .open_extension(MASCOT, "mascot", false);
     harness.editor.startup.update(true, false);
     harness.settle(DEFAULT);
     let zundamon = voicevox_voices::DEFAULT_CHARACTER;
@@ -138,12 +160,20 @@ fn clicked(
     if !harness.editor.code.contains(zundamon) {
         return Err(format!("the click did not name {zundamon} in the cell"));
     }
+    let look = looks
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|_| format!("the click did not show {zundamon} as the mascot"))?;
+    if look != zundamon {
+        return Err(format!("the click showed {look} as the mascot"));
+    }
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         listen(harness, 100)?;
         let sung = call(harness, script, "sung", &json!({"track": track}))?;
         if sung["clips"] == json!([expected]) {
-            return Ok(sung);
+            return Ok(
+                json!({"clips": sung["clips"], "tracks": sung["tracks"], "mascotLook": look}),
+            );
         }
         if Instant::now() > deadline {
             return Err(format!("the click did not sing the cell again: {sung}"));
@@ -183,13 +213,15 @@ fn panes(harness: &Harness) -> usize {
 
 /// Frames until the pane has the engine's singers.
 fn singers(harness: &mut Harness) -> Result<Arc<[Voice]>, String> {
+    type Listed = Option<Result<Arc<[Voice]>, String>>;
+    // SAFETY: The builtin DLL exports this probe with this signature.
+    let catalog =
+        unsafe { crate::extension::probe::<fn() -> Listed>("builtin", b"repl_voicevox_catalog") }?;
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         harness.frame(DEFAULT, vec![]);
-        match voices::catalog() {
-            voices::Catalog::Ready(list) => return Ok(list),
-            voices::Catalog::Failed(error) => return Err(error),
-            voices::Catalog::Loading => {}
+        if let Some(listed) = catalog() {
+            return listed;
         }
         if Instant::now() > deadline {
             return Err("the VOICEVOX singers did not arrive".into());
@@ -311,6 +343,56 @@ fn timeline_shown(harness: &mut Harness) -> Result<Drawn, String> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// A stand-in mascot server: it answers its PSD list with `psd_file_names`, takes playback,
+/// and reports each character it is asked to show.
+pub(in crate::gui) fn mascot_server(
+    psd_file_names: &'static str,
+) -> std::io::Result<(SocketAddr, mpsc::Receiver<String>)> {
+    let listener = TcpListener::bind(("127.0.0.1", 0))?;
+    let address = listener.local_addr()?;
+    let (send, receive) = mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let _ = answer(stream, psd_file_names, &send);
+        }
+    });
+    Ok((address, receive))
+}
+
+fn answer(
+    mut stream: std::net::TcpStream,
+    psd_file_names: &str,
+    characters: &mpsc::Sender<String>,
+) -> std::io::Result<()> {
+    let mut reader = BufReader::new(&mut stream);
+    let (mut request, mut line, mut length) = (String::new(), String::new(), 0);
+    reader.read_line(&mut request)?;
+    while reader.read_line(&mut line)? > 2 {
+        if let Some(value) = line.strip_prefix("Content-Length: ") {
+            length = value.trim().parse().unwrap_or(0);
+        }
+        line.clear();
+    }
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body)?;
+    let answer = match request.trim_end() {
+        "GET /psd-filenames HTTP/1.1" => psd_file_names,
+        "POST /change-character HTTP/1.1" => {
+            let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+            if let Some(name) = body["character_name"].as_str() {
+                let _ = characters.send(name.to_owned());
+            }
+            "ok"
+        }
+        _ => "ok",
+    };
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+        answer.len()
+    )
 }
 
 #[cfg(test)]

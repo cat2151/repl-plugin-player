@@ -3,7 +3,10 @@ use crate::extension::{
     Extensions,
 };
 use eframe::egui::{self, epaint::Shape, Event, Rect};
-use repl_extension_api::{clips::TrackPitches, Frame};
+use repl_extension_api::{
+    tracks::{Clip, Note, Track, Tracks},
+    Frame,
+};
 
 fn labels<'a>(shapes: &'a [Shape], wanted: &'a str) -> impl Iterator<Item = Rect> + 'a {
     shapes.iter().filter_map(move |shape| match shape {
@@ -14,21 +17,47 @@ fn labels<'a>(shapes: &'a [Shape], wanted: &'a str) -> impl Iterator<Item = Rect
     })
 }
 
-fn track(label: &str, notes: &[(usize, usize)], drums: &[(usize, usize)]) -> TrackPitches {
-    let mut track = TrackPitches {
+/// The beat the playhead is at; the notes of [`track`] end before it.
+const PLAYHEAD: f64 = 10.0;
+
+/// `count` notes of each pitch, sounding before [`PLAYHEAD`].
+fn notes(pitches: &[(usize, usize)], channel: u8) -> impl Iterator<Item = Note> + '_ {
+    pitches.iter().flat_map(move |&(pitch, count)| {
+        (0..count).map(move |_| Note {
+            pitch: pitch as u8,
+            channel,
+            start: 0.0,
+            end: 1.0,
+        })
+    })
+}
+
+/// A track of `notes` and, on channel 10, `drums`, by (pitch, count).
+fn track(label: &str, notes: &[(usize, usize)], drums: &[(usize, usize)]) -> Track {
+    Track {
+        id: String::new(),
         label: label.into(),
-        melodic: [0; 128],
-        percussion: [0; 12],
-        active_classes: 0,
-        active_lowest: None,
-    };
-    for &(note, count) in notes {
-        track.melodic[note] = count;
+        admitted_to_mix: true,
+        clips: vec![Clip {
+            start: 0.0,
+            end: 1.0,
+            muted: false,
+            notes: self::notes(notes, 0).chain(self::notes(drums, 9)).collect(),
+            audio: None,
+        }],
     }
-    for &(pitch, count) in drums {
-        track.percussion[pitch] = count;
+}
+
+fn playing(tracks: &[Track]) -> Tracks<'_> {
+    Tracks {
+        tracks,
+        playhead: PLAYHEAD,
+        playing: true,
+        repeat: None,
+        tempo: 120.0,
+        read_at: std::time::Instant::now(),
+        read_playhead: PLAYHEAD,
     }
-    track
 }
 
 #[test]
@@ -54,7 +83,7 @@ fn track_rows_use_the_project_scale_and_show_notes_and_keys_on_hover() {
         language: "ja",
         audio: None,
         clips: None,
-        track_pitches: &tracks,
+        tracks: Some(playing(&tracks)),
         signal_graph: None,
         voicevox: None,
         audio_comparison: None,
@@ -150,7 +179,7 @@ fn project_row_shows_tied_leaders_only_on_hover() {
         language: "en",
         audio: None,
         clips: None,
-        track_pitches: &tracks,
+        tracks: Some(playing(&tracks)),
         signal_graph: None,
         voicevox: None,
         audio_comparison: None,
@@ -215,9 +244,15 @@ fn all_diatonic_chords_match_their_scale_steps_and_degree_labels() {
         ];
         for (size, names) in [(3, triads), (4, sevenths)] {
             for (degree, name) in names.into_iter().enumerate() {
-                tracks[1].active_classes = (0..size).fold(0, |mask, offset| {
-                    mask | 1 << ((root + steps[(degree + 2 * offset) % 7]) % 12)
+                let sounding = (0..size).map(|offset| Note {
+                    pitch: 60 + ((root + steps[(degree + 2 * offset) % 7]) % 12) as u8,
+                    channel: 0,
+                    start: PLAYHEAD,
+                    end: PLAYHEAD + 1.0,
                 });
+                let mut chords = track("Chords", &notes, &[]);
+                chords.clips[0].notes.extend(sounding);
+                tracks[1] = chords;
                 let data = Frame {
                     step_sequencer: None,
                     pattern_song: None,
@@ -226,7 +261,7 @@ fn all_diatonic_chords_match_their_scale_steps_and_degree_labels() {
                     language: "en",
                     audio: None,
                     clips: None,
-                    track_pitches: &tracks,
+                    tracks: Some(playing(&tracks)),
                     signal_graph: None,
                     voicevox: None,
                     audio_comparison: None,

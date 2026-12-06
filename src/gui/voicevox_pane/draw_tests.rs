@@ -1,11 +1,13 @@
-//! `builtin/voicevox` drawn headless through the app's loader.
+//! `builtin/voicevox` drawn headless through the DLL's drawing probe.
 use crate::extension::tests::{context, frame};
-use crate::extension::{Extensions, VOICEVOX};
 use eframe::egui::{self, epaint::Shape, Event, Modifiers, PointerButton, Rect};
-use repl_extension_api::{
-    voicevox::{Voice, VoicePane, Voices},
-    Frame,
-};
+use voicevox_voices::Voice;
+
+/// The engine's singers as the pane gets them: `None` while loading, else the list or
+/// the error.
+type Voices<'a> = Option<Result<&'a [Voice], &'a str>>;
+
+type Draw = fn(&mut egui::Ui, Voices, Option<&str>, Option<&str>, &[&str]) -> Option<u32>;
 
 fn voice(uuid: &str, name: &str, style_id: u32, style_name: &str) -> Voice {
     Voice {
@@ -26,7 +28,7 @@ fn voices() -> Vec<Voice> {
     ]
 }
 
-/// The names the caret's cell gives, and the slot the pane puts a clicked style id in.
+/// The names the caret's cell gives, and the style id the pane hands over when clicked.
 struct Named<'a> {
     character: Option<&'a str>,
     style: Option<&'a str>,
@@ -43,38 +45,14 @@ fn named<'a>(character: &'a str, style: &'a str) -> Named<'a> {
     }
 }
 
-fn draw(
-    ctx: &egui::Context,
-    extensions: &mut Extensions,
-    voices: Voices,
-    cell: &Named,
-    events: Vec<Event>,
-) -> Vec<Shape> {
+fn draw(ctx: &egui::Context, voices: Voices, cell: &Named, events: Vec<Event>) -> Vec<Shape> {
+    // SAFETY: The signature of the DLL's export.
+    let pane: Draw =
+        unsafe { crate::extension::probe("builtin", b"repl_voicevox_draw_probe") }.unwrap();
     frame(ctx, 0.0, events, |ui| {
-        let data = Frame {
-            step_sequencer: None,
-            pattern_song: None,
-            active_notes: &[],
-            range: None,
-            language: "ja",
-            audio: None,
-            track_pitches: &[],
-            signal_graph: None,
-            voicevox: Some(VoicePane {
-                voices: match &voices {
-                    Voices::Loading => Voices::Loading,
-                    Voices::Ready(list) => Voices::Ready(list),
-                    Voices::Failed(error) => Voices::Failed(error),
-                },
-                character: cell.character,
-                style: cell.style,
-                with_look: cell.with_look,
-                clicked: &cell.clicked,
-            }),
-            audio_comparison: None,
-            clips: None,
-        };
-        extensions.show(VOICEVOX, ui, &data);
+        if let Some(style_id) = pane(ui, voices, cell.character, cell.style, cell.with_look) {
+            cell.clicked.set(Some(style_id));
+        }
     })
 }
 
@@ -101,7 +79,6 @@ fn names(shapes: &[Shape]) -> Vec<String> {
 /// The style id a click on `label` (the `column`th from the left) hands the app.
 fn click(
     ctx: &egui::Context,
-    extensions: &mut Extensions,
     list: &[Voice],
     cell: &Named,
     shapes: &[Shape],
@@ -125,7 +102,7 @@ fn click(
         modifiers: Modifiers::NONE,
     };
     for event in [Event::PointerMoved(at), press(true), press(false)] {
-        draw(ctx, extensions, Voices::Ready(list), cell, vec![event]);
+        draw(ctx, Some(Ok(list)), cell, vec![event]);
     }
     cell.clicked.take()
 }
@@ -134,10 +111,9 @@ fn click(
 fn the_named_character_lists_its_styles_and_a_click_hands_over_a_style() {
     let ctx = context();
     crate::i18n::fonts(&ctx);
-    let mut extensions = Extensions::default();
     let list = voices();
     let cell = named("四国めたん", "ノーマル");
-    let shapes = draw(&ctx, &mut extensions, Voices::Ready(&list), &cell, vec![]);
+    let shapes = draw(&ctx, Some(Ok(&list)), &cell, vec![]);
     let shown = names(&shapes);
     println!("{shown:?}");
     for character in ["ずんだもん", "四国めたん", "春日部つむぎ"] {
@@ -147,8 +123,7 @@ fn the_named_character_lists_its_styles_and_a_click_hands_over_a_style() {
     assert_eq!(shown.iter().filter(|text| *text == "ノーマル").count(), 1);
     assert_eq!(shown.iter().filter(|text| *text == "あまあま").count(), 1);
 
-    let mut click =
-        |label, column| click(&ctx, &mut extensions, &list, &cell, &shapes, label, column);
+    let click = |label, column| click(&ctx, &list, &cell, &shapes, label, column);
     assert_eq!(click("あまあま", 0), Some(3000));
     // A character hands over its first style.
     assert_eq!(click("ずんだもん", 0), Some(3003));
@@ -159,15 +134,8 @@ fn the_named_character_lists_its_styles_and_a_click_hands_over_a_style() {
 #[test]
 fn a_failed_fetch_shows_its_error_and_an_unnamed_cell_lists_the_first_styles() {
     let ctx = context();
-    let mut extensions = Extensions::default();
     let cell = named("ずんだもん", "ノーマル");
-    let shapes = draw(
-        &ctx,
-        &mut extensions,
-        Voices::Failed("VOICEVOX /singers: refused"),
-        &cell,
-        vec![],
-    );
+    let shapes = draw(&ctx, Some(Err("VOICEVOX /singers: refused")), &cell, vec![]);
     assert_eq!(names(&shapes), ["VOICEVOX /singers: refused"]);
 
     let list = voices();
@@ -177,13 +145,7 @@ fn a_failed_fetch_shows_its_error_and_an_unnamed_cell_lists_the_first_styles() {
         with_look: &[],
         clicked: std::cell::Cell::new(None),
     };
-    let mut shown = names(&draw(
-        &ctx,
-        &mut extensions,
-        Voices::Ready(&list),
-        &unnamed,
-        vec![],
-    ));
+    let mut shown = names(&draw(&ctx, Some(Ok(&list)), &unnamed, vec![]));
     shown.sort();
     let mut expected = [
         "ずんだもん",
@@ -200,12 +162,11 @@ fn a_failed_fetch_shows_its_error_and_an_unnamed_cell_lists_the_first_styles() {
 fn the_characters_with_a_look_come_first_on_a_tint() {
     let ctx = context();
     crate::i18n::fonts(&ctx);
-    let mut extensions = Extensions::default();
     let list = voices();
     let mut cell = named("ずんだもん", "ノーマル");
     let with_look = ["春日部つむぎ", "四国めたん"];
     cell.with_look = &with_look;
-    let shapes = draw(&ctx, &mut extensions, Voices::Ready(&list), &cell, vec![]);
+    let shapes = draw(&ctx, Some(Ok(&list)), &cell, vec![]);
     let characters = ["ずんだもん", "四国めたん", "春日部つむぎ"];
     let drawn: Vec<_> = texts(&shapes)
         .into_iter()
@@ -234,4 +195,54 @@ fn the_characters_with_a_look_come_first_on_a_tint() {
         .map(|(text, _)| text.as_str())
         .collect();
     assert_eq!(on_tint, ["四国めたん", "春日部つむぎ"]);
+}
+
+#[test]
+fn the_fetch_from_an_engine_that_is_not_running_is_drawn_as_its_error() {
+    // SAFETY: The signature of the DLL's export.
+    let fetch: fn(&str) -> Result<Vec<Voice>, String> =
+        unsafe { crate::extension::probe("builtin", b"repl_voicevox_fetch") }.unwrap();
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let error = fetch(&format!("http://127.0.0.1:{port}")).unwrap_err();
+    assert!(error.starts_with("VOICEVOX /singers: "), "{error}");
+    let ctx = context();
+    let shapes = draw(
+        &ctx,
+        Some(Err(&error)),
+        &named("ずんだもん", "ノーマル"),
+        vec![],
+    );
+    assert_eq!(names(&shapes), [error]);
+}
+
+#[test]
+fn a_failed_list_is_fetched_again_after_the_retry_interval() {
+    type Held = Option<Result<std::sync::Arc<[Voice]>, String>>;
+    // SAFETY: The signatures of the DLL's exports.
+    let (due, retry) = unsafe {
+        (
+            crate::extension::probe::<fn(Held, bool, Option<std::time::Duration>) -> bool>(
+                "builtin",
+                b"repl_voicevox_due",
+            )
+            .unwrap(),
+            crate::extension::probe::<fn() -> std::time::Duration>(
+                "builtin",
+                b"repl_voicevox_retry",
+            )
+            .unwrap()(),
+        )
+    };
+    let ready = || Some(Ok(vec![Voice::default()].into()));
+    let failed = || Some(Err("down".to_owned()));
+    assert!(due(None, false, None));
+    assert!(!due(None, true, None));
+    assert!(!due(ready(), false, None));
+    assert!(!due(failed(), false, Some(retry / 2)));
+    assert!(due(failed(), false, Some(retry)));
+    assert!(!due(failed(), true, Some(retry * 2)));
 }

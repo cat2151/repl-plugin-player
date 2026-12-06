@@ -23,7 +23,7 @@ mod help;
 #[cfg(test)]
 mod lifecycle_tests;
 mod logs;
-pub(crate) mod mascot_playback;
+pub(crate) mod mascot;
 mod pane_inputs;
 #[cfg(test)]
 mod pane_load_tests;
@@ -39,7 +39,9 @@ pub(crate) mod signal_graph;
 mod snippet_execution;
 mod startup;
 mod timeline_read;
+#[cfg(test)]
 mod track_scales;
+mod tracks;
 pub(crate) mod voicevox_pane;
 
 /// The main window's title.
@@ -75,7 +77,7 @@ pub fn run() -> Result<(), String> {
     if let Some(position) = main.position {
         viewport = viewport.with_position(position);
     }
-    let mascot_presence = mascot_playback::register_app();
+    let mascot_presence = mascot::register_app();
     eframe::run_native(
         TITLE,
         eframe::NativeOptions {
@@ -116,7 +118,6 @@ struct Editor {
     performance: performance::Performance,
     timeline: Option<crate::timeline::Snapshot>,
     projected: crate::timeline::snapshot::Projected,
-    mascot_playback: mascot_playback::Playback,
     signal_graph: Option<repl_extension_api::signal_graph::Graph>,
     /// When `timeline` was read.
     timeline_at: Instant,
@@ -176,7 +177,6 @@ impl Editor {
             performance: performance::Performance::default(),
             timeline: None,
             projected: Default::default(),
-            mascot_playback: Default::default(),
             signal_graph: None,
             timeline_at: Instant::now(),
             timeline_error: String::new(),
@@ -415,7 +415,7 @@ impl eframe::App for Editor {
         ctx.request_repaint_after(Duration::from_millis(16));
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        self.mascot_playback.shut_down();
+        self.extensions.exit();
         self.main_window.unregister();
         self.cancel_layout_preview();
         if self.uses_auto_layout() {

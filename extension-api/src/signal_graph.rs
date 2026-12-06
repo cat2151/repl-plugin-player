@@ -37,8 +37,6 @@ pub struct Graph {
     pub audio_observations: HashMap<audio::Endpoint, Vec<AudioObservation>>,
     #[serde(skip)]
     pub note_tracks: HashSet<String>,
-    #[serde(skip)]
-    pub input_singers: HashMap<String, String>,
     /// The tooltip that was drawn this frame. The host consumes this after drawing.
     #[serde(skip)]
     pub preview_request: Cell<Option<PreviewTarget>>,

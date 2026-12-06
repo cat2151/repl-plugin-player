@@ -187,7 +187,7 @@ impl Pane {
                         audio: None,
                         audio_comparison: None,
                         clips: None,
-                        track_pitches: &[],
+                        tracks: None,
                         signal_graph: None,
                         voicevox: None,
                     };

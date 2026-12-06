@@ -164,7 +164,7 @@ impl Editor {
             language: crate::i18n::language(),
             audio: None,
             clips: None,
-            track_pitches: &[],
+            tracks: None,
             signal_graph: None,
             voicevox: None,
             audio_comparison: None,
@@ -177,8 +177,8 @@ impl Editor {
             self.signal_graph_pane(ui, name, id, frame, view);
             return;
         }
-        if self.extensions.uses_track_pitches(name) {
-            self.track_scales_pane(ui, name, id, frame, view);
+        if self.extensions.uses_tracks(name) {
+            self.tracks_pane(ui, name, id, frame, view);
             return;
         }
         if self.extensions.uses_clips(name) {

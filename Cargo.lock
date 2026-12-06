@@ -634,11 +634,16 @@ dependencies = [
  "cmrt-chord",
  "eframe",
  "image",
+ "mascot-render-client",
  "mascot-render-protocol",
+ "regex",
  "repl-extension-api",
  "serde",
  "serde_json",
  "sha2",
+ "toml",
+ "ureq",
+ "voicevox-voices",
  "windows-sys 0.61.2",
 ]
 
@@ -4358,7 +4363,6 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "serde",
- "voicevox-voices",
 ]
 
 [[package]]
@@ -4376,7 +4380,6 @@ dependencies = [
  "flate2",
  "hound",
  "libloading",
- "mascot-render-client",
  "mascot-render-protocol",
  "mmlabc-to-smf",
  "pattern-song",

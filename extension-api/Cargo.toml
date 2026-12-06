@@ -10,4 +10,3 @@ doctest = false
 [dependencies]
 eframe.workspace = true
 serde = { version = "1", features = ["derive"] }
-voicevox-voices = { path = "../../cat-smf-editor/voicevox-voices" }

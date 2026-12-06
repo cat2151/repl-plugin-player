@@ -1,13 +1,14 @@
 //! Real UAPMD transport and headless Editor::dock with a local HTTP receiver.
-use super::{Playback, PlaybackRequest};
 use crate::gui::dock::harness::{Harness, DEFAULT};
 use crate::{
     control::Control,
     e2e_script::Script,
     extension::{MASCOT, SIGNAL_GRAPH},
 };
+use mascot_render_protocol::PlaybackRequest;
+use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -84,7 +85,10 @@ fn check(harness: &mut Harness, script: &Script, wav: &Path) -> Result<(), Strin
     let message = |error: io::Error| error.to_string();
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(message)?;
     listener.set_nonblocking(true).map_err(message)?;
-    harness.editor.mascot_playback = Playback::at(listener.local_addr().map_err(message)?);
+    // SAFETY: The builtin DLL exports this probe with this signature.
+    let send_to =
+        unsafe { crate::extension::probe::<fn(SocketAddr)>("builtin", b"repl_mascot_send_to") }?;
+    send_to(listener.local_addr().map_err(message)?);
     crate::gui::dock::e2e_engine::call(
         harness,
         script,
@@ -137,11 +141,37 @@ fn check(harness: &mut Harness, script: &Script, wav: &Path) -> Result<(), Strin
             "unexpected singing flag: seek={seek:?}, rest={rest:?}, muted={muted:?}, beforeWrap={loop_upper:?}, afterWrap={loop_lower:?}, stop={stop:?}"
         ));
     }
+    let exit = check_exit(harness, script, &listener)?;
     crate::gui::dock::e2e_engine::control(harness)?.log.event(
         "mascot_playback_verified",
         serde_json::json!({"start": start, "seek": seek, "rest": rest, "muted":muted, "beforeWrap": loop_upper,
-            "afterWrap": loop_lower, "stop": stop}),
+            "afterWrap": loop_lower, "stop": stop, "exit": exit}),
     )
+}
+
+/// The app exits while playing: the mascot server gets a stop, and nothing after it from
+/// the frames that close the app.
+fn check_exit(
+    harness: &mut Harness,
+    script: &Script,
+    listener: &TcpListener,
+) -> Result<PlaybackRequest, String> {
+    operation(harness, script, listener, "start", |playing, _| playing)?;
+    harness.editor.extensions.exit();
+    let exit = receive(listener)?;
+    if exit.playing {
+        return Err(format!("request on exit: {exit:?}"));
+    }
+    let deadline = Instant::now() + Duration::from_millis(400);
+    while Instant::now() < deadline {
+        harness.editor.update_extensions(true, None);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    match listener.accept() {
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(exit),
+        Err(error) => Err(error.to_string()),
+        Ok(_) => Err("the mascot server was contacted after the app exited".into()),
+    }
 }
 
 /// With the extension on and its pane closed, the mascot server gets nothing.
@@ -170,7 +200,15 @@ fn check_input_singer(harness: &Harness, expected: Option<&str>) -> Result<(), S
         .iter()
         .find(|track| track.index == 1)
         .ok_or("Vocal track missing")?;
-    let found = graph.input_singers.get(&track.id).map(String::as_str);
+    // SAFETY: The builtin DLL exports this probe with this signature.
+    let input_singers = unsafe {
+        crate::extension::probe::<fn() -> HashMap<String, String>>(
+            "builtin",
+            b"repl_mascot_input_singers",
+        )
+    }?;
+    let input_singers = input_singers();
+    let found = input_singers.get(&track.id).map(String::as_str);
     if found == expected {
         Ok(())
     } else {

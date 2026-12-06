@@ -15,7 +15,7 @@ impl Editor {
             let progress = crate::recording::preview(&snapshot.light);
             self.projected.take(snapshot, progress.as_ref())
         });
-        self.update_mascot(closing, projected.as_ref());
+        self.update_extensions(closing, projected.as_ref());
         let ctx = ui.ctx().clone();
         let windows = crate::script_ui::snapshot();
         self.script_ui.retain(&windows);

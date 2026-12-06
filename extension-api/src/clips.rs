@@ -146,16 +146,3 @@ impl<'a> ClipPane<'a> {
         }
     }
 }
-
-/// Note-on counts for a project track's unmuted MIDI clips.
-pub struct TrackPitches {
-    pub label: String,
-    /// Counts by MIDI note number, excluding channel 10.
-    pub melodic: [usize; 128],
-    /// Counts by pitch class for MIDI channel 10 (a percussion convention).
-    pub percussion: [usize; 12],
-    /// Pitch classes of melodic MIDI notes held at the playing timeline position.
-    pub active_classes: u16,
-    /// Lowest melodic MIDI note held at the playing timeline position.
-    pub active_lowest: Option<u8>,
-}

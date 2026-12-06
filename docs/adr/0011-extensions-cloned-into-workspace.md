@@ -1,6 +1,6 @@
 # ADR 0011: 拡張 DLL は別 repo でも `extensions/<名前>/` に置いて同じ workspace で build し、設定の画面で on にする
 
-- 状態: 採用
+- 状態: 採用（DLL を読む時刻は [0069](0069-extension-update-exit-and-tracks.md) で一部置き換え済み）
 - 決定者: user（拡張の DLL をいつでも別 repo にできる形にし、keyboard も「たまたま内蔵しているだけ」の1つとして同じ扱いにすること・別 repo はこの repo の `extensions/<名前>/` に置いて同じ cargo workspace で build し、版の照合や C ABI を採らないこと・本体から DLL へ渡す型を workspace の中の型だけの共通 crate で共有すること・別 repo を置くとこの repo の `Cargo.lock` が変わるのを許容すること・on/off を layout と切り離して設定で決めること・拡張の repo を兄弟に置いて junction で指し、この repo で test を通してから拡張の repo だけを commit・push する開発の流れ・1つの DLL に複数の拡張を入れ、拡張を1つずつ選ぶこと・タブの題を DLL 名を除いた拡張名にすること・内蔵の DLL を `builtin` と名付けること・on/off を設定の画面の checkbox で選び、保存先を `config.toml` から json へ移すこと・画面を `Ctrl+,` の設定の中に置くこと・画面を開いたときに候補の DLL を全部読んで拡張名を並べること・on にした拡張をその場で使えるようにし、off だけを再起動後に反映すること・「反映は再起動後」を off にしたときだけ出すこと・どの DLL にも無い on の名前も並べて off にできること）。名前の形・保存先を `status.json` の `extensions` にすること・無効な拡張の view を黙って捨てること・共通 crate の場所と中身・文言を DLL が持つこと・`extensions/` の下を全部読んで描く test は AI の提案
 - 関連: [0007](0007-gui-extensions-as-dll.md)（DLL を同じ workspace で build して `egui::Ui` を直接渡すこと。この ADR はその一部を置き換える）、[0006](0006-dock-with-egui-tiles.md)（欄）、[0008](0008-layout-in-config-or-auto-file.md)（layout の置き場所）、[0005](0005-locale-overlay.md)（locale の上書き）
 
@@ -12,7 +12,7 @@
 - 拡張の名前は `<DLL名>/<拡張名>` で、`config.toml` の `name` ＝ layout の `view` 名。DLL 名 ＝ package 名 ＝ DLL の stem ＝ `extensions/` の dir 名。タブの題は拡張名だけ。この repo の DLL は `builtin`（`builtin.dll`）で、keyboard は `builtin/keyboard`。
 - `status.json` の `extensions`（`"<DLL名>/<拡張名>"` の配列）にある拡張を起動時に on にし、無ければ off（keyboard も同じ）。同じ DLL の拡張も1つずつ持ち、DLL 単位の一括指定や `/` の省略形は持たない。`/` が1つでない名前はエラーにして読まない。`extensions` が無いときの既定は `builtin/keyboard` を on にする。`config.toml` には書かない。
 - on/off は `Ctrl+,` の設定の中の checkbox か script の `repl.ui.enableExtension(view)`（on だけ）で選び、切り替えた瞬間に `status.json` へ書く。on はその場で反映し、checkbox で on にした拡張は欄も出す（script は欄を出さず、続く `openExtension` などに任せる）。off は再起動後に反映する。設定を初めて開いたときに `extensions/` の dir 名（repo の外では埋め込んだ物）の DLL を全部読み、その拡張を並べる。読めない DLL は理由を赤字で出す。どの DLL にも無い on の名前は赤字の行で並べる。この回で on の組と違う組を選んでいる間（off にしたときだけ起きる）は「反映は再起動後」を出す。
-- DLL は on の拡張が1つでもあるときだけ、その欄を最初に描くときに読む。DLL に無い拡張名は、欄に DLL にある拡張名を赤字で出す。
+- DLL は on の拡張が1つでもあるときだけ、その欄が layout にあるとき（毎 frame の `update` のため。[0069](0069-extension-update-exit-and-tracks.md)）か、その欄を最初に描くときに読む。DLL に無い拡張名は、欄に DLL にある拡張名を赤字で出す。
 - 欄は `Pane::Extension(name)`。on の拡張は layout が省いていれば自動で足す。off の拡張の `view`（`extensions/` にある DLL 名で始まる物）は layout にあっても黙って捨て、空になった container も捨てる。それ以外の、拡張でも固定の欄でもない名前は `layout_view` エラー。
 - DLL の場所は 0007 と同じ規則で、`src/resources.rs` の `extension(name)` が決める。repo の外の exe は埋め込んだ拡張だけを読み、埋め込みに無い名前は赤字にする。埋め込むのは repo に入っている拡張だけで、一覧は `scripts/build.py` の `BUNDLED`。
 - keyboard の tooltip の文言は DLL が ja/en で持ち、`Frame.language` で選ぶ。

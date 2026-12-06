@@ -1,5 +1,4 @@
-use super::{Scale, STEPS};
-use repl_extension_api::clips::TrackPitches;
+use super::{pitches::TrackPitches, Scale, STEPS};
 use std::sync::LazyLock;
 
 const MAJOR: [&str; 14] = [

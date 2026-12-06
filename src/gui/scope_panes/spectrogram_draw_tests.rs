@@ -64,7 +64,7 @@ fn draw(pitches: &[u8], clicks: &[&str]) -> Drawn {
                             }),
                             pitches,
                         }),
-                        track_pitches: &[],
+                        tracks: None,
                         signal_graph: None,
                         voicevox: None,
                         audio_comparison: None,
@@ -184,7 +184,7 @@ fn newest_peak_is_drawn_at_the_right_edge_on_its_pitch_row() {
 /// Guide lines start off; turned on from the ☰ menu, they are drawn only at the track's
 /// pitches. C4 is labelled on the keys.
 #[test]
-fn guides_follow_the_track_pitches_and_c4_is_labelled() {
+fn guides_follow_the_pitches_of_the_track_and_c4_is_labelled() {
     assert!(guides(&draw(&[60, 72], &[]).shapes).is_empty());
     let drawn = draw(&[60, 72], GUIDE_ON);
     let plot = plot(&drawn.shapes);

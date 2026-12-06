@@ -19,7 +19,7 @@ use windows_sys::Win32::{
     },
 };
 
-const PUBLISHER: &str = "gui::mascot_playback::draw_tests::publish_from_child";
+const PUBLISHER: &str = "gui::mascot::draw_tests::publish_from_child";
 const FIXTURE: &str = "REPL_MASCOT_TEST_FIXTURE";
 const CAPACITY: usize = 64 * 1024;
 const PNG: &[u8] = &[

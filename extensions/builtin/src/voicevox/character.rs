@@ -51,13 +51,10 @@ fn apply(address: SocketAddr, from: &str, to: &str) -> Result<(), String> {
     mascot_render_client::change_character_mascot_render_server_at(address, look).map_err(message)
 }
 
-fn look<'a>(psd_file_names: &[String], singer: &'a str) -> &'a str {
+pub(super) fn look<'a>(psd_file_names: &[String], singer: &'a str) -> &'a str {
     if super::looks::has_look(psd_file_names, singer) {
         singer
     } else {
         FALLBACK
     }
 }
-
-#[cfg(test)]
-mod tests;

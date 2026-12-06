@@ -1,25 +1,20 @@
-//! What the app gives the VOICEVOX singer pane: the engine's singers, the names the
-//! caret's script cell sings with, and a slot for the style the pane's user clicks.
+//! What the app gives the VOICEVOX singer pane: the script cell the caret is in, and a slot
+//! for that cell rewritten to name the singer the pane's user clicks.
 use std::cell::Cell;
-pub use voicevox_voices::Voice;
-
-/// The engine's singers as far as the app has fetched them.
-pub enum Voices<'a> {
-    Loading,
-    Ready(&'a [Voice]),
-    /// Why the last fetch failed. The app fetches again while the pane is shown.
-    Failed(&'a str),
-}
 
 pub struct VoicePane<'a> {
-    pub voices: Voices<'a>,
-    /// The `character` the caret's cell names, as written.
-    pub character: Option<&'a str>,
-    /// The `style` the caret's cell names, as written.
-    pub style: Option<&'a str>,
-    /// The singers the mascot has a look of; the others are shown as the fallback look.
-    /// Empty while the mascot's looks are unknown.
-    pub with_look: &'a [&'a str],
-    /// The pane sets the style id clicked; the app writes that singer's names into the cell.
-    pub clicked: &'a Cell<Option<u32>>,
+    /// The text of the caret's script cell.
+    pub cell: &'a str,
+    /// The caret, as a character offset into `cell`.
+    pub caret: usize,
+    /// The pane sets the cell rewritten; the app puts it in place of the cell and runs it.
+    pub edit: &'a Cell<Option<Edit>>,
+}
+
+/// The caret's cell rewritten, with the caret moved along with its text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Edit {
+    pub cell: String,
+    /// A character offset into `cell`.
+    pub caret: usize,
 }

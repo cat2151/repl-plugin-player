@@ -9,7 +9,7 @@
 //!    (`[lib]` with `test = false` and `doctest = false`), and depend on
 //!    `eframe.workspace = true` and `repl-extension-api = { path = "../../extension-api" }`.
 //!    The path counts from the junction (`extensions/<dll>/`), not from the repo's real place.
-//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v25() -> &'static [Extension]`,
+//! 3. Export [`LIST`] as a [`List`]: `#[no_mangle] pub fn repl_extensions_v28() -> &'static [Extension]`,
 //!    one [`Extension`] per pane. Panes of one DLL can share its statics.
 //! 4. Turn each pane `<dll>/<pane>` on in the settings (`Ctrl+,`), then restart the app.
 //! 5. Build and test in this repo without `-p` (`cargo build --release`, `cargo test --release`).
@@ -29,6 +29,7 @@ pub mod pattern_song;
 pub mod sequence;
 pub mod signal_graph;
 pub mod step_sequencer;
+pub mod tracks;
 pub mod voicevox;
 
 /// What the app knows when it draws an extension's pane.
@@ -42,7 +43,7 @@ pub struct Frame<'a> {
     pub audio: Option<audio::AudioPane<'a>>,
     pub audio_comparison: Option<audio::AudioComparison<'a>>,
     pub clips: Option<clips::ClipPane<'a>>,
-    pub track_pitches: &'a [clips::TrackPitches],
+    pub tracks: Option<tracks::Tracks<'a>>,
     pub signal_graph: Option<&'a signal_graph::Graph>,
     pub step_sequencer: Option<step_sequencer::StepSequencerPane<'a>>,
     pub pattern_song: Option<pattern_song::PatternSongPane<'a>>,
@@ -60,19 +61,27 @@ pub struct Extension {
     pub audio: bool,
     /// Provide track selection and the selected track's MIDI notes from the timeline.
     pub clips: bool,
-    /// Provide MIDI note counts and active pitch classes for all project tracks.
-    pub track_pitches: bool,
+    /// Provide the clips of every project track and the transport.
+    pub tracks: bool,
     /// Provide the step sequencer's grid of the pane's track and take its actions.
     pub step_sequencer: bool,
     /// Provide the patterns and the Song, and take their actions.
     pub pattern_song: bool,
+    /// Called every frame before panes are drawn, while the DLL is loaded.
+    pub update: Option<Update>,
+    /// Called once when the app exits, if the DLL is loaded.
+    pub exit: Option<fn()>,
 }
+
+/// Whether the pane is in the layout and the app is not closing, and the project's
+/// tracks when it is and there is a timeline.
+pub type Update = fn(bool, Option<&tracks::Tracks>);
 
 /// The function every extension DLL exports as [`LIST`]: its panes.
 pub type List = fn() -> &'static [Extension];
 
 /// The symbol name of the [`List`] function.
-pub const LIST: &[u8] = b"repl_extensions_v25\0";
+pub const LIST: &[u8] = b"repl_extensions_v28\0";
 
 /// The `TypeId` of `egui::Context` in the build that links this crate. Every DLL exports
 /// it through this crate, so the app can compare it with its own before calling the DLL.

@@ -10,18 +10,6 @@ fn voice(name: &str, style_id: u32, style_name: &str) -> Voice {
 }
 
 #[test]
-fn a_failed_list_is_fetched_again_after_the_retry_interval() {
-    let ready = Catalog::Ready(vec![Voice::default()].into());
-    let failed = Catalog::Failed("down".into());
-    assert!(due(&Catalog::Loading, false, None));
-    assert!(!due(&Catalog::Loading, true, None));
-    assert!(!due(&ready, false, None));
-    assert!(!due(&failed, false, Some(RETRY / 2)));
-    assert!(due(&failed, false, Some(RETRY)));
-    assert!(!due(&failed, true, Some(RETRY * 2)));
-}
-
-#[test]
 fn both_names_pick_the_singer_and_a_missing_one_lists_what_can_be_sung() {
     let voices = [
         voice("ずんだもん", 3003, "ノーマル"),

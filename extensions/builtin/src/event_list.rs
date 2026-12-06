@@ -12,6 +12,7 @@ mod layout;
 mod list;
 mod meter;
 mod notes;
+mod probe;
 mod requests;
 mod rows;
 

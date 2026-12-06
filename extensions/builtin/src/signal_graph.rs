@@ -11,6 +11,7 @@ mod controls;
 mod layout;
 mod node_paint;
 mod observation;
+mod probe;
 mod tooltip;
 mod topology;
 mod viewport;
@@ -53,7 +54,8 @@ pub fn show(ui: &mut Ui, frame: &Frame) {
         return;
     };
     backgrounds::start(ui.ctx());
-    let portrait = (!graph.input_singers.is_empty())
+    let input_singers = mascot::input_singers();
+    let portrait = (!input_singers.is_empty())
         .then(|| mascot::portrait(ui))
         .flatten();
     let ja = frame.language == "ja";
@@ -276,8 +278,7 @@ pub fn show(ui: &mut Ui, frame: &Frame) {
                 let solo_target = lane.mix_target.filter(|_| *endpoint == Endpoint::Input);
                 let input_portrait = portrait.as_ref().filter(|portrait| {
                     solo_target.is_some()
-                        && graph
-                            .input_singers
+                        && input_singers
                             .get(lane.track_id)
                             .is_some_and(|character| portrait.matches(character))
                 });
