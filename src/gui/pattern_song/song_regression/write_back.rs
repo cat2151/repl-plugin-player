@@ -2,13 +2,13 @@
 //! and 3 of lane 1, a left click on measure 1 shows its C4 at the Event List's cursor, `p`
 //! makes it A4, and the pattern, both Song clips (under the ids they had) and the Song played
 //! again from measure 3 have A4 and no C4. One `Ctrl+Z` takes the edit back from all of them.
-use super::super::{
-    event_list_regression::keys::{drawn, press},
-    harness::{Harness, DEFAULT},
-    pattern_list_regression::wait_pattern,
-};
+use super::super::pattern_list_regression::wait_pattern;
 use super::{cell, drop_on, hear, show::texts_in, song_cell, C4};
 use crate::e2e_script::Script;
+use crate::gui::dock::{
+    event_list_regression::keys::{drawn, press},
+    harness::{Harness, DEFAULT},
+};
 use eframe::egui::{Event, PointerButton};
 use serde_json::Value;
 

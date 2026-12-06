@@ -93,7 +93,7 @@ pub(super) fn marks(harness: &Harness) -> Vec<Rect> {
 }
 
 /// The rows the playing marks are on: each mark's height across the visible part of the pane.
-pub(in crate::gui::dock) fn marked_rows(harness: &Harness) -> Vec<Rect> {
+pub(in crate::gui) fn marked_rows(harness: &Harness) -> Vec<Rect> {
     let mut found = vec![];
     for clipped in harness.shapes() {
         let mut marks = vec![];

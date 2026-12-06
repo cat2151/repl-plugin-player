@@ -3,7 +3,7 @@
 //! the trash takes a placement out or deletes a pattern dragged from the Pattern list. The
 //! keys move the cursor a click put on a cell, and act on the placement over it; the Pattern
 //! list's keys audition its patterns in turn. How a placement is drawn is in [`block`].
-use super::{context, frame};
+use crate::extension::tests::{context, frame};
 use crate::extension::{Extensions, PATTERN_LIST, SONG};
 use eframe::egui::{self, epaint::Shape, Event, Modifiers, PointerButton, Pos2, Rect};
 use repl_extension_api::{
@@ -13,9 +13,7 @@ use repl_extension_api::{
 };
 use std::cell::Cell;
 
-#[path = "song_block_tests.rs"]
 mod block;
-#[path = "song_repeat_tests.rs"]
 mod repeat;
 
 /// Pattern 1 (two measures, a note in each) placed at measure 1 of lane 3 ("Lane 1"); pattern

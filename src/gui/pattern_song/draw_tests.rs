@@ -1,6 +1,6 @@
 //! `builtin/pattern-list` and `builtin/song` drawn headless through the app's loader: the
 //! playhead's line in the sounding pattern and in the Song's playing measure.
-use super::{context, frame};
+use crate::extension::tests::{context, frame};
 use crate::extension::{Extensions, PATTERN_LIST, SONG};
 use eframe::egui::{self, epaint::Shape, Color32, Pos2, Rect, Stroke};
 use repl_extension_api::{

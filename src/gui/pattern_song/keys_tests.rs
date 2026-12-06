@@ -1,6 +1,6 @@
 //! `F6` brings the focus into the Song pane, as into an event list pane, and the Song's keys
 //! then move its cursor.
-use super::{
+use crate::gui::dock::{
     file,
     harness::{Harness, DEFAULT},
 };

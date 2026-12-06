@@ -1,5 +1,5 @@
 // `song`: two patterns made in the Pattern list pane, dropped on two lanes of the Song pane
-// and played (Rust: `src/gui/dock/song_regression.rs`, which runs these cells by title).
+// and played (Rust: `src/gui/pattern_song/song_regression.rs`, which runs these cells by title).
 
 // %% clear track 0
 {

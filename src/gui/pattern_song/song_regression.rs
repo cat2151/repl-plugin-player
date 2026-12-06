@@ -18,10 +18,10 @@
 //! shown in the snippet's step sequencer, and a C4 held by the pattern on track 0 stops at
 //! another `+` on track 1.
 //! The test-owned cells are `tests/e2e/song.js`.
-use super::{
+use super::pattern_list_regression::{plus, wait_pattern};
+use crate::gui::dock::{
     arpeggiator_regression::{control, listen},
     harness::{Harness, DEFAULT},
-    pattern_list_regression::{plus, wait_pattern},
     Pane,
 };
 use crate::{control::Control, e2e_script::Script, snippets::Library};

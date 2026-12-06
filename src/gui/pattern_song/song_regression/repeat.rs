@@ -2,9 +2,9 @@
 //! drag from 2 to 3 plays from measure 2 and loops measures 2 and 3, the playhead turning
 //! back in them; `■` then `▶` plays from measure 2; a right click on 4 moves the end there; a tempo
 //! change keeps the measures; a left click loops the whole Song again and it plays on.
-use super::super::harness::Harness;
 use super::{cell, drop_on, lanes, listen, press_play, song_cell, transport, trash_placement};
 use crate::e2e_script::Script;
+use crate::gui::dock::harness::Harness;
 use eframe::egui::{PointerButton, Pos2};
 use serde_json::Value;
 use std::time::{Duration, Instant};

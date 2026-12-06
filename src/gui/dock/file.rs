@@ -25,7 +25,7 @@ pub(super) const VIEWS: [(&str, Pane); 7] = [
 ];
 
 /// The layout the text describes with the enabled `extensions`, script panes aside.
-pub(super) fn read(text: &str, extensions: &[String]) -> Result<Layout, String> {
+pub(in crate::gui) fn read(text: &str, extensions: &[String]) -> Result<Layout, String> {
     let root = toml::from_str(text).map_err(|error| error.to_string())?;
     read_snapshot(root, extensions)
 }

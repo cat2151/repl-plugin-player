@@ -1,6 +1,6 @@
 //! A placement the user made with `+` and a drop is framed with its name at the frame's top
 //! left, as cat-smf-editor draws one.
-use super::super::harness::Harness;
+use crate::gui::dock::harness::Harness;
 use eframe::egui::{epaint::Shape, Pos2, Rect};
 
 /// Where the Song's frame for a placement puts its name, from the frame's top left.

@@ -36,12 +36,12 @@ pub(crate) fn run(app: Control, script: &Script) -> (Control, Result<(), String>
     (app, result)
 }
 
-pub(super) fn control(harness: &mut Harness) -> Result<&mut Control, String> {
+pub(in crate::gui) fn control(harness: &mut Harness) -> Result<&mut Control, String> {
     harness.editor.control.as_mut().ok_or("no engine".into())
 }
 
 /// The value of the function cell `title` called with `args`.
-pub(super) fn call(
+pub(in crate::gui) fn call(
     harness: &mut Harness,
     script: &Script,
     title: &str,
@@ -63,7 +63,7 @@ fn record(harness: &mut Harness, title: &str, value: &Value) -> Result<(), Strin
 }
 
 /// Frames and engine polls (which run the snippet's task) for `ms`.
-pub(super) fn listen(harness: &mut Harness, ms: u64) -> Result<(), String> {
+pub(in crate::gui) fn listen(harness: &mut Harness, ms: u64) -> Result<(), String> {
     let until = Instant::now() + Duration::from_millis(ms);
     while Instant::now() < until {
         let app = control(harness)?;

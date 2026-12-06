@@ -39,7 +39,7 @@ mod pane_inputs;
 mod pane_load_tests;
 mod panes;
 mod patch;
-mod pattern_song;
+pub(crate) mod pattern_song;
 mod performance;
 mod player_download;
 mod recording_monitor;

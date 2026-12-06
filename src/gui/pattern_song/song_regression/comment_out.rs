@@ -2,9 +2,9 @@
 //! and `second` (E4) at measure 1 of lane 2, a right click on lane 2's placement keeps it in
 //! the Song but drawn faint, and `▶` plays C4 and G4 without E4. Another right click brings
 //! E4 back, and the trash takes the placement out.
-use super::super::harness::{Harness, DEFAULT};
 use super::{cell, hear, press_play, wheel, C4, E4, G4};
 use crate::e2e_script::Script;
+use crate::gui::dock::harness::{Harness, DEFAULT};
 use eframe::egui::{epaint::Shape, vec2, PointerButton, Pos2};
 use serde_json::{json, Value};
 

@@ -1,10 +1,20 @@
 //! The Pattern list and Song panes (ADR 0062). The patterns and the Song live here, in
 //! memory; a click loops one pattern alone as a clip on its track, the existing editors edit
 //! that clip, and each timeline read takes the clip's changed events back into the pattern.
+//! The rest of the app calls in only through thin entries (ADR 0067).
 mod action;
+#[cfg(test)]
+mod drag_tests;
+#[cfg(test)]
+mod draw_tests;
 pub(super) mod keys;
+#[cfg(test)]
+mod keys_tests;
+pub(crate) mod pattern_list_regression;
 mod playing;
+pub(crate) mod requests;
 mod song;
+pub(crate) mod song_regression;
 
 use super::Editor;
 use crate::{
@@ -128,8 +138,24 @@ fn first_note() -> Vec<Event> {
 }
 
 impl Editor {
+    /// The cell's `repl.patternSong.*` requests, once a frame.
+    pub(super) fn take_pattern_song_requests(&mut self) {
+        self.replace_requested_pattern_song();
+        if requests::take_play() {
+            self.play_song(1);
+        }
+    }
+
+    /// After each timeline read: the edits made in the audition and Song clips go into their
+    /// patterns, and the Song is written again at a changed tempo.
+    pub(super) fn follow_timeline_in_pattern_song(&mut self) {
+        self.write_back_pattern();
+        self.write_back_song();
+        self.follow_song_tempo();
+    }
+
     /// Takes the audition clip's events back into its pattern when the last read changed them.
-    pub(super) fn write_back_pattern(&mut self) {
+    fn write_back_pattern(&mut self) {
         let (Some(audition), Some(snapshot)) = (&mut self.pattern_song.audition, &self.timeline)
         else {
             return;

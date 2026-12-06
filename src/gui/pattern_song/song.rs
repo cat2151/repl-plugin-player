@@ -27,7 +27,7 @@ pub(in crate::gui) struct SongClip {
 
 #[cfg(test)]
 impl Written {
-    pub(in crate::gui) fn empty() -> Self {
+    pub(super) fn empty() -> Self {
         Self {
             clips: Vec::new(),
             tempo: 120.0,
@@ -37,7 +37,7 @@ impl Written {
 
 impl Editor {
     /// Writes the Song in place of the audition and plays it from the one-based `measure`.
-    pub(in crate::gui) fn play_song(&mut self, measure: u32) {
+    pub(super) fn play_song(&mut self, measure: u32) {
         // The audition's last edits reach its pattern before its clip goes.
         self.refresh_timeline();
         let tick = u64::from(measure.max(1) - 1) * pattern_song::MEASURE_TICKS;
@@ -57,8 +57,8 @@ impl Editor {
     /// the timeline. The new Song stays off the timeline until `▶`, as a dropped one does:
     /// a Song clip at the start of a track would be what the step sequencer edits. The first
     /// pattern is auditioned, as `+` does, so a step sequencer opened after has its clip.
-    pub(in crate::gui) fn replace_requested_pattern_song(&mut self) {
-        let Some(collection) = crate::script_ui::take_pattern_song() else {
+    pub(super) fn replace_requested_pattern_song(&mut self) {
+        let Some(collection) = super::requests::take_collection() else {
             return;
         };
         let song = &mut self.pattern_song;
@@ -79,7 +79,7 @@ impl Editor {
     }
 
     /// Writes the Song again when the tempo moved since it was written; called after a read.
-    pub(in crate::gui) fn follow_song_tempo(&mut self) {
+    pub(super) fn follow_song_tempo(&mut self) {
         let (Some(song), Some((tempo, _))) = (&self.pattern_song.song, self.tempo_and_rate())
         else {
             return;
@@ -170,7 +170,7 @@ impl Editor {
 
     /// Takes a Song clip's changed events into its pattern, and gives them to the clips of the
     /// pattern's other placements; called after a read. The clip edited keeps its id.
-    pub(in crate::gui) fn write_back_song(&mut self) {
+    pub(super) fn write_back_song(&mut self) {
         let (Some(song), Some(snapshot)) = (&mut self.pattern_song.song, &self.timeline) else {
             return;
         };

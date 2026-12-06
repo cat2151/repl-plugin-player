@@ -1,5 +1,5 @@
 // `pattern-list`: patterns made with `+` in the Pattern list pane, auditioned by a click and
-// edited with the step sequencer (Rust: `src/gui/dock/pattern_list_regression.rs`, which
+// edited with the step sequencer (Rust: `src/gui/pattern_song/pattern_list_regression.rs`, which
 // runs these cells by title).
 
 // %% clear track 0

@@ -16,7 +16,6 @@ mod extension_panes;
 pub(crate) use extension_panes::{set_extension_panes, take_extension_actions, ExtensionAction};
 pub(crate) mod layout;
 mod parameter;
-mod pattern_song;
 mod text_input;
 mod view;
 pub use parameter::{Parameter, Parameters};
@@ -92,10 +91,6 @@ struct Registry {
     /// `repl.ui.closeAllPanes` was called since the GUI last looked.
     close_all_panes: bool,
     layout_request: Option<layout::Request>,
-    /// The patterns and Song `repl.patternSong.replace` sent since the GUI last looked.
-    pattern_song: Option<::pattern_song::Collection>,
-    /// `repl.patternSong.play` was called since the GUI last looked.
-    pattern_song_play: bool,
     revision: u64,
     windows: BTreeMap<String, Window>,
     dialogs: VecDeque<Dialog>,
@@ -116,8 +111,7 @@ pub fn enable(enabled: bool) {
         registry.shown_pane = None;
         registry.close_all_panes = false;
         registry.layout_request = None;
-        registry.pattern_song = None;
-        registry.pattern_song_play = false;
+        crate::gui::pattern_song::requests::clear();
         registry.windows.clear();
         registry.dialogs.clear();
         registry.choices = None;
@@ -154,14 +148,6 @@ pub(crate) fn take_shown_pane() -> Option<String> {
 
 pub(crate) fn take_layout_request() -> Option<layout::Request> {
     REGISTRY.with_borrow_mut(|registry| registry.layout_request.take())
-}
-
-pub(crate) fn take_pattern_song() -> Option<::pattern_song::Collection> {
-    REGISTRY.with_borrow_mut(|registry| registry.pattern_song.take())
-}
-
-pub(crate) fn take_pattern_song_play() -> bool {
-    REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.pattern_song_play))
 }
 
 pub fn take_extension_enables() -> Vec<String> {
@@ -317,14 +303,8 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 registry.close_all_panes = true;
                 Ok(Value::Null)
             }
-            "patternSong.replace" => {
-                registry.pattern_song = Some(pattern_song::collection(input)?);
-                Ok(Value::Null)
-            }
-            "patternSong.play" => {
-                registry.pattern_song_play = true;
-                Ok(Value::Null)
-            }
+            "patternSong.replace" => crate::gui::pattern_song::requests::replace(input),
+            "patternSong.play" => crate::gui::pattern_song::requests::play(),
             "ui.layoutHistory.show" => {
                 registry.layout_history = true;
                 Ok(Value::Null)

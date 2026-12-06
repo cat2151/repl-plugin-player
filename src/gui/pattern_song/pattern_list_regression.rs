@@ -7,10 +7,10 @@
 //! drum kit's is heard at the master output. A third container, left empty, shows `×`
 //! (taken away while it holds a clip), and its `×` removes the track.
 //! The test-owned cells are `tests/e2e/pattern-list.js`.
-use super::{
+use super::song_regression::wheel;
+use crate::gui::dock::{
     arpeggiator_regression::{call, control, listen},
     harness::{Harness, DEFAULT},
-    song_regression::wheel,
     Pane,
 };
 use crate::{control::Control, e2e_script::Script};

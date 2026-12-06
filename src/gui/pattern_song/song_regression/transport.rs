@@ -1,9 +1,9 @@
 //! `▶` and `■` take turns left of `+`: while the Song plays, `■` is drawn and stops it, its
 //! clips staying; `▶` is drawn again and plays the Song from measure 1, its first measure
 //! heard. While a pattern is auditioned, `▶` stays.
-use super::super::harness::{Harness, DEFAULT};
 use super::{beside, cell, hear, press_play, C4, E4};
 use crate::e2e_script::Script;
+use crate::gui::dock::harness::{Harness, DEFAULT};
 use eframe::egui::{FontId, PointerButton, Rect};
 
 const STOP: &str = "■";

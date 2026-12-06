@@ -1,5 +1,5 @@
 //! Where the Song pane draws a lane and its cells, found by the drawn text.
-use super::super::harness::Harness;
+use crate::gui::dock::harness::Harness;
 use eframe::egui::{Pos2, Rect};
 
 /// The drawn names of lane `n` (1-based), one per Song pane: a lane is named by its number,

@@ -2,8 +2,8 @@
 //! there is not placed and why is drawn right of the trash; dropped on measure 2 it is placed
 //! and the words go. Its placement dragged onto `first` stays at measure 2 with why drawn, and
 //! the trash then takes it out, which clears the words again.
-use super::super::harness::Harness;
 use super::{drop_on, song_cell, trash_placement};
+use crate::gui::dock::harness::Harness;
 use eframe::egui::Rect;
 
 /// Leaves the Song as it found it: `first` alone at measure 1 of lane 1.

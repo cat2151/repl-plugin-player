@@ -3,9 +3,9 @@
 //! `second`'s E4 sounds first, and `first`'s C4 only after the loop turns back to measure 1.
 //! The same click shows `second` in an open Event List (`show`), which marks its row while
 //! measure 3 plays (`follow`).
-use super::super::harness::Harness;
 use super::{cell, drop_on, hear, song_cell, C4, E4};
 use crate::e2e_script::Script;
+use crate::gui::dock::harness::Harness;
 use eframe::egui::PointerButton;
 
 /// Where measure 3 starts at the case's tempo of 120.

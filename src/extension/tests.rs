@@ -16,12 +16,8 @@ mod lissajous;
 mod mascot;
 #[path = "note_flow_tests.rs"]
 mod note_flow;
-#[path = "pattern_song_tests.rs"]
-mod pattern_song;
 #[path = "signal_graph_tests.rs"]
 mod signal_graph;
-#[path = "song_drag_tests.rs"]
-mod song_drag;
 #[path = "spectrogram_tests.rs"]
 mod spectrogram;
 #[path = "spectrum_tests.rs"]
@@ -35,7 +31,7 @@ mod track_scales;
 #[path = "voicevox_tests.rs"]
 mod voicevox;
 
-fn context() -> egui::Context {
+pub(crate) fn context() -> egui::Context {
     let ctx = egui::Context::default();
     ctx.all_styles_mut(|style| {
         style.animation_time = 0.0;
@@ -45,7 +41,7 @@ fn context() -> egui::Context {
 }
 
 /// One frame at `time`; returns every drawn shape.
-fn frame(
+pub(crate) fn frame(
     ctx: &egui::Context,
     time: f64,
     events: Vec<Event>,

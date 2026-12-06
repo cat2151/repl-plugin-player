@@ -4,7 +4,7 @@ use crate::gui::Editor;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect, Shape, Vec2};
 use egui_tiles::{Container, Tile, TileId, Tiles, Tree};
 
-pub(super) const DEFAULT: Vec2 = egui::vec2(1250.0, 800.0);
+pub(in crate::gui) const DEFAULT: Vec2 = egui::vec2(1250.0, 800.0);
 
 /// The pane of keyboard, the extension `config.toml` starts with.
 #[cfg(test)]
@@ -70,7 +70,7 @@ pub(super) fn write_every_pane(directory: &std::path::Path, extensions: &[String
     std::fs::write(directory.join("layout-auto.toml"), text).unwrap();
 }
 
-pub(super) struct Harness {
+pub(in crate::gui) struct Harness {
     pub ctx: egui::Context,
     pub editor: Editor,
     shapes: Vec<egui::epaint::ClippedShape>,

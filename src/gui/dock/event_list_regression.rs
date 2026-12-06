@@ -9,9 +9,9 @@ mod audition;
 mod cells;
 mod edit;
 mod insert;
-pub(super) mod keys;
+pub(in crate::gui) mod keys;
 mod playback;
-pub(super) mod playing;
+pub(in crate::gui) mod playing;
 mod tracks;
 
 use super::{
