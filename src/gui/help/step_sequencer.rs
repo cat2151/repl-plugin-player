@@ -31,7 +31,7 @@ pub(super) const STEP_SEQUENCER: Page = &[
     (RUN, Keys::Pair(StepBPrev, StepBNext), "help_step_b"),
     (RUN, Keys::Bound(StepLoop), "help_step_loop"),
     (RUN, Keys::Bound(StepSolo), "help_step_solo"),
-    (RUN, Keys::Bound(StepStop), "help_step_stop"),
+    (RUN, Keys::Pair(StepPlay, StepStop), "help_event_play"),
     (RUN, Keys::Bound(StepCancel), "help_step_cancel"),
     (SCREEN, Keys::Pair(Help, StepHelp), "help_help"),
 ];

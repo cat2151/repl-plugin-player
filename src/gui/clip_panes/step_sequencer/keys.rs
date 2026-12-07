@@ -4,7 +4,7 @@ use eframe::egui;
 
 /// Each command with the `repl.stepSequencer.do` action it sends and whether a held key
 /// repeats it: the row, step and page moves do.
-const KEYS: [(Command, &str, bool); 21] = [
+const KEYS: [(Command, &str, bool); 22] = [
     (Command::StepRowNext, "row-next", true),
     (Command::StepRowPrev, "row-prev", true),
     (Command::StepStepNext, "step-next", true),
@@ -23,6 +23,7 @@ const KEYS: [(Command, &str, bool); 21] = [
     (Command::StepBNext, "b-next", false),
     (Command::StepLoop, "loop", false),
     (Command::StepSolo, "solo", false),
+    (Command::StepPlay, "play", false),
     (Command::StepStop, "stop", false),
     (Command::StepCancel, "cancel", false),
     (Command::StepUndo, "undo", false),

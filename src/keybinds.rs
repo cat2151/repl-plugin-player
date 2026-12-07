@@ -6,10 +6,11 @@ use std::sync::OnceLock;
 
 mod command;
 mod layout;
+mod scope;
 pub use command::Command;
-use command::Scope;
 #[cfg(all(windows, test))]
 pub(crate) use layout::layout_character;
+use scope::Scope;
 mod scripts;
 pub use scripts::{dispatch, script_request, take_script_presses, SCRIPT_SCOPE};
 

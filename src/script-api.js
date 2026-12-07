@@ -665,7 +665,7 @@ repl.pianoRoll = {
     function play({startSamples, endSamples, startSeconds}) {
         const sequencer = uapmd.sequencer;
         uapmd.audio.setEngineEnabled(true);
-        repl.timeline.setLoop(startSamples, endSamples);
+        if (startSamples !== undefined) repl.timeline.setLoop(startSamples, endSamples);
         // `startPlayback` plays from 0; a stopped transport resumes at the jumped position.
         if (uapmd.timeline.getState().isPlaying) {
             sequencer.stopPlayback();

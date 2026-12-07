@@ -254,7 +254,7 @@ fn keys_outside_the_editor_and_in_repl_ui_windows_are_checked_where_they_meet() 
     let edit = |from: &str, to: &str| parse(&SOURCE.embedded().replace(from, to)).1;
     // The Snippets window is open in the main window, where focus_editor listens
     // (`snippet_run`), and so are a step sequencer pane and an event list pane with focus
-    // (`step_sequencer_toggle`, `event_list_play`).
+    // (`step_sequencer_play`, `event_list_play`).
     let errors = edit("focus_editor = \"Tab\"", "focus_editor = \"Enter\"");
     assert_eq!(errors.len(), 1, "{errors:?}");
     let errors = edit("focus_editor = \"Tab\"", "focus_editor = \"Space\"");

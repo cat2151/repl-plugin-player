@@ -1,9 +1,9 @@
 // `step-sequencer-pane`: the built-in `try-step-sequencer` opens its pane in the dock and a
-// key in the pane places a note (Rust: `src/gui/clip_panes/step_sequencer_regression.rs`, which
+// key places a note and Space plays it (Rust: `src/gui/clip_panes/step_sequencer_regression.rs`, which
 // runs these cells by title). The snippet's notes and plugin are not asserted.
 
 // %% trace the plugin input
-// The trace starts with the audio stopped; the snippet's loop then plays again.
+// Start the trace with the transport stopped so Space must start playback.
 {
     if (uapmd.timeline.getState().isPlaying) uapmd.sequencer.stopPlayback();
     uapmd.audio.setEngineEnabled(false);
@@ -11,7 +11,6 @@
     repl.scope.setTarget(e2e.instrument());
     repl.test.loopTrace(true);
     uapmd.audio.setEngineEnabled(true);
-    uapmd.sequencer.startPlayback();
     e2e.instrument();
 }
 

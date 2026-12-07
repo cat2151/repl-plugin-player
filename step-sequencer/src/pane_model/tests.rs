@@ -164,6 +164,18 @@ fn s05_paging_outside_the_clip_stays_without_an_error() {
 }
 
 #[test]
+fn play_starts_at_the_cursor_without_editing_or_setting_a_loop() {
+    let context = context(json!([noop(7680)]));
+    let mut pane = Pane::default();
+    action::select(&mut pane, &context, &json!({"measure":2})).unwrap();
+    run(&mut pane, &context, json!("step-next"));
+
+    let effects = run(&mut pane, &context, json!("play"));
+    assert_eq!(effects["play"], json!({"startSeconds":2.125}));
+    assert!(effects["write"].is_null() && effects["audition"].is_null());
+}
+
+#[test]
 fn s35_s36_s37_the_loop_plays_a_to_b_alone_and_a_stays_within_the_clip() {
     let context = context(json!([noop(7680)]));
     let mut pane = Pane::default();

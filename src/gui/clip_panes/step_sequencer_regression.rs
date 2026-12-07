@@ -1,8 +1,7 @@
 //! `--e2e step-sequencer-pane`: the built-in `try-step-sequencer` runs as a picked snippet.
 //! Its `builtin/step-sequencer` pane opens in the dock with the grid of track 0's first
-//! measure; a click gives the pane focus, `Space` places C4 on the first step, which the
-//! timeline shows and the plugin hears, `Shift+Space` stops the transport and `PageDown`
-//! shows the second measure.
+//! measure; a click gives the pane focus, `F` places C4 on the first step and `Space`
+//! plays it without editing the clip. `Shift+Space` stops and `PageDown` shows measure 2.
 //! The test-owned cells are `tests/e2e/step-sequencer-pane.js`.
 use crate::gui::dock::{
     e2e_engine::{control, listen},
@@ -201,12 +200,20 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     if !harness.ctx.memory(|memory| memory.has_focus(focus)) {
         return Err("A click did not give the pane focus".into());
     }
-    press(harness, "Space");
+    press(harness, "F");
     let notes = shown(harness)?;
     let placed = matches!(notes[..], [(pitch, start, end)]
         if pitch == PLACED.0 && (start - PLACED.1).abs() < 1e-3 && (end - PLACED.2).abs() < 1e-3);
     if !placed {
-        return Err(format!("After Space the timeline shows {notes:?}"));
+        return Err(format!("After F the timeline shows {notes:?}"));
+    }
+    press(harness, "Space");
+    listen(harness, 100)?;
+    if cell(harness, script, "transport")?["playing"] != true {
+        return Err("Space did not start playback".into());
+    }
+    if shown(harness)? != notes {
+        return Err("Space edited the clip".into());
     }
     // The audition is the first note-on; the loop plays the note again.
     let deadline = Instant::now() + Duration::from_secs(12);
@@ -266,7 +273,7 @@ fn first_stop(harness: &mut Harness, script: &Script) -> Result<Value, String> {
 }
 
 /// `Shift+Space` in the focused pane stops the transport: right away, after `R` turned the
-/// pane's loop on, right after `Space` placed a note, and after `Ctrl+P` and `S`. The
+/// pane's loop on, right after `Space` restarted playback, and after `Ctrl+P` and `S`. The
 /// transport plays again before each.
 fn stops(harness: &mut Harness, script: &Script, focus: eframe::egui::Id) -> Result<Value, String> {
     let mut seen = vec![picked_and_stopped(harness, script, focus)?];

@@ -1,5 +1,5 @@
 //! Actions on a pane and the effects JS does for them: a clip edit, Note Offs for notes an
-//! edit cut while they sound, an audition, the track's solo and the transport loop.
+//! edit cut while they sound, an audition, the track's solo and transport playback.
 use super::{
     context::{Clip, Context},
     pane::{Harmony, Pane},
@@ -29,6 +29,7 @@ pub enum Action {
     },
     Loop,
     Solo,
+    Play,
     Stop,
     Undo,
     Cancel,
@@ -83,6 +84,7 @@ impl Action {
                 },
                 "loop" => Self::Loop,
                 "solo" => Self::Solo,
+                "play" => Self::Play,
                 "stop" => Self::Stop,
                 "undo" => Self::Undo,
                 "cancel" => Self::Cancel,
@@ -309,6 +311,11 @@ fn run(
         Action::Solo => {
             pane.solo = !pane.solo;
             restart(pane, context, effects)?;
+        }
+        Action::Play => {
+            let (_, measure) = context.target(pane.measure)?;
+            let beat = measure.beat(pane.step.min(measure.len().saturating_sub(1)));
+            effects.play = Some(json!({"startSeconds":context.view.seconds(beat)}));
         }
         Action::Stop => {
             pane.looping = false;
