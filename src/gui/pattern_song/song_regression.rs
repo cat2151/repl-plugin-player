@@ -92,7 +92,8 @@ fn drop_on(harness: &mut Harness, pattern: u64, to: Pos2) -> Result<usize, Strin
         .text(&format!("Pattern {pattern}"))
         .ok_or(format!("Pattern {pattern} is not drawn"))?;
     harness.drag(from.center(), to);
-    Ok(harness.editor.pattern_song.collection.placements.len())
+    let state = &harness.editor.pattern_song.state;
+    Ok(state.collection.placements.len())
 }
 
 /// A wheel turn of `delta` points at `at`; a negative `delta` scrolls down. `at` is best
@@ -131,12 +132,8 @@ fn press_play(harness: &mut Harness) -> Result<usize, String> {
     harness.settle(DEFAULT);
     let play = transport::shown(harness, "▶")?;
     harness.click(play.center(), PointerButton::Primary);
-    let song = harness
-        .editor
-        .pattern_song
-        .song
-        .as_ref()
-        .ok_or("▶ wrote no Song")?;
+    let state = &harness.editor.pattern_song.state;
+    let song = state.song.as_ref().ok_or("▶ wrote no Song")?;
     Ok(song.clips.len())
 }
 
@@ -180,7 +177,7 @@ fn drawn_lines(harness: &mut Harness) -> Vec<[Pos2; 2]> {
 /// The playhead's lines while the Song plays: one in each lane's playing measure and one in
 /// each of the two sounding patterns.
 fn playing_lines(harness: &mut Harness) -> Result<(), String> {
-    let expected = harness.editor.pattern_song.collection.lanes.len() + 2;
+    let expected = harness.editor.pattern_song.state.collection.lanes.len() + 2;
     let lines = drawn_lines(harness).len();
     (lines == expected).then_some(()).ok_or(format!(
         "The playing Song drew {lines} playhead lines, not {expected}"
@@ -219,7 +216,7 @@ fn move_and_trash(
     user_clip: &Value,
 ) -> Result<(), String> {
     let placements = |harness: &Harness| {
-        let c = &harness.editor.pattern_song.collection;
+        let c = &harness.editor.pattern_song.state.collection;
         (c.placements.iter()).map(|p| p.measure).collect::<Vec<_>>()
     };
     let (from, to) = (song_cell(harness, 1, 1)?, song_cell(harness, 1, 3)?);
@@ -230,7 +227,7 @@ fn move_and_trash(
             placements(harness)
         ));
     }
-    if harness.editor.pattern_song.song.is_some() {
+    if harness.editor.pattern_song.state.song.is_some() {
         return Err("A drag of a placement played the Song".into());
     }
     let trash = harness
@@ -241,14 +238,14 @@ fn move_and_trash(
     if !placements(harness).is_empty() {
         return Err(format!("The trash left {:?}", placements(harness)));
     }
-    let audition = (harness.editor.pattern_song.audition.as_ref())
+    let audition = (harness.editor.pattern_song.state.audition.as_ref())
         .filter(|a| a.pattern == pattern)
         .map(|a| a.clip_id.clone())
         .ok_or(format!("Pattern {pattern} is not auditioned"))?;
     let card = (harness.text(&format!("Pattern {pattern}")))
         .ok_or(format!("Pattern {pattern} is not drawn"))?;
     harness.drag(card.center(), trash);
-    let song = &harness.editor.pattern_song;
+    let song = &harness.editor.pattern_song.state;
     if song.collection.pattern(pattern).is_some() || song.audition.is_some() {
         return Err(format!("The trash left Pattern {pattern} or its audition"));
     }
@@ -300,7 +297,8 @@ fn pick_snippet(harness: &mut Harness, script: &Script) -> Result<(), String> {
 /// The snippet's pattern on track 0 holding C4 through its measure, then `+` on track 1: the
 /// held C4 of track 0's instrument stops.
 fn switch_releases(harness: &mut Harness, script: &Script) -> Result<(), String> {
-    let first = (harness.editor.pattern_song.collection.patterns.first())
+    let state = &harness.editor.pattern_song.state;
+    let first = (state.collection.patterns.first())
         .map(|p| p.id)
         .ok_or("The snippet made no pattern")?;
     harness.click_text(&format!("Pattern {first}"), PointerButton::Primary)?;
@@ -347,7 +345,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
         let at = plus(harness, "Track 0").ok_or("No + on the row of Track 0")?;
         harness.click(at.center(), PointerButton::Primary);
     }
-    let patterns = &harness.editor.pattern_song.collection.patterns;
+    let patterns = &harness.editor.pattern_song.state.collection.patterns;
     let [first, second] = match &patterns[..] {
         [a, b] => [a.id, b.id],
         _ => return Err(format!("+ twice made {} patterns", patterns.len())),
@@ -363,7 +361,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     }
     look::name_at_top_left(harness, first, lane_1)?;
     errors::check(harness, second)?;
-    let lanes = |harness: &Harness| harness.editor.pattern_song.collection.lanes.len();
+    let lanes = |harness: &Harness| harness.editor.pattern_song.state.collection.lanes.len();
     if lanes(harness) != 2 {
         return Err(format!(
             "A drop on the last lane left {} lanes",
@@ -385,7 +383,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
         return Err("A drop on lane 2 placed nothing".into());
     }
     // The rows named `1` and `2` are the first two lanes.
-    let c = &harness.editor.pattern_song.collection;
+    let c = &harness.editor.pattern_song.state.collection;
     let on: Vec<u64> = c.placements.iter().map(|p| p.lane).collect();
     if on != [c.lanes[0].id, c.lanes[1].id] {
         return Err(format!(
@@ -395,7 +393,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
 
     cell(harness, script, "trace the plugin input")?;
     let written = press_play(harness)?;
-    if written != 2 || harness.editor.pattern_song.audition.is_some() {
+    if written != 2 || harness.editor.pattern_song.state.audition.is_some() {
         return Err(format!("▶ wrote {written} clips"));
     }
     let both = hear(harness, script, &[C4, E4])?;
@@ -404,7 +402,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     transport::check(harness, script)?;
 
     harness.click_text(&format!("Pattern {first}"), PointerButton::Primary)?;
-    if harness.editor.pattern_song.song.is_some() {
+    if harness.editor.pattern_song.state.song.is_some() {
         return Err("The audition left the Song on the timeline".into());
     }
     transport::audition_keeps_play(harness, script)?;
@@ -422,7 +420,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
 
     let user_clip_at_1 = cell(harness, script, "user clip at measure 1")?;
     harness.click_text(&format!("Pattern {first}"), PointerButton::Primary)?;
-    let audition = (harness.editor.pattern_song.audition.as_ref()).map(|a| a.clip_id.clone());
+    let audition = (harness.editor.pattern_song.state.audition.as_ref()).map(|a| a.clip_id.clone());
     let edited = cell(harness, script, "edit beside the user clip")?;
     control(harness)?.log.event(
         "song_user_clip_at_measure_1",

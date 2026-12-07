@@ -36,7 +36,7 @@ fn run_cell(app: &mut Control, script: &Script, title: &str) -> Result<Value, St
 
 /// Track 0's notes in the projection, by start.
 fn shown(app: &Control) -> Result<Vec<(u8, f64, f64)>, String> {
-    let view = crate::timeline::projection::project(&app.read_timeline()?);
+    let view = timeline_view::projection::project(&app.read_timeline()?);
     let track = view.tracks.first().ok_or("No track 0 in the timeline")?;
     let mut notes: Vec<_> = (track.clips.iter())
         .flat_map(|clip| &clip.notes)

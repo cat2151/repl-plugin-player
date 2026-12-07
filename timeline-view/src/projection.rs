@@ -1,7 +1,7 @@
-use super::clock::Clock;
-use super::events::project_events;
-pub use super::events::Event;
-use super::notes::{integer, notes_at};
+use crate::clock::Clock;
+use crate::events::project_events;
+pub use crate::events::Event;
+use crate::notes::{integer, notes_at};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -34,7 +34,7 @@ pub struct Stored {
 pub struct Audio {
     pub path: PathBuf,
     pub live_frames: Option<u32>,
-    pub(super) points: Vec<(f64, f64)>, // timeline beat, source seconds
+    pub(crate) points: Vec<(f64, f64)>, // timeline beat, source seconds
 }
 
 impl Audio {
@@ -53,11 +53,11 @@ impl Audio {
 }
 
 impl Track {
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.clips.is_empty() && !self.has_processing && self.sounding.is_none()
     }
 
-    pub(crate) fn audio_only(&self) -> bool {
+    pub fn audio_only(&self) -> bool {
         !self.clips.is_empty() && self.clips.iter().all(|clip| clip.audio.is_some())
     }
 }
@@ -101,7 +101,7 @@ pub struct View {
     pub loop_start: Option<f64>,
     pub loop_end: Option<f64>,
     pub signatures: Vec<Signature>,
-    pub(super) clock: Clock,
+    pub clock: Clock,
 }
 
 impl View {
@@ -216,7 +216,7 @@ pub fn project_with_recording(snapshot: &Value, progress: &Value) -> View {
 }
 
 /// Sets what changes while playing: the transport and the evolve gains of `snapshot`.
-pub(super) fn refresh(view: &mut View, snapshot: &Value) {
+pub(crate) fn refresh(view: &mut View, snapshot: &Value) {
     let state = &snapshot["state"];
     let sr = number(&snapshot["sampleRate"], 48000.0).max(1.0);
     let playhead = number(&state["playheadSamples"], 0.0) / sr;
@@ -239,7 +239,7 @@ fn admitted_to_mix(track: &Value, any_solo: bool) -> bool {
 /// `snapshot` without `view` and the clips' MIDI. `metadata` holds the tempo map, and the
 /// track ids when `snapshot`'s tracks lack them; `events` gives a clip's `view` events by
 /// its track's index, and `midi` its MIDI.
-pub(super) fn build<'a>(
+pub(crate) fn build<'a>(
     snapshot: &'a Value,
     metadata: &'a Value,
     events: &dyn Fn(usize, &'a Value) -> &'a Value,
@@ -306,8 +306,8 @@ pub(super) fn build<'a>(
                     }),
             });
         }
-        clips.extend(super::sequence_clip::clip(&snapshot["sequence"], track));
-        let (plugins, plugins_serial) = super::plugin_names::project(track);
+        clips.extend(crate::sequence_clip::clip(&snapshot["sequence"], track));
+        let (plugins, plugins_serial) = crate::plugin_names::project(track);
         end = clips.iter().map(|c| c.end).fold(end, f64::max);
         let low = clips
             .iter()

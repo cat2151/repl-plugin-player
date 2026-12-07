@@ -5,7 +5,6 @@
 mod action;
 mod context;
 mod cut;
-pub(crate) mod e2e;
 mod pane;
 mod reply;
 pub mod view;

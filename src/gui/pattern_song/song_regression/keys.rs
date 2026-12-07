@@ -67,10 +67,10 @@ pub(super) fn check(
         press(harness, key)?;
     }
     expect(harness, "l l j h", 2, 3)?;
-    let lane_2 = harness.editor.pattern_song.collection.lanes[1].id;
+    let lane_2 = harness.editor.pattern_song.state.collection.lanes[1].id;
     press(harness, "f")?;
     let placed = |harness: &Harness| {
-        let c = &harness.editor.pattern_song.collection;
+        let c = &harness.editor.pattern_song.state.collection;
         (c.placements.iter())
             .map(|p| (p.lane, p.measure, p.pattern, p.disabled))
             .collect::<Vec<_>>()

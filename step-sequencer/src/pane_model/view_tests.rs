@@ -1,9 +1,9 @@
 //! The grid the GUI draws, read from a timeline snapshot as `src/timeline-read.js` and
 //! `src/timeline-midi.js` give it. The S numbers are the rows of the step sequencer spec.
 use super::{set_zoom, shown, track_id};
-use crate::timeline::Snapshot;
 use repl_extension_api::step_sequencer::{Cell, Gesture, RowSet};
 use serde_json::{json, Value};
+use timeline_view::Snapshot;
 
 fn on(tick: u64, pitch: u32) -> Value {
     json!({"tick":tick, "words":[0x4090_0000u32 | pitch << 8, 100u32 << 25]})

@@ -6,8 +6,8 @@
 
 ## 決定
 
-- 編集の核は workspace の crate `step-sequencer` に置き、egui にも UAPMD にも依存させない。小節と step、マスの判定、置く・消す・伸縮・連続入力・長さのドラッグ、和声と行、cursor の行選びを持つ。入力は clip の UMP event 列・拍子・clip 先頭の拍と1拍あたりの clip tick・和声で、編集の結果は「消す event と足す event」で返す。どの公開関数も画面の座標やキーを引数に取らない。
-- pane ごとの状態（track・小節・cursor・絞り込み・zoom・A/B・Loop・Solo・エラー）は、app の `src/gui/clip_panes/step_sequencer/model` が control thread に instance 名で持つ。GUI の pane が無くても作る。
+- 編集の核は workspace の crate `step-sequencer` の module（`cursor`・`edit`・`harmony`・`time`・`ump`）に置き、これらの module は egui も UAPMD も使わない。crate としては、同じ crate の `pane_model` が `repl-extension-api` を経て eframe を link する（0070）。小節と step、マスの判定、置く・消す・伸縮・連続入力・長さのドラッグ、和声と行、cursor の行選びを持つ。入力は clip の UMP event 列・拍子・clip 先頭の拍と1拍あたりの clip tick・和声で、編集の結果は「消す event と足す event」で返す。どの公開関数も画面の座標やキーを引数に取らない。
+- pane ごとの状態（track・小節・cursor・絞り込み・zoom・A/B・Loop・Solo・エラー）は、crate `step-sequencer` の `pane_model` が control thread に instance 名で持つ。GUI の pane が無くても作る。
 - 操作は1つの入口 `repl.stepSequencer.do(instance, action)` を通る。Rust は状態を変えて、clip への書き込み・Note Off・試聴・loop・solo を effects として返し、JS が既存の UAPMD と repl の API で実行する。key は app が `keybinds.toml` から action 名に変え、マウスは DLL が action にして app へ返し、どちらも同じ `do` を評価する。
 - DLL は grid・toolbar・zoom バーの描画と、マウスから action への変換だけを持つ。ドラッグ中の途中経過も app が持ち、DLL は書き換えるだけにする。
 - 表示小節・絞り込み・zoom は、track と一緒に pane の入力（0040）として保存する。`openExtension` に渡した小節は保存した小節より優先する。

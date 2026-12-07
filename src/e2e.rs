@@ -97,9 +97,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             _ if !rust => script.run(app, case),
             "timeline-view" => crate::timeline::regression::run(app, &script),
             "piano-roll-cut-paste" => crate::piano_roll_e2e::run(app, &script),
-            "step-sequencer" => {
-                crate::gui::clip_panes::step_sequencer::model::e2e::run(app, &script)
-            }
+            "step-sequencer" => crate::gui::clip_panes::step_sequencer::e2e::run(app, &script),
             "scope" => crate::scope_e2e::run(app, &script),
             "scope-master" => crate::scope_e2e::run_master(app, &script),
             "scope-load" => crate::scope_e2e::run_load(app, &script),

@@ -1,8 +1,8 @@
 //! The track as `repl.stepSequencer` read it for one call: its MIDI clips laid on the
 //! timeline's measures, the transport, and the master tempo and signatures.
-use crate::timeline::projection::{self, View};
-use ::step_sequencer as seq;
+use crate as seq;
 use serde_json::Value;
+use timeline_view::projection::{self, View};
 
 pub struct Clip {
     pub id: String,

@@ -8,14 +8,11 @@ use super::{
     e2e_engine::{call, control},
     harness::{Harness, DEFAULT},
 };
-use crate::{
-    control::Control,
-    e2e_script::Script,
-    timeline::{projection::View, Snapshot},
-};
+use crate::{control::Control, e2e_script::Script};
 use repl_extension_api::step_sequencer::Cell;
 use serde_json::{json, Value};
 use std::path::Path;
+use timeline_view::{projection::View, Snapshot};
 
 const CASE: &str = "timeline-refresh";
 
@@ -50,9 +47,7 @@ fn drawn(snapshot: &Snapshot, view: &View, instance: &str) -> Result<Drawn, Stri
     let id = snapshot.light["tracks"][0]["trackId"]
         .as_str()
         .ok_or("No track 0 id")?;
-    let shown = crate::gui::clip_panes::step_sequencer::model::view::shown(
-        instance, snapshot, id, None, None,
-    );
+    let shown = ::step_sequencer::pane_model::view::shown(instance, snapshot, id, None, None);
     Ok(Drawn {
         clips: track.clips.iter().map(|c| (c.start, c.end)).collect(),
         notes: (track.clips.iter().flat_map(|c| &c.notes))

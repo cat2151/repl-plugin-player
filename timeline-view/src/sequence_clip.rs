@@ -1,8 +1,8 @@
-use super::projection::{array, number, Clip, Note};
+use crate::projection::{array, number, Clip, Note};
 use serde_json::Value;
 
 /// The live sequence's steps as a clip on `track`, when the sequence plays on it.
-pub(super) fn clip(sequence: &Value, track: &Value) -> Option<Clip> {
+pub(crate) fn clip(sequence: &Value, track: &Value) -> Option<Clip> {
     // JavaScript numbers arrive as JSON floats, including integral indices.
     let shown = sequence["track"]
         .as_f64()

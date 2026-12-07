@@ -1,6 +1,6 @@
 //! A pane's state as `repl.stepSequencer.state` returns it.
 use super::{context::Context, pane};
-use ::step_sequencer as seq;
+use crate as seq;
 use serde_json::{json, Value};
 
 /// Rows run highest first; `cells` and `outside` are `[row][step]`. Without a clip holding

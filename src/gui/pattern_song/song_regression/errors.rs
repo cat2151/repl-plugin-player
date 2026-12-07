@@ -9,7 +9,7 @@ use eframe::egui::Rect;
 /// Leaves the Song as it found it: `first` alone at measure 1 of lane 1.
 pub(super) fn check(harness: &mut Harness, second: u64) -> Result<(), String> {
     let measures = |harness: &Harness| {
-        let c = &harness.editor.pattern_song.collection;
+        let c = &harness.editor.pattern_song.state.collection;
         (c.placements.iter()).map(|p| p.measure).collect::<Vec<_>>()
     };
     let (at_1, at_2) = (song_cell(harness, 1, 1)?, song_cell(harness, 1, 2)?);

@@ -1,13 +1,13 @@
 //! The project's tracks for the extensions that read the whole project: the panes drawn
 //! with them, and every loaded extension's per-frame update.
 use super::{clip_panes::track_label, Editor};
-use crate::timeline::projection::View;
 use eframe::egui;
 use repl_extension_api::{
     tracks::{Audio, Clip, Note, Track, Tracks},
     Frame,
 };
 use std::time::Instant;
+use timeline_view::projection::View;
 
 /// Every track of `view` with its clips, in project order.
 pub(super) fn tracks(view: &View) -> Vec<Track> {

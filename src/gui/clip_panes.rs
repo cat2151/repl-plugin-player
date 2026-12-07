@@ -1,13 +1,14 @@
 //! The track each MIDI clip pane follows, and the notes it is given each frame.
 //! The rest of the app calls in only through thin entries (ADR 0067).
 use super::{dock::Layout, pane_inputs::PaneKey, Editor};
-use crate::{script_ui::ExtensionInput, timeline::projection::View};
+use crate::script_ui::ExtensionInput;
 use eframe::egui;
 use repl_extension_api::{
     clips::{ClipPane, Note, Signature, Track},
     Frame,
 };
 use std::{cell::Cell, collections::HashMap};
+use timeline_view::projection::View;
 
 mod audition;
 mod edit;
@@ -20,7 +21,6 @@ pub(crate) mod event_list_regression;
 #[cfg(test)]
 mod note_flow_draw_tests;
 pub(crate) mod note_flow_regression;
-mod rows;
 pub(crate) mod step_sequencer;
 #[cfg(test)]
 mod step_sequencer_draw_tests;
@@ -36,7 +36,7 @@ pub(super) use step_sequencer::{
     kept as step_view, StepPane,
 };
 
-use rows::events;
+use event_list::events;
 
 const PERCUSSION_CHANNEL: u8 = 9;
 
@@ -144,8 +144,8 @@ pub(super) fn track_label(index: usize) -> String {
 }
 
 fn track_notes(
-    track: &crate::timeline::projection::Track,
-) -> impl Iterator<Item = &crate::timeline::projection::Note> {
+    track: &timeline_view::projection::Track,
+) -> impl Iterator<Item = &timeline_view::projection::Note> {
     track
         .clips
         .iter()

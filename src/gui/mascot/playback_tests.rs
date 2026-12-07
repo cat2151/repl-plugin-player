@@ -1,7 +1,6 @@
 //! The builtin DLL's mascot playback, through the probes it exports.
 use crate::extension::probe;
 use crate::gui::tracks::{tracks, transport};
-use crate::timeline::projection::project;
 use eframe::egui::{self, Color32, Rect};
 use mascot_render_protocol::pane_frame::PaneFrame;
 use repl_extension_api::tracks::Tracks;
@@ -12,6 +11,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
+use timeline_view::projection::project;
 
 type EnsureStarted<'a> = dyn FnMut(&mut dyn FnMut() -> bool, &mut dyn FnMut() -> io::Result<Child>) -> io::Result<()>
     + 'a;

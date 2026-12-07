@@ -1,7 +1,7 @@
-use super::notes::pitch_name;
-use super::projection::{Clip, Track, View};
 use super::{audio, RECORDING_COLOR};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind};
+use timeline_view::notes::pitch_name;
+use timeline_view::projection::{Clip, Track, View};
 
 const KEYS: f32 = 44.0;
 const SEMITONE: f32 = 10.0;

@@ -7,3 +7,7 @@ edition = "2021"
 doctest = false
 
 [dependencies]
+serde_json = "1"
+cmrt-chord = { path = "../../clap-mml-render-tui/chord" }
+repl-extension-api = { path = "../extension-api" }
+timeline-view = { path = "../timeline-view" }

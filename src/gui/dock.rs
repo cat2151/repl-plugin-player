@@ -1,10 +1,11 @@
 //! The main window as `egui_tiles`: every section is a tab that can be split and moved,
 //! or taken out of the tree into its own OS window (`float`).
 use super::{pane_inputs, Editor};
-use crate::{script_ui::Window, timeline::projection::View};
+use crate::script_ui::Window;
 use eframe::egui;
 use egui_tiles::{Tile, TileId, Tiles, Tree, UiResponse};
 use std::collections::{HashMap, HashSet};
+use timeline_view::projection::View;
 use title::Labels;
 
 pub(super) mod collapse;

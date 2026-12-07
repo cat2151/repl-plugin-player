@@ -205,8 +205,8 @@ fn the_opened_track_and_measure_and_a_picked_track_reach_the_script() {
 /// inputs, takes them back when they are loaded, and a cancelled layout preview restores them.
 #[test]
 fn the_measure_rows_and_zoom_are_kept_with_the_track() {
-    use super::step_sequencer::model::view::{keep, kept, Kept};
     use crate::gui::pane_inputs::{write_layout, Inputs, Place};
+    use ::step_sequencer::pane_model::view::{keep, kept, Kept};
     let mut harness = harness();
     let saved = |measure| Kept::new(measure, "scale".into(), 1.5).unwrap();
     let place = Place {

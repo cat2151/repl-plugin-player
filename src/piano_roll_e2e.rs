@@ -6,7 +6,7 @@ use serde_json::json;
 
 /// Pitches of track 0's notes in the piano roll, in start order.
 fn shown(app: &Control) -> Result<Vec<u8>, String> {
-    let view = crate::timeline::projection::project(&app.read_timeline()?);
+    let view = timeline_view::projection::project(&app.read_timeline()?);
     let track = view.tracks.first().ok_or("No track 0 in the piano rolls")?;
     let mut notes: Vec<_> = track
         .clips

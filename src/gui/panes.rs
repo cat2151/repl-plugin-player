@@ -2,10 +2,11 @@
 use super::{logs, Editor};
 use crate::{
     control::{Control, TIMELINE_MIDI, TIMELINE_READ},
-    timeline::{self, projection::View},
+    timeline,
 };
 use eframe::egui;
 use repl_extension_api::Frame;
+use timeline_view::projection::View;
 
 impl Editor {
     /// The Stop button and the script editor.
@@ -83,7 +84,7 @@ impl Editor {
         &self,
         ui: &mut egui::Ui,
         preparing: bool,
-        projected: Option<&timeline::projection::View>,
+        projected: Option<&View>,
     ) {
         if preparing {
             ui.disable();

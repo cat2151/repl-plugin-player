@@ -109,7 +109,7 @@ fn wait_state(
 
 /// Track 0's notes in the timeline projection (what Note Flow and the timeline draw).
 fn shown(harness: &mut Harness) -> Result<Vec<(u8, f64, f64)>, String> {
-    let view = crate::timeline::projection::project(&control(harness)?.read_timeline()?);
+    let view = timeline_view::projection::project(&control(harness)?.read_timeline()?);
     let track = view.tracks.first().ok_or("No track 0 in the timeline")?;
     Ok((track.clips.iter())
         .flat_map(|clip| &clip.notes)
@@ -335,8 +335,8 @@ fn picked_and_stopped(
 /// The saved inputs carry the paged measure with the track; loading a saved measure, as a
 /// restart does, shows it.
 fn restore(harness: &mut Harness, script: &Script) -> Result<Value, String> {
-    use super::step_sequencer::model::view::Kept;
     use crate::gui::pane_inputs::Inputs;
+    use ::step_sequencer::pane_model::view::Kept;
     let key = (NAME.to_owned(), Some(INSTANCE.to_owned()));
     let layout = harness.editor.layout.clone();
     let mut place = (harness.editor.input_places(&layout).remove(&key))

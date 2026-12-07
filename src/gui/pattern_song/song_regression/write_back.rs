@@ -35,7 +35,7 @@ pub(super) fn check(harness: &mut Harness, script: &Script, first: u64) -> Resul
     if !texts.iter().any(|t| t == "1:1:0") || !texts.iter().any(|t| t == "C4") {
         return Err(format!("The cursor's row shows {texts:?}, not 1:1:0 C4"));
     }
-    let pitches: Vec<u8> = (harness.editor.pattern_song.collection.pattern(first))
+    let pitches: Vec<u8> = (harness.editor.pattern_song.state.collection.pattern(first))
         .map(|p| p.notes().into_iter().map(|n| n.pitch).collect())
         .unwrap_or_default();
     harness.click(row.center(), PointerButton::Primary);
@@ -73,9 +73,15 @@ pub(super) fn check(harness: &mut Harness, script: &Script, first: u64) -> Resul
 
     super::trash_placement(harness, at_3)?;
     harness.click_text(&format!("Pattern {first}"), PointerButton::Primary)?;
-    let placed: Vec<_> = (harness.editor.pattern_song.collection.placements.iter())
-        .map(|p| (p.pattern, p.measure))
-        .collect();
+    let placed: Vec<_> = (harness
+        .editor
+        .pattern_song
+        .state
+        .collection
+        .placements
+        .iter())
+    .map(|p| (p.pattern, p.measure))
+    .collect();
     if placed != [(first, 1)] {
         return Err(format!("After the edit: placements {placed:?}"));
     }
@@ -83,7 +89,7 @@ pub(super) fn check(harness: &mut Harness, script: &Script, first: u64) -> Resul
 }
 
 fn song_clip_ids(harness: &Harness) -> Vec<String> {
-    let song = harness.editor.pattern_song.song.iter();
+    let song = harness.editor.pattern_song.state.song.iter();
     song.flat_map(|s| &s.clips).map(|c| c.id.clone()).collect()
 }
 

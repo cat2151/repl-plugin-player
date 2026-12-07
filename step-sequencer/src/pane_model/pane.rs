@@ -1,6 +1,6 @@
 //! What one step sequencer pane remembers between calls, and the grid it shows.
 use super::context::{Clip, Context};
-use ::step_sequencer as seq;
+use crate as seq;
 use serde_json::Value;
 
 pub struct Pane {

@@ -26,7 +26,7 @@ pub(super) fn check(
     }
     cell(harness, script, "trace the plugin input")?;
     harness.click(at, PointerButton::Primary);
-    if harness.editor.pattern_song.song.is_none() {
+    if harness.editor.pattern_song.state.song.is_none() {
         return Err("A click on a placement wrote no Song".into());
     }
     let playhead = cell(harness, script, "playhead seconds")?;
@@ -38,7 +38,7 @@ pub(super) fn check(
             "A click on measure 3 started the playhead at {started} s"
         ));
     }
-    let track = (harness.editor.pattern_song.collection.pattern(second))
+    let track = (harness.editor.pattern_song.state.collection.pattern(second))
         .map(|p| p.container.clone())
         .ok_or(format!("No pattern {second}"))?;
     super::show::check(harness, &track, "3:1:0", "E4")?;
@@ -60,7 +60,7 @@ pub(super) fn check(
     }
     super::trash_placement(harness, at)?;
     harness.click_text(&format!("Pattern {first}"), PointerButton::Primary)?;
-    let song = &harness.editor.pattern_song;
+    let song = &harness.editor.pattern_song.state;
     let placed: Vec<_> = (song.collection.placements.iter())
         .map(|p| (p.pattern, p.measure))
         .collect();

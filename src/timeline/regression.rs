@@ -25,12 +25,12 @@ fn mutate(app: &mut Control, script: &Script, title: &str) -> Result<(), String>
 pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     app.run(script.cell("load a named patch")?)?;
     let initial = app.read_timeline_with_signal_graph(true)?;
-    let view = super::projection::project(&initial);
+    let view = timeline_view::projection::project(&initial);
     if view.tracks.len() != 3
         || view.tracks[0].plugins.is_empty()
         || !view.tracks[1..]
             .iter()
-            .all(super::projection::Track::is_empty)
+            .all(timeline_view::projection::Track::is_empty)
     {
         return Err("Expected one instrument track and two empty startup tracks".into());
     }
@@ -65,7 +65,7 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     check_note_pulse(app, script, &mut activity)?;
     mutate(app, script, "add a track")?;
     let added = app.read_timeline()?;
-    let view = super::projection::project(&added);
+    let view = timeline_view::projection::project(&added);
     let added_track = view.tracks.get(3).filter(|track| track.is_empty());
     let added_id = added_track
         .ok_or("Explicit empty track was hidden")?
@@ -73,14 +73,14 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
         .clone();
     mutate(app, script, "remove track 1")?;
     let moved = app.read_timeline_with_signal_graph(true)?;
-    let view = super::projection::project(&moved);
+    let view = timeline_view::projection::project(&moved);
     if view.tracks.len() != 3 || view.tracks[2].id != added_id || view.tracks[2].index != 2 {
         return Err("Explicit empty track lost its identity after reindexing".into());
     }
     check_signal_graph(&moved, &view)?;
     app.run(script.cell("chord at beat one")?)?;
     let clips = app.read_timeline_with_signal_graph(true)?;
-    let view = super::projection::project(&clips);
+    let view = timeline_view::projection::project(&clips);
     let clip = &view.tracks[0].clips[0];
     if (clip.start - 1.0).abs() > 0.001
         || clip.notes.len() != 2
@@ -105,7 +105,7 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     while Instant::now() < until {
         app.poll()?;
         let data = app.read_timeline()?;
-        let view = super::projection::project(&data);
+        let view = timeline_view::projection::project(&data);
         if view.tracks[0].clips.len() != 2
             || view.tracks[0].clips[1].notes.len() != 4
             || view.loop_end.is_none_or(|end| (end - 4.0).abs() > 0.001)
@@ -147,13 +147,13 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     let stopped_data = app.read_timeline()?;
     app.log
         .event("timeline_view_stopped", json!({"snapshot":stopped_data}))?;
-    let stopped = super::projection::project(&stopped_data);
+    let stopped = timeline_view::projection::project(&stopped_data);
     if stopped.tracks[0].clips.len() != 2 || stopped.playing {
         return Err("Stopped loop disappeared from the display".into());
     }
     app.run(script.cell("save and reload loop")?)?;
     let reloaded = app.read_timeline_with_signal_graph(true)?;
-    let restored = super::projection::project(&reloaded);
+    let restored = timeline_view::projection::project(&reloaded);
     if !reloaded["signalGraph"]["tracks"][0]["nodes"]
         .as_array()
         .into_iter()
@@ -174,7 +174,7 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let data = app.read_timeline()?;
-        let view = super::projection::project(&data);
+        let view = timeline_view::projection::project(&data);
         if view.playing
             && view.tracks[0].clips.len() == 2
             && view.tracks[0].clips[1].notes.len() == 4
@@ -188,7 +188,7 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
     }
     app.run(script.cell("stop restored loop")?)?;
     app.run(script.cell("clear the loop")?)?;
-    if super::projection::project(&app.read_timeline()?).tracks[0]
+    if timeline_view::projection::project(&app.read_timeline()?).tracks[0]
         .clips
         .len()
         != 2
@@ -196,11 +196,11 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
         return Err("Disabling transport loop removed ordinary clips".into());
     }
     app.run(script.cell("loop on track 1")?)?;
-    if super::projection::project(&app.read_timeline()?).tracks[1].is_empty() {
+    if timeline_view::projection::project(&app.read_timeline()?).tracks[1].is_empty() {
         return Err("The loop track still appeared empty".into());
     }
     app.run(script.cell("clear the loop")?)?;
-    if super::projection::project(&app.read_timeline()?)
+    if timeline_view::projection::project(&app.read_timeline()?)
         .tracks
         .len()
         != 3
@@ -208,13 +208,13 @@ pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
         return Err("A track vanished when looping was disabled".into());
     }
     app.run(script.cell("live sequence projection")?)?;
-    let view = super::projection::project(&app.read_timeline()?);
+    let view = timeline_view::projection::project(&app.read_timeline()?);
     let clip = view.tracks[0].clips.last().ok_or("Missing live sequence")?;
     if clip.notes.iter().map(|n| n.pitch).collect::<Vec<_>>() != [60, 64, 62, 65] {
         return Err("Live JavaScript sequence numbers did not reach the timeline".into());
     }
     app.run(script.cell("update live sequence projection")?)?;
-    let view = super::projection::project(&app.read_timeline()?);
+    let view = timeline_view::projection::project(&app.read_timeline()?);
     let clip = view.tracks[0]
         .clips
         .last()
@@ -373,7 +373,10 @@ fn check_note_pulse(
     Ok(())
 }
 
-fn check_signal_graph(snapshot: &Value, view: &super::projection::View) -> Result<(), String> {
+fn check_signal_graph(
+    snapshot: &Value,
+    view: &timeline_view::projection::View,
+) -> Result<(), String> {
     let graph: repl_extension_api::signal_graph::Graph =
         serde_json::from_value(snapshot["signalGraph"].clone())
             .map_err(|error| error.to_string())?;

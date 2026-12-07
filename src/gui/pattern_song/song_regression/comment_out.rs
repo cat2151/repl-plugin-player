@@ -18,7 +18,7 @@ pub(super) fn check(harness: &mut Harness, script: &Script, lane_1: Pos2) -> Res
     harness.click(at, PointerButton::Secondary);
     let faint = ground_alpha(harness, at)?;
     wheel(harness, lane_1, 200.0);
-    let song = &harness.editor.pattern_song;
+    let song = &harness.editor.pattern_song.state;
     let placed = song.collection.placements.len();
     let written = song.song.as_ref().map(|s| s.clips.len());
     if placed != 2 || written != Some(1) {
@@ -36,7 +36,7 @@ pub(super) fn check(harness: &mut Harness, script: &Script, lane_1: Pos2) -> Res
     wheel(harness, lane_1, -200.0);
     harness.click(at, PointerButton::Secondary);
     wheel(harness, lane_1, 200.0);
-    let written = (harness.editor.pattern_song.song.as_ref()).map(|s| s.clips.len());
+    let written = (harness.editor.pattern_song.state.song.as_ref()).map(|s| s.clips.len());
     if written != Some(2) {
         return Err(format!("A second right click left {written:?} Song clips"));
     }
@@ -47,7 +47,7 @@ pub(super) fn check(harness: &mut Harness, script: &Script, lane_1: Pos2) -> Res
     wheel(harness, lane_1, -200.0);
     super::trash_placement(harness, at)?;
     wheel(harness, lane_1, 200.0);
-    let song = &harness.editor.pattern_song;
+    let song = &harness.editor.pattern_song.state;
     let placed = song.collection.placements.len();
     let written = song.song.as_ref().map(|s| s.clips.len());
     if placed != 1 || written != Some(1) {

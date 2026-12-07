@@ -1,14 +1,14 @@
 //! What a step sequencer pane draws, read from the GUI's timeline snapshot without running
 //! JS: its state, and the grid of its measure with a drag in progress applied.
 use super::{action::MIN_ZOOM, context::Context, pane, PANES};
-use crate::timeline::Snapshot;
-use ::step_sequencer as seq;
+use crate as seq;
 use repl_extension_api::step_sequencer as api;
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
+use timeline_view::Snapshot;
 
 thread_local! {
     /// The last context of each pane, with what it was read from.
@@ -48,6 +48,32 @@ pub fn set_zoom(instance: &str, zoom: f32) {
 
 pub fn set_name(set: api::RowSet) -> &'static str {
     pane::set_name(row_set(set))
+}
+
+/// The pane's `action` as the argument of `repl.stepSequencer.do`.
+pub fn action(action: &api::Action) -> Value {
+    let cell = |&(pitch, step): &(u8, usize)| json!({"pitch": pitch, "step": step});
+    match action {
+        api::Action::Click { pitch, step } => json!({"click": cell(&(*pitch, *step))}),
+        api::Action::Listen(pitch) => json!({ "listen": pitch }),
+        api::Action::Gesture(api::Gesture::Draw(points)) => {
+            json!({"draw": points.iter().map(cell).collect::<Vec<_>>()})
+        }
+        api::Action::Gesture(api::Gesture::Resize { pitch, step, to }) => {
+            json!({"resize": {"pitch": pitch, "step": step, "toStep": to}})
+        }
+        api::Action::Page { next: true } => json!("page-next"),
+        api::Action::Page { next: false } => json!("page-prev"),
+        api::Action::Boundary { end, delta } => {
+            let side = if *end { "b" } else { "a" };
+            let way = if *delta > 0 { "next" } else { "prev" };
+            json!(format!("{side}-{way}"))
+        }
+        api::Action::Loop => json!("loop"),
+        api::Action::Solo => json!("solo"),
+        api::Action::Rows(set) => json!({"rows": set_name(*set)}),
+        api::Action::Zoom(zoom) => json!({ "zoom": zoom }),
+    }
 }
 
 /// What a pane keeps across restarts with its track: the shown measure, the row set by

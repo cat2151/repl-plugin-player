@@ -2,7 +2,6 @@ mod live;
 mod peaks;
 mod pitch;
 
-use super::projection::{Audio, Clip, View};
 use eframe::egui::{self, Color32, Rect};
 use peaks::Waveform;
 use std::{
@@ -10,6 +9,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{mpsc, Arc, Mutex},
 };
+use timeline_view::projection::{Audio, Clip, View};
 
 type Job = (PathBuf, egui::Context);
 type ResultEntry = (PathBuf, Option<Waveform>);

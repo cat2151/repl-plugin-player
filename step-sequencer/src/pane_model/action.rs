@@ -4,7 +4,7 @@ use super::{
     context::{Clip, Context},
     pane::{Harmony, Pane},
 };
-use ::step_sequencer as seq;
+use crate as seq;
 use serde_json::{json, Value};
 
 pub enum Action {

@@ -1,7 +1,7 @@
 //! A timeline snapshot split by cost: the light part is read on every periodic read, the
 //! heavy part (the tempo map and each MIDI clip's events and MIDI) only for the clips whose
 //! content changed, and is shared by every snapshot read until then.
-use super::projection::{self, View};
+use crate::projection::{self, View};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{

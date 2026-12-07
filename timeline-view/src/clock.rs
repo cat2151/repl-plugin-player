@@ -1,15 +1,15 @@
 //! Timeline seconds to beats over the master tempo points.
-use super::projection::{number, Audio};
+use crate::projection::{number, Audio};
 use serde_json::Value;
 use std::path::PathBuf;
 
 // UAPMD master tempo points are seconds and BPM, not independent clip tempos.
-pub(super) struct Clock {
+pub struct Clock {
     segments: Vec<(f64, f64, f64)>, // seconds, accumulated quarter notes, BPM
 }
 
 impl Clock {
-    pub(super) fn new(points: &[Value], default: f64) -> Self {
+    pub fn new(points: &[Value], default: f64) -> Self {
         let mut bpm = points
             .first()
             .map_or(default, |p| number(&p["bpm"], default))
@@ -33,24 +33,24 @@ impl Clock {
         beat + (seconds - start) * bpm / 60.0
     }
 
-    pub(super) fn beat(&self, seconds: f64) -> f64 {
+    pub(crate) fn beat(&self, seconds: f64) -> f64 {
         Self::convert(&self.segments, seconds)
     }
 
     /// The timeline seconds at `beat`, the inverse of [`Self::beat`].
-    pub(super) fn seconds(&self, beat: f64) -> f64 {
+    pub(crate) fn seconds(&self, beat: f64) -> f64 {
         let &(start, at, bpm) = (self.segments.iter().rev())
             .find(|s| s.1 <= beat)
             .unwrap_or(&self.segments[0]);
         start + (beat - at) * 60.0 / bpm
     }
 
-    pub(super) fn bpm(&self, seconds: f64) -> f64 {
+    pub(crate) fn bpm(&self, seconds: f64) -> f64 {
         let segment = self.segments.iter().rev().find(|s| s.0 <= seconds);
         segment.unwrap_or(&self.segments[0]).2
     }
 
-    pub(super) fn audio(&self, path: PathBuf, start: f64, end: f64, offset: f64) -> Audio {
+    pub(crate) fn audio(&self, path: PathBuf, start: f64, end: f64, offset: f64) -> Audio {
         let mut points = vec![(self.beat(start), offset)];
         points.extend(
             self.segments

@@ -1,9 +1,19 @@
 //! Patterns, Song lanes and placements held in memory (ADR 0062), in the shape of
 //! cat-smf-editor's records: u64 ids, one-based Song measures, one `Meter` per measure.
-//! The Song is expanded into one clip per placement; nothing here touches the timeline.
+//! The Song is expanded into one clip per placement. The timeline is read as `timeline-view`
+//! gives it, and what is written to it is built here as JSON; the app runs the writes.
 mod clip;
+mod clip_json;
+mod panes;
+mod playing;
+pub mod request;
+mod state;
 
 pub use clip::{from_clip, notes, samples, Note};
+pub use clip_json::{clip_events, clip_json, first_note};
+pub use panes::{error_key, lane_entries, pattern_entries, placement_entries, removable, Edit};
+pub use playing::{playing, Playing};
+pub use state::{Audition, Clips, SongClip, State, Written};
 
 use std::fmt;
 

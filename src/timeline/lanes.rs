@@ -1,4 +1,4 @@
-use super::projection::Clip;
+use timeline_view::projection::Clip;
 
 /// The lane of each audio clip of a track and the lanes its overlap group shares, so that
 /// audio clips overlapping in time are drawn one above another instead of on top of each
@@ -44,7 +44,7 @@ pub(super) fn assign(clips: &[Clip]) -> Vec<Option<(usize, usize)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::timeline::projection;
+    use timeline_view::projection;
 
     fn clips(spans: &[(f64, f64, bool)]) -> Vec<Clip> {
         spans

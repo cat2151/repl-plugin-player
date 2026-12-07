@@ -1,10 +1,12 @@
 //! The edit core of the step sequencer pane: measures and 16th-note steps as ticks of one
 //! MIDI clip, which pitches are rows, what each cell shows, and the edits as UMP events to
 //! remove and add. Nothing here takes a screen row, a key or a pixel, so keys, the mouse and
-//! the JS API all reach the same edits.
+//! the JS API all reach the same edits. [`pane_model`] holds each pane's state over the
+//! timeline as `repl.stepSequencer` and the GUI read it.
 mod cursor;
 mod edit;
 mod harmony;
+pub mod pane_model;
 mod time;
 mod ump;
 

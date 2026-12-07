@@ -154,7 +154,7 @@ fn dispatch(input: &Value) -> Result<Value, String> {
         }
         api if api.starts_with("keys.") => crate::keybinds::dispatch(api, input),
         api if api.starts_with("stepSequencer.") => {
-            crate::gui::clip_panes::step_sequencer::model::dispatch(api, input)
+            ::step_sequencer::pane_model::dispatch(api, input)
         }
         api if api.starts_with("patchBrowser.") => crate::patch_browse::dispatch(api, input),
         "text" => {

@@ -1,5 +1,5 @@
 //! The events of a MIDI clip on the timeline, one per UMP, for the event list.
-use super::notes::{integer, notes_at};
+use crate::notes::{integer, notes_at};
 use serde_json::Value;
 
 pub struct Event {
@@ -45,7 +45,7 @@ fn ticks(events: &[Value], midi: &Value) -> Vec<Option<u64>> {
 
 /// The clip's events from `start` to `end` (beats); a note-on at `end` is not heard and
 /// is left out, while the note-offs there are kept.
-pub(super) fn project_events(
+pub(crate) fn project_events(
     events: &Value,
     midi: &Value,
     start: f64,

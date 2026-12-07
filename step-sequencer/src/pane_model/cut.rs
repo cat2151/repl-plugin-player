@@ -1,7 +1,7 @@
 //! Notes an edit cut while the plugin may hold them. UAPMD sends no Note Off for a note
 //! that leaves the clip, or whose end moves behind the position it has played (ADR 0051).
 use super::context::{Clip, Context};
-use ::step_sequencer as seq;
+use crate as seq;
 use serde_json::{json, Value};
 
 /// How far past the reported playhead UAPMD may already have delivered the clip's events:

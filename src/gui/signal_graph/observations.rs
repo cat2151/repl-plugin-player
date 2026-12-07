@@ -2,10 +2,10 @@ use super::super::{clip_panes, Editor};
 use crate::{
     control::Control,
     graph_scopes::{Input, Pair},
-    timeline::projection::View,
 };
 use repl_extension_api::{audio::Endpoint, clips::NoteFlow, signal_graph::AudioObservation};
 use std::collections::HashSet;
+use timeline_view::projection::View;
 
 pub(in crate::gui) enum PreviewInput {
     Audio(Input),

@@ -1,10 +1,11 @@
 //! Playback and its repeat as a pane asks, at timeline positions in seconds.
 use super::super::Editor;
-use crate::{resources::Source, timeline::projection::View};
+use crate::resources::Source;
 use eframe::egui;
 use repl_extension_api::clips::Request;
 use serde_json::json;
 use std::time::{Duration, Instant};
+use timeline_view::projection::View;
 
 static PLAY: Source = Source::new(
     "src/event-list-play.js",

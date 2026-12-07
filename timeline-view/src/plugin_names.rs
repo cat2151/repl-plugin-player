@@ -1,10 +1,10 @@
-use super::projection::array;
+use crate::projection::array;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 // Only a single audio path justifies arrows. Event routing is independent of
 // audio routing; it must not turn an ordinary instrument chain into a branch.
-pub(super) fn project(track: &Value) -> (Vec<String>, bool) {
+pub(crate) fn project(track: &Value) -> (Vec<String>, bool) {
     let plugins: Vec<_> = array(&track["nodes"])
         .iter()
         .filter(|n| n["isPlugin"] == true)

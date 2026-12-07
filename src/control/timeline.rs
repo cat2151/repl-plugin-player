@@ -7,10 +7,10 @@
 //! time: UAPMD can suppress the graph-changed event.
 use super::Control;
 use crate::resources::Source;
-use crate::timeline::snapshot::{midi_clip_ids, Heavy, Snapshot};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::sync::Arc;
+use timeline_view::snapshot::{midi_clip_ids, Heavy, Snapshot};
 
 #[path = "signal_graph.rs"]
 mod signal_graph;

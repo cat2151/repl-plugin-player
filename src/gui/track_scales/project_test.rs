@@ -68,7 +68,7 @@ fn track_scales_from_project_archive() -> Result<(), String> {
         }
         app.run(&script.call("load project", &json!({ "path": path }))?)?;
         let snapshot = app.read_timeline()?;
-        let view = crate::timeline::projection::project(&snapshot);
+        let view = timeline_view::projection::project(&snapshot);
         let enabled = [TRACK_SCALES.to_owned()];
         let mut harness = Harness::with_extensions(&enabled);
         harness.editor.layout = file::read("[root]\nview = 'builtin/track-scales'", &enabled)?;

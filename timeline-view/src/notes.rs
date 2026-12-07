@@ -16,7 +16,7 @@ pub struct Note {
 }
 
 // The JS runtime serializes some integral values as JSON floats (notably 0.0).
-pub(super) fn integer(value: &Value) -> Option<u64> {
+pub(crate) fn integer(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| {
         value
             .as_f64()
@@ -25,7 +25,7 @@ pub(super) fn integer(value: &Value) -> Option<u64> {
     })
 }
 
-pub(super) fn notes_at(events: &Value, time_key: &str) -> Vec<Note> {
+pub(crate) fn notes_at(events: &Value, time_key: &str) -> Vec<Note> {
     let mut notes: Vec<Note> = Vec::new();
     let mut held: HashMap<(u8, u8, u8), VecDeque<usize>> = HashMap::new();
     for (index, event) in events.as_array().into_iter().flatten().enumerate() {
@@ -78,7 +78,7 @@ pub(super) fn notes_at(events: &Value, time_key: &str) -> Vec<Note> {
     notes
 }
 
-pub(super) fn pitch_name(pitch: u8) -> String {
+pub fn pitch_name(pitch: u8) -> String {
     format!(
         "{}{}",
         ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][pitch as usize % 12],

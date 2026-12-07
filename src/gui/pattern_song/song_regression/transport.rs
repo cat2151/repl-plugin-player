@@ -75,6 +75,6 @@ pub(super) fn shown(harness: &Harness, symbol: &str) -> Result<Rect, String> {
 }
 
 fn song_clips(harness: &Harness) -> Vec<String> {
-    let song = harness.editor.pattern_song.song.iter();
+    let song = harness.editor.pattern_song.state.song.iter();
     song.flat_map(|s| &s.clips).map(|c| c.id.clone()).collect()
 }

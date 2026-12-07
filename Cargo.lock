@@ -1836,6 +1836,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "event-list"
+version = "0.1.0"
+dependencies = [
+ "repl-extension-api",
+ "serde_json",
+ "timeline-view",
+]
+
+[[package]]
 name = "event-listener"
 version = "5.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3693,6 +3702,13 @@ checksum = "73072a9470554c8e794778acece2312661218aaabb635600957d952cf01c716e"
 [[package]]
 name = "pattern-song"
 version = "0.1.0"
+dependencies = [
+ "repl-extension-api",
+ "serde",
+ "serde_json",
+ "step-sequencer",
+ "timeline-view",
+]
 
 [[package]]
 name = "peniko"
@@ -4377,6 +4393,7 @@ dependencies = [
  "cmrt-tui-core",
  "eframe",
  "egui_tiles",
+ "event-list",
  "flate2",
  "hound",
  "libloading",
@@ -4392,6 +4409,7 @@ dependencies = [
  "sha2",
  "step-sequencer",
  "syntect",
+ "timeline-view",
  "toml",
  "tree-sitter",
  "ureq",
@@ -4873,6 +4891,12 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 [[package]]
 name = "step-sequencer"
 version = "0.1.0"
+dependencies = [
+ "cmrt-chord",
+ "repl-extension-api",
+ "serde_json",
+ "timeline-view",
+]
 
 [[package]]
 name = "streaming-iterator"
@@ -5304,6 +5328,13 @@ checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
 dependencies = [
  "num-conv",
  "time-core",
+]
+
+[[package]]
+name = "timeline-view"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

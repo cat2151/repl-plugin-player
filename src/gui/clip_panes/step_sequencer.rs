@@ -2,15 +2,16 @@
 //! pane's track in step with it, turns the pane's keys and mouse into actions run as
 //! `repl.stepSequencer.do`, and draws the grid from the last timeline read.
 use super::super::{pane_inputs::PaneKey, Editor};
-use crate::{extension::STEP_SEQUENCER, timeline::projection::View};
+use crate::extension::STEP_SEQUENCER;
+use ::step_sequencer::pane_model::view;
 use eframe::egui;
-use model::view;
 use repl_extension_api::{step_sequencer as api, Frame};
 use serde_json::{json, Value};
 use std::cell::Cell;
+use timeline_view::projection::View;
 
+pub(crate) mod e2e;
 mod keys;
-pub(crate) mod model;
 pub(in crate::gui) use keys::focused;
 
 /// What a pane keeps between frames.
@@ -46,31 +47,6 @@ pub(in crate::gui) fn kept(key: &PaneKey) -> Option<view::Kept> {
 pub(in crate::gui) fn keep(key: &PaneKey, kept: &view::Kept) {
     if key.0 == STEP_SEQUENCER {
         view::keep(instance(key), kept);
-    }
-}
-
-fn action(action: &api::Action) -> Value {
-    let cell = |&(pitch, step): &(u8, usize)| json!({"pitch": pitch, "step": step});
-    match action {
-        api::Action::Click { pitch, step } => json!({"click": cell(&(*pitch, *step))}),
-        api::Action::Listen(pitch) => json!({ "listen": pitch }),
-        api::Action::Gesture(api::Gesture::Draw(points)) => {
-            json!({"draw": points.iter().map(cell).collect::<Vec<_>>()})
-        }
-        api::Action::Gesture(api::Gesture::Resize { pitch, step, to }) => {
-            json!({"resize": {"pitch": pitch, "step": step, "toStep": to}})
-        }
-        api::Action::Page { next: true } => json!("page-next"),
-        api::Action::Page { next: false } => json!("page-prev"),
-        api::Action::Boundary { end, delta } => {
-            let side = if *end { "b" } else { "a" };
-            let way = if *delta > 0 { "next" } else { "prev" };
-            json!(format!("{side}-{way}"))
-        }
-        api::Action::Loop => json!("loop"),
-        api::Action::Solo => json!("solo"),
-        api::Action::Rows(set) => json!({"rows": view::set_name(*set)}),
-        api::Action::Zoom(zoom) => json!({ "zoom": zoom }),
     }
 }
 
@@ -237,7 +213,7 @@ impl Editor {
         for action in actions.take() {
             match action {
                 api::Action::Zoom(zoom) => view::set_zoom(instance(&key), zoom),
-                action => self.step_call(&key, "do", &self::action(&action)),
+                action => self.step_call(&key, "do", &view::action(&action)),
             }
         }
         if selected.get() != previous {

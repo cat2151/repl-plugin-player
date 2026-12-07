@@ -1,5 +1,5 @@
 use super::*;
-use crate::timeline::projection::{self, Note};
+use timeline_view::projection::{self, Note};
 
 fn fixture() -> View {
     View {
@@ -47,7 +47,7 @@ fn fixture() -> View {
             numerator: 4,
             denominator: 4,
         }],
-        clock: crate::timeline::clock::Clock::new(&[], 120.0),
+        clock: timeline_view::clock::Clock::new(&[], 120.0),
     }
 }
 

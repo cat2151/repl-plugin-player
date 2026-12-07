@@ -10,7 +10,6 @@ use crate::{
     patch_reference::Source as PatchSource,
     resident_ipc::{NodeBrowser, NodePreset, Selected},
     resources::Source,
-    timeline::{projection::View, Snapshot},
 };
 use eframe::egui;
 use repl_extension_api::{
@@ -19,6 +18,7 @@ use repl_extension_api::{
 };
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use timeline_view::{projection::View, Snapshot};
 
 #[cfg(test)]
 mod draw_tests;

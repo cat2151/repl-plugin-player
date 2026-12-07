@@ -30,8 +30,9 @@ pub(super) fn check(
     }
     cell(harness, script, "trace the plugin input")?;
     press(harness, "e")?;
-    let auditioned =
-        |harness: &Harness| (harness.editor.pattern_song.audition.as_ref()).map(|a| a.pattern);
+    let auditioned = |harness: &Harness| {
+        (harness.editor.pattern_song.state.audition.as_ref()).map(|a| a.pattern)
+    };
     if auditioned(harness) != Some(first) {
         return Err(format!(
             "e auditioned {:?}, not {first}",
@@ -71,7 +72,7 @@ pub(super) fn check(
         return Err("f in the Pattern list left the Song without focus".into());
     }
     let placed = |harness: &Harness| {
-        let c = &harness.editor.pattern_song.collection;
+        let c = &harness.editor.pattern_song.state.collection;
         let lane = |id| c.lanes.iter().position(|l| l.id == id);
         (c.placements.iter())
             .map(|p| (lane(p.lane), p.measure, p.pattern))

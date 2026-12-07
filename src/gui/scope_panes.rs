@@ -6,11 +6,7 @@ use super::{
     signal_graph::observations::PreviewInput,
     Editor,
 };
-use crate::{
-    graph_scopes::Input as ScopeInput,
-    scope::Display,
-    timeline::projection::{array, View},
-};
+use crate::{graph_scopes::Input as ScopeInput, scope::Display};
 use eframe::egui;
 use repl_extension_api::{
     audio::{AudioPane, Direction, Endpoint, Lissajous, Source},
@@ -22,6 +18,7 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
+use timeline_view::projection::{array, View};
 
 mod bindings;
 mod comparisons;

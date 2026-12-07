@@ -1,14 +1,14 @@
 //! What the app does for each action the Pattern list and Song panes ask for.
-use super::{first_note, CONTAINER, STAGE};
+use super::{CONTAINER, STAGE};
 use crate::gui::Editor;
 use eframe::egui;
-use pattern_song::Error;
+use pattern_song::{first_note, Edit};
 use repl_extension_api::pattern_song as api;
 use serde_json::{json, Value};
 
 impl Editor {
     pub(super) fn pattern_song_action(&mut self, ctx: &egui::Context, action: api::Action) {
-        let collection = &mut self.pattern_song.collection;
+        let collection = &mut self.pattern_song.state.collection;
         match action {
             api::Action::Create { track_id } => {
                 let pattern = collection.create_pattern(&track_id);
@@ -26,13 +26,21 @@ impl Editor {
             } => {
                 // An overlapping drop places nothing.
                 let placed = collection.place(lane, measure, pattern);
-                if self.song_result(placed.map(|_| true), Edit::Place) {
+                if self
+                    .pattern_song
+                    .state
+                    .song_result(placed.map(|_| true), Edit::Place)
+                {
                     self.rewrite_song();
                 }
             }
             api::Action::Remove(placement) => {
                 let removed = collection.remove(placement);
-                if self.song_result(removed.map(|()| true), Edit::Remove) {
+                if self
+                    .pattern_song
+                    .state
+                    .song_result(removed.map(|()| true), Edit::Remove)
+                {
                     self.rewrite_song();
                 }
             }
@@ -48,13 +56,13 @@ impl Editor {
             } => {
                 // A move onto another placement, or where it is, moves nothing.
                 let moved = collection.move_placement(placement, lane, measure);
-                if self.song_result(moved, Edit::Move) {
+                if self.pattern_song.state.song_result(moved, Edit::Move) {
                     self.rewrite_song();
                 }
             }
             api::Action::DeletePattern(pattern) => {
                 if collection.delete_pattern(pattern).is_ok() {
-                    let audition = self.pattern_song.audition.as_ref();
+                    let audition = self.pattern_song.state.audition.as_ref();
                     if audition.is_some_and(|a| a.pattern == pattern) {
                         self.end_audition();
                     }
@@ -68,11 +76,11 @@ impl Editor {
                 }
             }
             api::Action::SetRepeat { a, b } => {
-                self.pattern_song.repeat = Some((a.max(1), b.max(a).max(1)));
+                self.pattern_song.state.repeat = Some((a.max(1), b.max(a).max(1)));
                 self.play_song(a);
             }
             api::Action::ClearRepeat => {
-                self.pattern_song.repeat = None;
+                self.pattern_song.state.repeat = None;
                 self.loop_whole_song();
             }
             api::Action::StopSong => {
@@ -92,13 +100,6 @@ impl Editor {
         }
     }
 
-    /// Keeps why a Song edit failed for the Song pane to show, or forgets it when one
-    /// succeeds. Whether the edit changed the Song.
-    fn song_result(&mut self, result: Result<bool, Error>, edit: Edit) -> bool {
-        self.pattern_song.error = result.as_ref().err().map(|&error| error_key(edit, error));
-        result == Ok(true)
-    }
-
     /// Calls the function `name` of `pattern-container.js` with `args`.
     fn eval_container(&mut self, name: &str, args: Value) {
         let result = (self.control.as_mut())
@@ -111,26 +112,6 @@ impl Editor {
             self.error(STAGE, error);
         }
         self.refresh_timeline();
-    }
-}
-
-/// A Song edit whose failure the Song pane shows.
-#[derive(Clone, Copy)]
-enum Edit {
-    Place,
-    Move,
-    Remove,
-}
-
-/// The locale key of why `edit` failed, worded as cat-smf-editor words it.
-fn error_key(edit: Edit, error: Error) -> &'static str {
-    match (edit, error) {
-        (Edit::Move, Error::Overlap) => "song_error_destination_used",
-        (_, Error::Overlap) => "song_error_overlap",
-        (_, Error::UnknownPattern) => "song_error_missing_pattern",
-        (_, Error::UnknownPlacement) => "song_error_missing_placement",
-        (Edit::Move, Error::UnknownLane) => "song_error_destination_lane",
-        (_, Error::UnknownLane | Error::InvalidMeasure) => "song_error_lane_or_measure",
     }
 }
 

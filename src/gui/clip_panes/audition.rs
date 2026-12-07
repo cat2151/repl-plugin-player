@@ -1,10 +1,11 @@
 //! Notes a pane asks to hear, sounded on its track's instrument until their length passes.
 use super::super::Editor;
-use crate::{resources::Source, timeline::projection::View};
+use crate::resources::Source;
 use eframe::egui;
 use repl_extension_api::clips::{NoteOn, Request};
 use serde_json::json;
 use std::time::{Duration, Instant};
+use timeline_view::projection::View;
 
 static AUDITION: Source = Source::new(
     "src/event-list-audition.js",

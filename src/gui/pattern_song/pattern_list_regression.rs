@@ -58,7 +58,7 @@ fn on_row(harness: &Harness, label: &str, button: &str) -> Option<Rect> {
 
 /// The pitches of the pattern's Note Ons.
 pub(super) fn pattern_notes(harness: &Harness, pattern: u64) -> Vec<u8> {
-    let collection = &harness.editor.pattern_song.collection;
+    let collection = &harness.editor.pattern_song.state.collection;
     let events = collection
         .pattern(pattern)
         .map_or(&[][..], |p| &p.events[..]);
@@ -91,7 +91,7 @@ pub(super) fn wait_pattern(
 }
 
 fn auditioning(harness: &Harness) -> Option<(u64, String)> {
-    let audition = harness.editor.pattern_song.audition.as_ref()?;
+    let audition = harness.editor.pattern_song.state.audition.as_ref()?;
     Some((audition.pattern, audition.clip_id.clone()))
 }
 
@@ -135,7 +135,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
         harness.settle(DEFAULT);
         let at = plus(harness, "Track 0").ok_or("No + on the row of Track 0")?;
         harness.click(at.center(), PointerButton::Primary);
-        let patterns = harness.editor.pattern_song.collection.patterns.len();
+        let patterns = harness.editor.pattern_song.state.collection.patterns.len();
         if patterns != made {
             return Err(format!(
                 "After {made} clicks on + there are {patterns} patterns"
@@ -143,7 +143,8 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
         }
         shows_the_audition(harness, script)?;
     }
-    let [first, second] = [0, 1].map(|i| harness.editor.pattern_song.collection.patterns[i].id);
+    let [first, second] =
+        [0, 1].map(|i| harness.editor.pattern_song.state.collection.patterns[i].id);
     if auditioning(harness).map(|a| a.0) != Some(second) {
         return Err("+ did not audition the pattern it made".into());
     }
@@ -267,7 +268,7 @@ fn empty_container(harness: &mut Harness, script: &Script) -> Result<Value, Stri
 
 /// The rows of the tracks `ids` drawn with `×`; none of them holds a pattern.
 fn crosses(harness: &Harness, ids: &[String]) -> Result<Vec<String>, String> {
-    let patterns = &harness.editor.pattern_song.collection.patterns;
+    let patterns = &harness.editor.pattern_song.state.collection.patterns;
     let mut shown = vec![];
     for (track, track_id) in ids.iter().enumerate() {
         let label = format!("Track {track}");
@@ -284,7 +285,7 @@ fn crosses(harness: &Harness, ids: &[String]) -> Result<Vec<String>, String> {
 
 /// Each placement of the Song as (lane, measure, pattern).
 fn song_placements(harness: &Harness) -> Vec<(u64, u32, u64)> {
-    let collection = &harness.editor.pattern_song.collection;
+    let collection = &harness.editor.pattern_song.state.collection;
     (collection.placements.iter())
         .map(|p| (p.lane, p.measure, p.pattern))
         .collect()
@@ -320,7 +321,7 @@ fn container(harness: &mut Harness, script: &Script, button: &str) -> Result<Val
     }
     cell(harness, script, "trace the plugin input")?;
     harness.click(at.center(), PointerButton::Primary);
-    let made = harness.editor.pattern_song.collection.patterns.last();
+    let made = harness.editor.pattern_song.state.collection.patterns.last();
     if made.is_none_or(|p| p.container != track_id) {
         return Err(format!("The + of {label} made no pattern on {track_id}"));
     }

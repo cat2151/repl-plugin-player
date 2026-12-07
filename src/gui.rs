@@ -116,8 +116,8 @@ struct Editor {
     log_path: PathBuf,
     last_observation: Instant,
     performance: performance::Performance,
-    timeline: Option<crate::timeline::Snapshot>,
-    projected: crate::timeline::snapshot::Projected,
+    timeline: Option<timeline_view::Snapshot>,
+    projected: timeline_view::snapshot::Projected,
     signal_graph: Option<repl_extension_api::signal_graph::Graph>,
     /// When `timeline` was read.
     timeline_at: Instant,

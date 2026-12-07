@@ -1,19 +1,11 @@
 mod audio;
-mod clock;
-mod events;
 mod lanes;
-mod notes;
 mod paint;
-mod plugin_names;
-pub(crate) mod projection;
 pub(crate) mod regression;
-mod sequence_clip;
-pub(crate) mod snapshot;
-
-pub use snapshot::Snapshot;
 
 use eframe::egui;
 use serde_json::{json, Value};
+use timeline_view::projection;
 
 const RECORDING_COLOR: egui::Color32 = egui::Color32::from_rgb(242, 73, 85);
 

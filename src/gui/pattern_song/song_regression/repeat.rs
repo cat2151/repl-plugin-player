@@ -32,7 +32,13 @@ pub(super) fn check(
     second: u64,
 ) -> Result<(), String> {
     let fourth = song_cell(harness, 1, 4)?;
-    let placed = harness.editor.pattern_song.collection.placements.len();
+    let placed = harness
+        .editor
+        .pattern_song
+        .state
+        .collection
+        .placements
+        .len();
     if drop_on(harness, second, fourth)? != placed + 1 {
         return Err("A drop on measure 4 of lane 1 placed nothing".into());
     }
@@ -100,7 +106,7 @@ fn number(harness: &Harness, measure: u32) -> Result<Pos2, String> {
 }
 
 fn expect_range(harness: &Harness, range: Option<(u32, u32)>) -> Result<(), String> {
-    let repeat = harness.editor.pattern_song.repeat;
+    let repeat = harness.editor.pattern_song.state.repeat;
     (repeat == range)
         .then_some(())
         .ok_or(format!("The Song repeats {repeat:?}, not {range:?}"))
