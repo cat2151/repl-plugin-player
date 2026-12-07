@@ -261,6 +261,13 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
             }
             return Ok(Value::Null);
         }
+        // Every project load calls it; without the GUI there are no panes to restore into.
+        if api == "patternSong.restore" {
+            if !registry.enabled {
+                return Ok(Value::Null);
+            }
+            return crate::gui::pattern_song::requests::restore(input);
+        }
         if !registry.enabled {
             let key = if api == "app.restart" {
                 "app_restart_gui_only"

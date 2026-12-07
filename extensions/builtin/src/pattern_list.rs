@@ -1,6 +1,8 @@
 //! Pattern list: one row per track with its patterns, each drawn with its notes in its
 //! track's color. `+` makes a pattern holding one C4 on the row's track; a click on a pattern
-//! auditions it, and a drag carries it to the Song pane. The buttons under the rows make
+//! auditions it, and a drag carries it to the Song pane. A row of Scenes follows the tracks';
+//! a click on a Scene loops it alone, and the keys move over the Scenes after the patterns.
+//! The buttons under the rows make
 //! containers: tracks holding an instrument; `×` removes an empty one.
 //! The looping pattern is drawn selected, and a line shows where the playhead is in each
 //! sounding pattern. A click on a pattern also gives the pane focus, where the keys audition
@@ -69,6 +71,7 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
                 }
             });
         }
+        scenes(ui, pane);
         ui.horizontal(|ui| {
             for (label, kind) in [
                 ("+ Init Saw", ContainerKind::InitSaw),
@@ -82,10 +85,40 @@ pub fn show(ui: &mut egui::Ui, frame: &Frame) {
     });
 }
 
+/// The row of the Scenes, while there is one: a click on a Scene loops it alone.
+fn scenes(ui: &mut egui::Ui, pane: &PatternSongPane) {
+    if pane.scenes.is_empty() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Scene");
+        for scene in pane.scenes {
+            let selected = pane.auditioning_scene == Some(scene.id);
+            let size = crate::pattern_card::MEASURE * egui::vec2(scene.measures.max(1) as f32, 1.0);
+            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+            crate::pattern_card::paint_scene(ui, rect, &scene.name, selected);
+            if let Some(at) = scene.playing {
+                playing_line(ui, rect.left() + at * rect.width(), rect.y_range());
+            }
+            if response.clicked() {
+                push(pane, Action::AuditionScene(scene.id));
+                ui.memory_mut(|memory| memory.request_focus(pane.focus));
+            }
+        }
+    });
+}
+
+/// A card `next` and `prev` move over.
+#[derive(Clone, Copy, PartialEq)]
+enum Card {
+    Pattern(u64),
+    Scene(u64),
+}
+
 /// Keeps the pane's focus alive and sends the actions of this frame's keys: `next` and `prev`
-/// audition the pattern after or before the looping one in the order drawn, the first while
-/// none loops, and stop at the ends; `song` gives the Song focus. While the pane has focus,
-/// the vertical arrow keys stay with it.
+/// audition the pattern or Scene after or before the looping one in the order drawn, the
+/// first while none loops, and stop at the ends; `song` gives the Song focus. While the pane
+/// has focus, the vertical arrow keys stay with it.
 fn keys(ui: &mut egui::Ui, pane: &PatternSongPane) {
     ui.interact(ui.max_rect(), pane.focus, egui::Sense::FOCUSABLE);
     if ui.memory(|memory| memory.has_focus(pane.focus)) {
@@ -95,14 +128,14 @@ fn keys(ui: &mut egui::Ui, pane: &PatternSongPane) {
         };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(pane.focus, filter));
     }
-    let drawn: Vec<u64> = (pane.tracks.iter())
+    let drawn: Vec<Card> = (pane.tracks.iter())
         .flat_map(|t| (pane.patterns.iter()).filter(move |p| p.track_id == t.track_id))
-        .map(|p| p.id)
+        .map(|p| Card::Pattern(p.id))
+        .chain(pane.scenes.iter().map(|s| Card::Scene(s.id)))
         .collect();
     let last = drawn.len().saturating_sub(1);
-    let mut at = pane
-        .auditioning
-        .and_then(|a| drawn.iter().position(|&id| id == a));
+    let looping = (pane.auditioning.map(Card::Pattern)).or(pane.auditioning_scene.map(Card::Scene));
+    let mut at = looping.and_then(|a| drawn.iter().position(|&card| card == a));
     for key in pane.keys {
         let to = match (*key, at) {
             ("song", _) => {
@@ -115,7 +148,11 @@ fn keys(ui: &mut egui::Ui, pane: &PatternSongPane) {
             _ => continue,
         };
         if at != Some(to) {
-            push(pane, Action::Audition(drawn[to]));
+            let action = match drawn[to] {
+                Card::Pattern(id) => Action::Audition(id),
+                Card::Scene(id) => Action::AuditionScene(id),
+            };
+            push(pane, action);
             at = Some(to);
         }
     }

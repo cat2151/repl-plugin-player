@@ -17,3 +17,5 @@
 - アルペジエーターの窓をタブとして本体に入れると、スクロールしても `Type` の行が見えないことがある（E2E `arpeggiator-pane` が落ちる。手での症状は確かめていない）
 - app を閉じても mascot の描画窓（mascot-render-server）が残るかもしれない（人間が手早く確認した範囲では再現しなかった）
 - VOICEVOX pane の歌手一覧で、mascot の PSD がある歌手が先頭に並ばないことがあるかもしれない（人間が手早く確認した範囲では再現しなかった）
+- cat-smf-editor で Scene の長さを超えて pattern を置いた曲の uapmdz を開くと、Pattern list と Song が復元されずに`Overlaps another placement on the lane` のエラーで読込が失敗するかもしれない（確かめていない）
+- project を開くたびに全 track の MIDI clip の中身を読むので、clip の多い project を開くと一瞬止まるかもしれない（確かめていない）

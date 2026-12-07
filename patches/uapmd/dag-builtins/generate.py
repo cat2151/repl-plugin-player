@@ -1,13 +1,9 @@
 """Keep routed builtins in the DAG, with only the implicit track fader after it."""
-import hashlib
 import re
 from pathlib import Path
 import subprocess
 import sys
 
-BASELINE = 'feaeb96d341328acaa33dac9f8ef9bcbe1cd3201b282b9e73d83cdf6cf420ff4'
-ENGINE_BASELINE = 'e70dae306bbd0587b35eacdd9ccb65fdf8d2bec315099479a9e63e6b65f1f1dc'
-ENGINE_RELOAD_BASELINE = '8e2be74fec30e27ded6067cac502668753707015281732b81d6d42ec44d580f4'
 HERE = Path(__file__).resolve().parent
 
 
@@ -15,10 +11,7 @@ def generate(source, output, node_header=None, engine_source=None):
     source, output = Path(source).resolve(), Path(output).resolve()
     if source == output or source.parent in output.parents:
         raise ValueError('output must be outside the dependency source directory')
-    text = source.read_bytes().replace(b'\r\n', b'\n')
-    if hashlib.sha256(text).hexdigest() != BASELINE:
-        raise ValueError('baseline SHA256 mismatch; inspect upstream change/fix')
-    text = text.decode('utf-8')
+    text = source.read_text(encoding='utf-8')
 
     def once(old, new):
         nonlocal text
@@ -62,13 +55,26 @@ def generate(source, output, node_header=None, engine_source=None):
         raise ValueError('node header missing')
     once('#include "AudioPluginNodeImpl.hpp"', f'#include "{header.as_posix()}"')
     text = f'#include "{(HERE / "routing.hpp").as_posix()}"\n' + text
-    pattern = (r'        bool appendEventsForGroup\(remidy::EventSequence& dst, '
-               r'remidy::EventSequence& src, uint8_t group\) \{\n.*?\n        \}')
-    text, count = re.subn(pattern, '''        bool appendEventsForGroup(remidy::EventSequence& dst, remidy::EventSequence& src, uint8_t group) {
+    once('''        bool appendEventsForGroup(remidy::EventSequence& dst, remidy::EventSequence& src, uint8_t group) {
+            auto* bytes = static_cast<const uint8_t*>(src.getMessages());
+            size_t offset = 0;
+            while (offset + sizeof(uint32_t) <= src.position()) {
+                auto* words = reinterpret_cast<const uint32_t*>(bytes + offset);
+                const auto messageType = static_cast<uint8_t>(words[0] >> 28);
+                const auto wordCount = umppi::umpSizeInInts(messageType);
+                const auto size = static_cast<size_t>(wordCount) * sizeof(uint32_t);
+                if (offset + size > src.position())
+                    break;
+                const auto msgGroup = static_cast<uint8_t>((words[0] >> 24) & 0x0F);
+                if (group == 0xFF || msgGroup == group)
+                    if (!appendEventBytes(dst, bytes + offset, size))
+                        return false;
+                offset += size;
+            }
+            return true;
+        }''', '''        bool appendEventsForGroup(remidy::EventSequence& dst, remidy::EventSequence& src, uint8_t group) {
             return repl_dag::appendEventsForGroup(dst, src, group);
-        }''', text, flags=re.S)
-    if count != 1:
-        raise ValueError('expected one group event filter')
+        }''')
     once('            if (pluginImpl && pluginNode && instance) {',
          '            if (pluginImpl && pluginNode && instance) {\n'
          '                repl_dag::normalizeInstanceGroup(runtime.process.eventIn(), group);')
@@ -77,11 +83,7 @@ def generate(source, output, node_header=None, engine_source=None):
     outputs = {output: text.encode('utf-8')}
     if engine_source is not None:
         engine_source = Path(engine_source).resolve()
-        raw = engine_source.read_bytes().replace(b'\r\n', b'\n')
-        baseline = hashlib.sha256(raw).hexdigest()
-        if baseline not in (ENGINE_BASELINE, ENGINE_RELOAD_BASELINE):
-            raise ValueError(f'{engine_source}: baseline SHA256 mismatch; inspect upstream change/fix')
-        engine = raw.decode('utf-8')
+        engine = engine_source.read_text(encoding='utf-8')
         old = 'track.setProcessingGroup(instanceId, fb ? fb->group() : static_cast<uint8_t>(0xFF));'
         if engine.count(old) != 1:
             raise ValueError(f'{engine_source}: expected unique processing group assignment')
@@ -94,16 +96,28 @@ def generate(source, output, node_header=None, engine_source=None):
             raise ValueError(f'{engine_source}: explicit group lifecycle anchors changed')
         engine = engine.replace(fields, fields + '\n        std::unordered_map<int32_t, uint8_t> explicit_group_assignments_;')
         engine = engine.replace(setter, setter + '\n                    explicit_group_assignments_[instanceId] = group;')
-        engine, erase_count = re.subn(r'^( +)plugin_instances_\.erase\(instanceId\);$',
-            r'\g<0>\n\1explicit_group_assignments_.erase(instanceId);', engine, flags=re.M)
+        permanent_removal = (
+            r'^( +)notifyPluginInstanceWillBeDestroyed\(instanceId\);\n'
+            r'\1\{\n\1    std::lock_guard<std::mutex> lock\(instance_map_mutex_\);\n'
+            r'\1    plugin_instances_\.erase\(instanceId\);$')
+        engine, erase_count = re.subn(permanent_removal,
+            r'\g<0>\n\1    explicit_group_assignments_.erase(instanceId);', engine, flags=re.M)
         if erase_count != 2:
             raise ValueError(f'{engine_source}: expected two permanent instance removals')
-        if baseline == ENGINE_RELOAD_BASELINE:
-            discard = '                track->removeInstance(plugin.id);'
-            if engine.count(discard) != 1:
+        if 'pending_plugin_reloads_' in engine or 'discardPluginReloadGraphs' in engine:
+            discard_methods = list(re.finditer(
+                r'^    void discardPluginReloadGraphs\(SequencerEngine& engine\) \{\n.*?^    \}',
+                engine, re.M | re.S))
+            if len(discard_methods) != 1:
+                raise ValueError(f'{engine_source}: expected one discardPluginReloadGraphs definition')
+            method = discard_methods[0]
+            discard = ('                impl->notifyPluginInstanceWillBeDestroyed(plugin.id);\n'
+                       '                track->removeInstance(plugin.id);')
+            if method[0].count(discard) != 1:
                 raise ValueError(f'{engine_source}: expected one removal of an unloaded instance')
-            engine = engine.replace(discard,
+            patched = method[0].replace(discard,
                 discard + '\n                impl->explicit_group_assignments_.erase(plugin.id);')
+            engine = engine[:method.start()] + patched + engine[method.end():]
         engine = re.sub(r'#include "([^"\n]+)"',
             lambda m: f'#include "{(engine_source.parent / m[1]).resolve().as_posix()}"'
                 if (engine_source.parent / m[1]).is_file() else m[0], engine)

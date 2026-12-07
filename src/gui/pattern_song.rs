@@ -14,6 +14,7 @@ pub(crate) mod pattern_list_regression;
 pub(crate) mod requests;
 mod song;
 pub(crate) mod song_regression;
+pub(crate) mod source_regression;
 
 use super::Editor;
 use crate::resources::Source;
@@ -61,6 +62,7 @@ impl PatternSong {
 impl Editor {
     /// The cell's `repl.patternSong.*` requests, once a frame.
     pub(super) fn take_pattern_song_requests(&mut self) {
+        self.restore_requested_pattern_song();
         self.replace_requested_pattern_song();
         if requests::take_play() {
             self.play_song(1);
@@ -149,6 +151,7 @@ impl Editor {
         let state = &self.pattern_song.state;
         let collection = &state.collection;
         let patterns = pattern_song::pattern_entries(collection, &playing);
+        let scenes = pattern_song::scene_entries(collection, &playing);
         let lanes = pattern_song::lane_entries(collection);
         let placements = pattern_song::placement_entries(collection);
         let track_ids: Vec<&str> = tracks.iter().map(|t| t.track_id.as_str()).collect();
@@ -164,6 +167,8 @@ impl Editor {
                 removable: &removable,
                 patterns: &patterns,
                 auditioning: state.audition.as_ref().map(|a| a.pattern),
+                scenes: &scenes,
+                auditioning_scene: state.song.as_ref().and_then(|s| s.scene),
                 lanes: &lanes,
                 placements: &placements,
                 playing_at: playing.measure,

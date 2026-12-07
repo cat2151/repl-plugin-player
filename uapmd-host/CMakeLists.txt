@@ -11,10 +11,6 @@ if(MSVC)
     add_compile_options(/utf-8 /EHsc)
     add_compile_definitions(NOMINMAX)
 endif()
-# Keep dependency acquisition and UAPMD's generated dependency patches local.
-include(FetchContent)
-FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb
-    GIT_TAG 2c980bb59875b0d32144a71867fbdebb2f77cd20)
 include("${UAPMD_DIR}/source/cmake/CPM.cmake")
 # UAPMD configures its GUI shell even though this app links only its model.
 # Reuse its already patched local shell dependency on reconfigure. Verify the

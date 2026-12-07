@@ -74,6 +74,8 @@ fn draw(name: &str, at: Option<f32>, auditioning: Option<u64>) -> Vec<Shape> {
                     removable: &[],
                     patterns: &patterns,
                     auditioning,
+                    scenes: &[],
+                    auditioning_scene: None,
                     lanes: &lanes,
                     placements: &placements,
                     playing_at: at,

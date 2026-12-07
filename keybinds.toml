@@ -134,7 +134,7 @@ song_edit = "E"
 song_candidates = "Escape"
 
 # In the Pattern list pane while it has focus. Next and previous audition the
-# pattern beside the looping one, in the order drawn.
+# pattern or Scene beside the looping one, in the order drawn.
 [pattern_list]
 pattern_list_next = ["J", "ArrowDown"]
 pattern_list_prev = ["K", "ArrowUp"]

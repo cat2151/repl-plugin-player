@@ -1,6 +1,7 @@
 //! The Song on the timeline: one clip per placement, written at the timeline's tempo. Only
 //! the clips written here are removed when the Song is written again. An edit of one clip
-//! goes into its pattern and the other clips of that pattern (ADR 0065).
+//! goes into its pattern and the other clips of that pattern (ADR 0065). A Scene is written in
+//! the Song's place the same way, one clip per cell, and loops whole.
 use super::super::Editor;
 use crate::resources::Source;
 use serde_json::json;
@@ -20,11 +21,29 @@ impl Editor {
         self.refresh_timeline();
     }
 
-    /// Writes the Song again when it is on the timeline, after a placement changed.
+    /// Writes the Scene in place of the audition and the Song, and loops it from its start.
+    pub(super) fn play_scene(&mut self, scene: u64) {
+        // The audition's last edits reach its pattern before its clip goes.
+        self.refresh_timeline();
+        self.write_scene(scene, Some(0));
+        self.refresh_timeline();
+    }
+
+    /// Writes the Song or the Scene again when it is on the timeline, after a placement or a
+    /// pattern changed.
     pub(super) fn rewrite_song(&mut self) {
         if self.pattern_song.state.song.is_some() {
-            self.write_song(None);
+            self.write_again();
             self.refresh_timeline();
+        }
+    }
+
+    /// Writes again what is on the timeline: the Scene it holds, or the Song. Editing the Song
+    /// does not put the Song in place of a Scene.
+    fn write_again(&mut self) {
+        match self.pattern_song.state.song.as_ref().and_then(|s| s.scene) {
+            Some(scene) => self.write_scene(scene, None),
+            None => self.write_song(None),
         }
     }
 
@@ -53,14 +72,32 @@ impl Editor {
         }
     }
 
-    /// Writes the Song again when the tempo moved since it was written; called after a read.
+    /// Takes the patterns and Song restored from a project just loaded. Unlike `replace`, no
+    /// clip is removed (the load replaced the timeline) and no pattern is auditioned: the
+    /// project's clips stay until the first audition or `▶`, so a project opened and saved
+    /// unchanged keeps the clips its bundled SMF was checked against.
+    pub(super) fn restore_requested_pattern_song(&mut self) {
+        let Some((collection, exported)) = super::requests::take_restored() else {
+            return;
+        };
+        let state = &mut self.pattern_song.state;
+        state.repeat = None;
+        state.song = None;
+        state.audition = None;
+        state.collection = collection;
+        state.exported = exported;
+        self.refresh_timeline();
+    }
+
+    /// Writes the Song or the Scene again when the tempo moved since it was written; called
+    /// after a read.
     pub(super) fn follow_song_tempo(&mut self) {
         let (Some(song), Some((tempo, _))) = (&self.pattern_song.state.song, self.tempo_and_rate())
         else {
             return;
         };
         if song.tempo != tempo {
-            self.write_song(None);
+            self.write_again();
         }
     }
 
@@ -72,15 +109,15 @@ impl Editor {
         ))
     }
 
-    /// Loops the whole Song in place of its repeated measures, while it is on the timeline;
-    /// its clips stay as they are, and it plays on where it is.
+    /// Loops the whole Song in place of its repeated measures, or the whole Scene, while it is
+    /// on the timeline; its clips stay as they are, and it plays on where it is.
     pub(super) fn loop_whole_song(&mut self) {
-        let (Some(_), Some((tempo, rate))) = (&self.pattern_song.state.song, self.tempo_and_rate())
-        else {
+        let (Some((start, end)), Some((tempo, rate))) = (
+            self.pattern_song.state.written_loop(),
+            self.tempo_and_rate(),
+        ) else {
             return;
         };
-        let state = &self.pattern_song.state;
-        let (start, end) = state.loop_ticks(&state.collection.render());
         let seconds = |ticks| pattern_song::samples(ticks, tempo, rate) as f64 / rate;
         let range = (end > start).then(|| (seconds(start), seconds(end)));
         self.set_loop(range, STAGE);
@@ -95,12 +132,36 @@ impl Editor {
         let state = &self.pattern_song.state;
         let rendered = state.collection.render();
         let args = state.song_args(&rendered, play, tempo, rate);
-        let result = self.eval_with_remove(&WRITE, &args, STAGE);
+        self.write(&args, &rendered, tempo, None);
+    }
+
+    /// Writes the Scene `scene`, and plays it from `play`, a tick of the Scene, when given.
+    fn write_scene(&mut self, scene: u64, play: Option<u64>) {
+        let Some((tempo, rate)) = self.tempo_and_rate() else {
+            self.error(STAGE, "No tempo in the timeline".into());
+            return;
+        };
+        let state = &self.pattern_song.state;
+        let rendered = state.collection.render_scene(scene);
+        if let Some(args) = state.scene_args(scene, &rendered, play, tempo, rate) {
+            self.write(&args, &rendered, tempo, Some(scene));
+        }
+    }
+
+    /// Runs `song-write.js` with `args`, the clips of `rendered`, and keeps the clips it made.
+    fn write(
+        &mut self,
+        args: &serde_json::Value,
+        rendered: &[pattern_song::Rendered],
+        tempo: f64,
+        scene: Option<u64>,
+    ) {
+        let result = self.eval_with_remove(&WRITE, args, STAGE);
         let written = result.and_then(|output| {
             serde_json::from_str::<Vec<String>>(&output).map_err(|e| format!("{e}: {output}"))
         });
         match written {
-            Ok(clip_ids) => (self.pattern_song.state).wrote_song(clip_ids, &rendered, tempo),
+            Ok(clip_ids) => (self.pattern_song.state).wrote_song(clip_ids, rendered, tempo, scene),
             Err(error) => self.error(STAGE, error),
         }
     }

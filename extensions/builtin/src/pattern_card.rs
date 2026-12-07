@@ -1,6 +1,7 @@
 //! A pattern drawn as cat-smf-editor draws one: its track's color as the ground, its notes in
 //! that color with the lowest and highest at the bottom and top, and its name on a tag.
-//! The Pattern list draws a card with [`paint`]; the Song frames a placement with the parts.
+//! The Pattern list draws a card with [`paint`], and a Scene's with [`paint_scene`]; the Song
+//! frames a placement with the parts.
 use eframe::egui::{self, Color32, Painter, Rect};
 use repl_extension_api::{clips::Track, pattern_song::PatternEntry};
 
@@ -38,18 +39,41 @@ pub fn paint(
     (first, end): (u32, u32),
     selected: bool,
 ) {
-    let v = ui.visuals();
-    let frame = if selected {
-        egui::Stroke::new(2.0, v.selection.stroke.color)
-    } else {
-        egui::Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)
-    };
     let painter = ui.painter_at(rect);
     let fill = ground(ui, tracks, pattern);
-    painter.rect(rect, 3.0, fill, frame, egui::StrokeKind::Inside);
+    painter.rect(
+        rect,
+        3.0,
+        fill,
+        frame(ui, selected),
+        egui::StrokeKind::Inside,
+    );
     measure_notes(ui, &painter, rect, tracks, pattern, (first, end));
     if first == 0 {
         name_tag(ui, &painter, rect, &pattern.name);
+    }
+}
+
+/// A Scene in `rect`, framed as a pattern is: its name on the ground of no track.
+pub fn paint_scene(ui: &egui::Ui, rect: Rect, name: &str, selected: bool) {
+    let painter = ui.painter_at(rect);
+    let fill = ui.visuals().faint_bg_color;
+    painter.rect(
+        rect,
+        3.0,
+        fill,
+        frame(ui, selected),
+        egui::StrokeKind::Inside,
+    );
+    name_tag(ui, &painter, rect, name);
+}
+
+fn frame(ui: &egui::Ui, selected: bool) -> egui::Stroke {
+    let v = ui.visuals();
+    if selected {
+        egui::Stroke::new(2.0, v.selection.stroke.color)
+    } else {
+        egui::Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color)
     }
 }
 

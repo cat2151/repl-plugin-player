@@ -4,7 +4,7 @@
 //! JSON, and the app runs it and reports the clips it made.
 use crate::{
     clip_events, clip_json, error_key, from_clip, playing, samples, Collection, Edit, Error,
-    Playing, Rendered, MEASURE_TICKS,
+    Playing, Rendered, Sounding, MEASURE_TICKS,
 };
 use serde_json::{json, Value};
 use std::{collections::HashMap, sync::Arc};
@@ -22,6 +22,9 @@ pub struct State {
     pub error: Option<&'static str>,
     /// The one-based measures the Song repeats, both included, in place of the whole Song.
     pub repeat: Option<(u32, u32)>,
+    /// The clips of a loaded project the patterns were restored from. They sound what the
+    /// Song sounds, so the first audition or Song written takes them off the timeline.
+    pub exported: Vec<String>,
 }
 
 impl Default for State {
@@ -35,6 +38,7 @@ impl Default for State {
             song: None,
             error: None,
             repeat: None,
+            exported: Vec::new(),
         }
     }
 }
@@ -47,10 +51,12 @@ pub struct Audition {
     seen: Option<Arc<ClipData>>,
 }
 
-/// The Song's clips on the timeline and the tempo they were written at.
+/// The Song's clips on the timeline, or a Scene's, and the tempo they were written at.
 pub struct Written {
     pub clips: Vec<SongClip>,
     pub tempo: f64,
+    /// The Scene the clips are of; `None` for the Song.
+    pub scene: Option<u64>,
 }
 
 /// The clip of one placement of `pattern`.
@@ -64,8 +70,21 @@ pub struct SongClip {
 impl State {
     /// What sounds at the timeline's `tick`.
     pub fn playing(&self, tick: u64) -> Playing {
-        let auditioning = self.audition.as_ref().map(|a| a.pattern);
-        playing(&self.collection, auditioning, self.song.is_some(), tick)
+        playing(&self.collection, self.sounding(), tick)
+    }
+
+    pub fn sounding(&self) -> Sounding {
+        match (&self.audition, &self.song) {
+            (Some(audition), _) => Sounding::Audition(audition.pattern),
+            (
+                None,
+                Some(Written {
+                    scene: Some(id), ..
+                }),
+            ) => Sounding::Scene(*id),
+            (None, Some(_)) => Sounding::Song,
+            (None, None) => Sounding::Nothing,
+        }
     }
 
     /// Takes the audition clip's events back into its pattern when `clips` changed them.
@@ -151,6 +170,7 @@ impl State {
         let remove: Vec<&str> = (self.audition.iter())
             .map(|a| a.clip_id.as_str())
             .chain(song.map(|c| c.id.as_str()))
+            .chain(self.exported.iter().map(String::as_str))
             .collect();
         Some(
             json!({"trackId": p.container, "events": events, "ticks": p.length(),
@@ -166,6 +186,7 @@ impl State {
             seen: None,
         });
         self.song = None;
+        self.exported.clear();
     }
 
     /// The ticks the Song loops: its repeated measures, or the whole of `rendered`.
@@ -181,11 +202,44 @@ impl State {
         (0, end)
     }
 
+    /// The ticks the Song or the Scene on the timeline loops: a Scene the whole of it.
+    pub fn written_loop(&self) -> Option<(u64, u64)> {
+        match self.song.as_ref()?.scene {
+            Some(id) => Some((0, self.collection.scene(id)?.length())),
+            None => Some(self.loop_ticks(&self.collection.render())),
+        }
+    }
+
     /// `song-write.js`'s args to write `rendered` at `tempo` and `rate` in place of the
     /// audition and the Song clips, and play it from `play`, a tick of the Song, when given.
     pub fn song_args(
         &self,
         rendered: &[Rendered],
+        play: Option<u64>,
+        tempo: f64,
+        rate: f64,
+    ) -> Value {
+        self.write_args(rendered, self.loop_ticks(rendered), play, tempo, rate)
+    }
+
+    /// `song-write.js`'s args to write the Scene `rendered` from, as [`State::song_args`] does
+    /// the Song's, looping the whole Scene; `None` for an unknown Scene.
+    pub fn scene_args(
+        &self,
+        scene: u64,
+        rendered: &[Rendered],
+        play: Option<u64>,
+        tempo: f64,
+        rate: f64,
+    ) -> Option<Value> {
+        let length = self.collection.scene(scene)?.length();
+        Some(self.write_args(rendered, (0, length), play, tempo, rate))
+    }
+
+    fn write_args(
+        &self,
+        rendered: &[Rendered],
+        (start, end): (u64, u64),
         play: Option<u64>,
         tempo: f64,
         rate: f64,
@@ -198,10 +252,10 @@ impl State {
                     "durationSamples": samples(r.length_ticks), "events": events})
             })
             .collect();
-        let (start, end) = self.loop_ticks(rendered);
         let remove: Vec<&str> = (self.song.iter().flat_map(|s| &s.clips))
             .map(|c| &c.id)
             .chain(self.audition.iter().map(|a| &a.clip_id))
+            .chain(&self.exported)
             .map(String::as_str)
             .collect();
         let play = play.map(|tick| samples(tick) as f64 / rate);
@@ -209,9 +263,15 @@ impl State {
             "loop": [samples(start), samples(end)], "play": play})
     }
 
-    /// The Song is on the timeline as `clip_ids`, one per clip of `rendered`, at `tempo`; the
-    /// audition is gone.
-    pub fn wrote_song(&mut self, clip_ids: Vec<String>, rendered: &[Rendered], tempo: f64) {
+    /// The Song, or the Scene `scene`, is on the timeline as `clip_ids`, one per clip of
+    /// `rendered`, at `tempo`; the audition is gone.
+    pub fn wrote_song(
+        &mut self,
+        clip_ids: Vec<String>,
+        rendered: &[Rendered],
+        tempo: f64,
+        scene: Option<u64>,
+    ) {
         let clips = (clip_ids.into_iter().zip(rendered))
             .map(|(id, r)| SongClip {
                 id,
@@ -219,8 +279,13 @@ impl State {
                 seen: None,
             })
             .collect();
-        self.song = Some(Written { clips, tempo });
+        self.song = Some(Written {
+            clips,
+            tempo,
+            scene,
+        });
         self.audition = None;
+        self.exported.clear();
     }
 
     /// Keeps why a Song edit failed for the Song pane to show, or forgets it when one

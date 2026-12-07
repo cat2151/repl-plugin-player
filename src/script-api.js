@@ -192,6 +192,48 @@ repl.audio = {
         }
     };
 })();
+const __replRestoreSingingTask = 'Restore project singing';
+function __replRestoreProjectSinging(source) {
+    if (source.status !== 'current' || !source.singers.length) return;
+    const project = repl.project.loads;
+    const voicevox = include('builtin/lib/voicevox.js');
+    const tracks = include('builtin/lib/tracks.js');
+    const sampleRate = uapmd.sequencer.getSampleRate();
+    // Frame timing and query speaker follow cat-smf-editor's playback score.
+    const padding = 15;
+    const samples = frame => Math.round((frame - padding) * 256 * sampleRate / 24000);
+    let index = 0;
+    function schedule() {
+        if (project !== repl.project.loads || index >= source.singers.length) return;
+        repl.tasks.every(__replRestoreSingingTask, 25, () => {
+            repl.tasks.cancel(__replRestoreSingingTask);
+            if (project !== repl.project.loads) return;
+            const track = source.source_track_count + index;
+            const {notes, character, style} = source.singers[index++];
+            let frame = 0;
+            let leadFrames, endFrame;
+            for (const note of notes) {
+                if (note.key != null) {
+                    leadFrames ??= frame;
+                    endFrame = frame + note.frame_length;
+                }
+                frame += note.frame_length;
+            }
+            if (leadFrames === undefined) {
+                schedule();
+                return;
+            }
+            const positionSamples = samples(leadFrames);
+            const durationSamples = samples(endFrame) - positionSamples;
+            const trackId = tracks.ensure(track);
+            if (project !== repl.project.loads) return;
+            voicevox.place(notes, {trackId, positionSamples, durationSamples, leadFrames,
+                querySpeaker:6000, character, style, done:schedule});
+        });
+    }
+    schedule();
+}
+
 // UAPMD archive with MIDI and plugin states. Recordings reference external WAVs.
 repl.project = {
     directory: function() { return __replCall('projectsDirectory', {}); },
@@ -200,13 +242,33 @@ repl.project = {
         const patches = Object.fromEntries([...__replSignalPatches]
             .filter(([instance, patch]) => patch.selection && !__replSignalPresetJobs.has(instance))
             .map(([instance, patch]) => [instance, patch.selection]));
-        return __replCall('project.saveArchive', {filepath, patches});
+        const saved = __replCall('project.saveArchive', {filepath, patches});
+        repl.project.archive = filepath;
+        return saved;
+    },
+    // The archive last loaded or saved; '' before either.
+    archive: '',
+    // {status: 'none' | 'current' | 'stale', smf_sha256?, song?, song_error?}: the editing
+    // SMF that cat-smf-editor bundled in `archive`, checked against the timeline's MIDI clips;
+    // `song` is its patterns and Song for `repl.patternSong.restore`.
+    catSmfEditorSource: function() {
+        const tracks = uapmd.sequencer.getTrackInfos();
+        const clips = tracks.flatMap((track, index) =>
+            uapmd.timeline.getClips(track.trackId).filter(clip => clip.clipType === 'midi').map(clip => {
+                const midi = uapmd.timeline.getClipUmpEvents(clip.clipId);
+                return {track:index, position_samples:Math.round(clip.positionSamples),
+                    tick_resolution:midi.tickResolution,
+                    events:midi.events.map(event => [event.tick, ...event.words])};
+            }));
+        return __replCall('project.catSmfEditorSource', {filepath:repl.project.archive, clips,
+            tracks:tracks.map(track => track.trackId)});
     },
     // How many loads were started; the panes take their inputs from their places after one.
     loads: 0,
     // Returns after UAPMD has restored the timeline and plugin states.
     load: function(filepath) {
         repl.project.loads++;
+        repl.tasks.cancel(__replRestoreSingingTask);
         globalThis.performancePadSession?.();
         include('builtin/lib/evolve-mode.js').end();
         repl.sequence.clear();
@@ -217,6 +279,7 @@ repl.project = {
         const previousNode = previousTrack
             && previousTrack.nodes.find(node => node.instanceId === previousId);
         const loaded = __replCall('project.load', {filepath:filepath});
+        repl.project.archive = filepath;
         for (const instance of __replSignalPresetJobs.keys()) __replCancelSignalPreset(instance);
         __replSignalPatches.clear();
         for (const [instance, patch] of Object.entries(loaded.patches || {})) {
@@ -235,6 +298,10 @@ repl.project = {
                 target = plugins.instrumentOn(track);
         }
         repl.scope.setTarget(target);
+        // After the timeline and plugins are restored, so a stale source leaves them.
+        const source = repl.project.catSmfEditorSource();
+        repl.patternSong.restore(source);
+        __replRestoreProjectSinging(source);
         return loaded.path;
     }
 };
@@ -402,6 +469,15 @@ repl.patchBrowser = {
 // pattern and lane as indexes (lane 0 by default) and measure from 1.
 repl.patternSong = {
     replace(song) { __replCall('patternSong.replace', song); },
+    // The patterns and Song of `repl.project.catSmfEditorSource()`, in place of the ones
+    // before, the project's MIDI clips staying until the first audition or ▶. A stale source
+    // empties them and throws. Without the GUI it does nothing.
+    restore(source) {
+        const clipIds = uapmd.sequencer.getTrackInfos().flatMap(track =>
+            uapmd.timeline.getClips(track.trackId).filter(clip => clip.clipType === 'midi')
+                .map(clip => clip.clipId));
+        __replCall('patternSong.restore', {source, clipIds});
+    },
     // The Song pane's ▶ at the GUI's next frame, after a replace in the same cell.
     play() { __replCall('patternSong.play', {}); }
 };

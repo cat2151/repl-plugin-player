@@ -114,6 +114,8 @@ impl Song {
                         removable: &[],
                         patterns: &patterns,
                         auditioning: self.auditioning,
+                        scenes: &[],
+                        auditioning_scene: None,
                         lanes: &lanes,
                         placements: &placements,
                         playing_at: None,

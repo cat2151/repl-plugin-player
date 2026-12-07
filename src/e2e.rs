@@ -35,6 +35,7 @@ fn rust_case(case: &str) -> bool {
         "step-sequencer-pane",
         "pattern-list",
         "song",
+        "cat-smf-editor-source",
         "song-wav",
         "timeline-refresh",
         "mascot-pane",
@@ -120,6 +121,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "step-sequencer-pane"
             | "pattern-list"
             | "song"
+            | "cat-smf-editor-source"
             | "song-wav"
             | "timeline-refresh"
             | "mascot-pane"
@@ -144,6 +146,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "step-sequencer-pane"
             | "pattern-list"
             | "song"
+            | "cat-smf-editor-source"
             | "song-wav"
             | "timeline-refresh"
             | "mascot-pane"
@@ -167,6 +170,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             "step-sequencer-pane" => crate::gui::clip_panes::step_sequencer_regression::run,
             "pattern-list" => crate::gui::pattern_song::pattern_list_regression::run,
             "song" => crate::gui::pattern_song::song_regression::run,
+            "cat-smf-editor-source" => crate::gui::pattern_song::source_regression::run,
             "song-wav" => crate::gui::dock::gui_cells::run,
             "timeline-refresh" => crate::gui::dock::timeline_refresh_regression::run,
             "mascot-pane" => crate::gui::mascot::mascot_regression::run,

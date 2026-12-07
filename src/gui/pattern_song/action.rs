@@ -16,6 +16,7 @@ impl Editor {
                 self.open_pattern(pattern);
             }
             api::Action::Audition(pattern) => self.open_pattern(pattern),
+            api::Action::AuditionScene(scene) => self.play_scene(scene),
             api::Action::AddLane => {
                 collection.add_lane();
             }

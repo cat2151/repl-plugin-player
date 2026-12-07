@@ -133,7 +133,7 @@ fn read_current() -> Result<Vec<Entry>, String> {
 /// Builds cmrt's cache from its portable/ files when absent (fetched from cat-music-patterns if
 /// needed), so the Surge XT catalog is only the fallback.
 fn prepare_from_portable() {
-    use patch_catalog_cache::portable;
+    use cmrt_catalog_portable as portable;
     match portable::prepare_with_cmrt_config() {
         Ok(portable::Prepared::Existing) => {}
         Ok(portable::Prepared::Converted(summary)) => {

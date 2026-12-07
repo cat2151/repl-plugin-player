@@ -80,30 +80,15 @@
         return {notes, positionSamples, durationSamples};
     }
 
-    // `character` and `style` name the singer; both are required. `replace` removes the
-    // track's audio clips that overlap the phrase before placing it.
-    function play(input, {track, measure, querySpeaker, character, style, loop = false, replace = false}) {
+    // Place a rendered phrase without changing playback. `replace` removes overlapping audio.
+    function place(notes, {trackId, positionSamples, durationSamples, leadFrames,
+        querySpeaker, character, style, replace = false, done}) {
         const task = 'VOICEVOX singing';
         const sequencer = uapmd.sequencer;
-        const trackId = include('builtin/lib/tracks.js').ensure(track);
         const sampleRate = sequencer.getSampleRate();
         const project = repl.project.loads;
-        const {notes, positionSamples, durationSamples} = score(input, measure, sampleRate);
         __replCall('voicevox.start', {notes, querySpeaker, character, style, sampleRate, leadFrames, durationSamples});
-        const blocks = () => __remidy_audio_worker_diagnostics().timingCounters.realtimeBlocks;
-        let seekBlock, seekDeadline;
-        function tick() {
-            if (project !== repl.project.loads) return true;
-            if (seekDeadline !== undefined) {
-                if (blocks() === seekBlock) {
-                    if (Date.now() >= seekDeadline) throw new Error('VOICEVOX: no audio block after seek');
-                    return false;
-                }
-                sequencer.resumePlayback();
-                return true;
-            }
-            const filepath = __replCall('voicevox.poll', {});
-            if (!filepath) return false;
+        function addClip(filepath) {
             if (sequencer.getSampleRate() !== sampleRate) throw new Error('Sample rate changed during synthesis');
             const end = positionSamples + durationSamples;
             let existing = false;
@@ -116,29 +101,58 @@
                     throw new Error(`VOICEVOX: could not remove clip ${clip.clipId}`);
             }
             if (!existing) __replCall('timeline.addAudioClip', {trackId, filepath, positionSamples});
-            if (loop) repl.timeline.setLoop(positionSamples, positionSamples + durationSamples);
-            else repl.timeline.clearLoop();
-            uapmd.audio.setEngineEnabled(true);
-            if (uapmd.timeline.getState().isPlaying) sequencer.pausePlayback();
-            sequencer.jumpPlayback(positionSamples / sampleRate);
-            seekBlock = blocks();
-            seekDeadline = Date.now() + 1000;
-            return false;
         }
         function finish() {
             repl.tasks.cancel(task);
             __replCall('voicevox.finish', {});
         }
         repl.tasks.every(task, 25, () => {
+            if (project !== repl.project.loads) {
+                finish();
+                return;
+            }
             try {
-                if (!tick()) return;
+                const filepath = __replCall('voicevox.poll', {});
+                if (!filepath) return;
+                addClip(filepath);
             } catch (error) {
                 finish();
                 throw error;
             }
             finish();
+            done?.();
         });
     }
 
-    return {score, play};
+    function play(input, {track, measure, querySpeaker, character, style, loop = false, replace = false}) {
+        const sequencer = uapmd.sequencer;
+        const trackId = include('builtin/lib/tracks.js').ensure(track);
+        const sampleRate = sequencer.getSampleRate();
+        const project = repl.project.loads;
+        const {notes, positionSamples, durationSamples} = score(input, measure, sampleRate);
+        place(notes, {trackId, positionSamples, durationSamples, leadFrames, querySpeaker,
+            character, style, replace, done() {
+                if (loop) repl.timeline.setLoop(positionSamples, positionSamples + durationSamples);
+                else repl.timeline.clearLoop();
+                uapmd.audio.setEngineEnabled(true);
+                if (uapmd.timeline.getState().isPlaying) sequencer.pausePlayback();
+                sequencer.jumpPlayback(positionSamples / sampleRate);
+                const task = 'VOICEVOX seek';
+                const blocks = () => __remidy_audio_worker_diagnostics().timingCounters.realtimeBlocks;
+                const seekBlock = blocks();
+                const deadline = Date.now() + 1000;
+                repl.tasks.every(task, 25, () => {
+                    if (project !== repl.project.loads) {
+                        repl.tasks.cancel(task);
+                    } else if (blocks() !== seekBlock) {
+                        repl.tasks.cancel(task);
+                        sequencer.resumePlayback();
+                    } else if (Date.now() >= deadline) {
+                        throw new Error('VOICEVOX: no audio block after seek');
+                    }
+                });
+            }});
+    }
+
+    return {score, place, play};
 })();

@@ -35,6 +35,7 @@ mod piano_roll_e2e;
 mod player_download;
 mod preparation;
 mod project_patches;
+mod project_source;
 mod recording;
 mod resources;
 mod retention;

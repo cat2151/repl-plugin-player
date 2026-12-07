@@ -25,6 +25,15 @@ pub struct PatternNote {
     pub end: f32,
 }
 
+/// One Scene as the Pattern list lists it.
+pub struct SceneEntry {
+    pub id: u64,
+    pub name: String,
+    pub measures: u32,
+    /// How far the playhead is through the Scene, 0 to 1, while it sounds.
+    pub playing: Option<f32>,
+}
+
 /// One Song row; placements on different lanes may sound at once.
 pub struct LaneEntry {
     pub id: u64,
@@ -54,6 +63,8 @@ pub enum Action {
     },
     /// Loop the pattern alone on its track, and show it in every open step sequencer.
     Audition(u64),
+    /// Loop the Scene alone from its start, in place of the audition and the Song.
+    AuditionScene(u64),
     /// Place the pattern on the lane at the one-based measure, unless it overlaps.
     Place {
         pattern: u64,
@@ -119,6 +130,10 @@ pub struct PatternSongPane<'a> {
     pub patterns: &'a [PatternEntry],
     /// The pattern looping now.
     pub auditioning: Option<u64>,
+    /// In the order they were made.
+    pub scenes: &'a [SceneEntry],
+    /// The Scene looping now.
+    pub auditioning_scene: Option<u64>,
     /// Top to bottom.
     pub lanes: &'a [LaneEntry],
     pub placements: &'a [PlacementEntry],

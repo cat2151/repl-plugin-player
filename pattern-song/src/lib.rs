@@ -7,12 +7,16 @@ mod clip_json;
 mod panes;
 mod playing;
 pub mod request;
+mod scene;
 mod state;
 
 pub use clip::{from_clip, notes, samples, Note};
 pub use clip_json::{clip_events, clip_json, first_note};
-pub use panes::{error_key, lane_entries, pattern_entries, placement_entries, removable, Edit};
-pub use playing::{playing, Playing};
+pub use panes::{
+    error_key, lane_entries, pattern_entries, placement_entries, removable, scene_entries, Edit,
+};
+pub use playing::{playing, Playing, Sounding};
+pub use scene::{Scene, SceneCell};
 pub use state::{Audition, Clips, SongClip, State, Written};
 
 use std::fmt;
@@ -119,12 +123,14 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Every id (pattern, lane, placement) comes from one counter, so no two records share one.
+/// Every id (pattern, lane, placement, Scene, cell) comes from one counter, so no two records
+/// share one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collection {
     pub patterns: Vec<Pattern>,
     pub lanes: Vec<Lane>,
     pub placements: Vec<Placement>,
+    pub scenes: Vec<Scene>,
     next_id: u64,
 }
 
@@ -267,13 +273,16 @@ impl Collection {
         Ok(moved)
     }
 
-    /// Deletes the pattern and every placement of it.
+    /// Deletes the pattern and every placement and Scene cell of it.
     pub fn delete_pattern(&mut self, pattern: u64) -> Result<(), Error> {
         let index = (self.patterns.iter())
             .position(|p| p.id == pattern)
             .ok_or(Error::UnknownPattern)?;
         self.patterns.remove(index);
         self.placements.retain(|p| p.pattern != pattern);
+        for scene in &mut self.scenes {
+            scene.cells.retain(|c| c.pattern != pattern);
+        }
         Ok(())
     }
 

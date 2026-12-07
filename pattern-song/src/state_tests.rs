@@ -20,7 +20,7 @@ fn song() -> (State, u64) {
     state.collection.place(lane, 1, pattern).unwrap();
     state.collection.place(lane, 3, pattern).unwrap();
     let rendered = state.collection.render();
-    state.wrote_song(vec!["a".into(), "b".into()], &rendered, 120.0);
+    state.wrote_song(vec!["a".into(), "b".into()], &rendered, 120.0, None);
     (state, pattern)
 }
 
@@ -81,4 +81,51 @@ fn an_audition_clip_gone_from_the_timeline_ends_the_audition() {
     assert_eq!(events(&state, pattern), []);
     state.write_back_audition(&Clips::new());
     assert!(state.audition.is_none());
+}
+
+#[test]
+fn a_restored_projects_clips_go_with_the_first_audition_or_song() {
+    let restored = |state: &mut State| state.exported = vec!["x".into()];
+    let (mut state, pattern) = song();
+    state.song = None;
+    restored(&mut state);
+    let args = state.audition_args(pattern).unwrap();
+    assert_eq!(args["remove"], json!(["x"]));
+    state.auditioned(pattern, "a".into());
+    assert!(state.exported.is_empty());
+
+    restored(&mut state);
+    let rendered = state.collection.render();
+    let args = state.song_args(&rendered, None, 120.0, 48000.0);
+    assert_eq!(args["remove"], json!(["a", "x"]));
+    state.wrote_song(vec!["b".into(), "c".into()], &rendered, 120.0, None);
+    assert!(state.exported.is_empty());
+}
+
+#[test]
+fn a_scene_takes_the_songs_place_and_loops_whole_past_the_repeat() {
+    let (mut state, pattern) = song();
+    state.repeat = Some((2, 2));
+    let cell = crate::SceneCell {
+        id: 0,
+        lane: 0,
+        measure: 1,
+        pattern,
+        disabled: false,
+    };
+    let scene = state.collection.add_scene("A", 2, [cell]).unwrap();
+    let rendered = state.collection.render_scene(scene);
+    let args = (state.scene_args(scene, &rendered, Some(0), 120.0, 48000.0)).unwrap();
+    // 120 BPM at 48 kHz: a measure is 96000 samples.
+    assert_eq!(args["loop"], json!([0, 192000]));
+    assert_eq!(args["play"], json!(0.0));
+    assert_eq!(args["remove"], json!(["a", "b"]));
+    assert_eq!(args["clips"][0]["positionSamples"], json!(96000));
+    assert_eq!(state.sounding(), Sounding::Song);
+    state.wrote_song(vec!["c".into()], &rendered, 120.0, Some(scene));
+    assert_eq!(state.sounding(), Sounding::Scene(scene));
+    assert_eq!(state.written_loop(), Some((0, 2 * MEASURE_TICKS)));
+    assert!(state
+        .scene_args(scene + 9, &[], None, 120.0, 48000.0)
+        .is_none());
 }

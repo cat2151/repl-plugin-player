@@ -1,4 +1,4 @@
-//! What the Pattern list and Song panes show that is worked out from the patterns and the
+//! What the Pattern list and Song panes show that is worked out from the patterns, Scenes and the
 //! timeline: the patterns, lanes and placements, the rows' tracks that can go, and why a Song
 //! edit failed.
 use crate::{Collection, Error, Playing, MEASURE_TICKS};
@@ -21,6 +21,18 @@ pub fn pattern_entries(collection: &Collection, playing: &Playing) -> Vec<api::P
                 })
                 .collect(),
             playing: playing.pattern(p.id),
+        })
+        .collect()
+}
+
+/// The Scenes, and how far `playing` is through the one on the timeline.
+pub fn scene_entries(collection: &Collection, playing: &Playing) -> Vec<api::SceneEntry> {
+    (collection.scenes.iter())
+        .map(|s| api::SceneEntry {
+            id: s.id,
+            name: s.name.clone(),
+            measures: s.measures,
+            playing: (playing.scene).and_then(|(id, at)| (id == s.id).then_some(at)),
         })
         .collect()
 }

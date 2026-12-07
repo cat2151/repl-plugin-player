@@ -79,7 +79,7 @@ fn cell(harness: &mut Harness, script: &Script, title: &str) -> Result<Value, St
 }
 
 /// The drawn `needle` on the row of `row` and right of it.
-fn beside(harness: &Harness, row: &str, needle: &str) -> Result<Rect, String> {
+pub(super) fn beside(harness: &Harness, row: &str, needle: &str) -> Result<Rect, String> {
     let same_row = |a: &Rect, b: &Rect| (a.center().y - b.center().y).abs() < a.height() / 2.0;
     let rows = harness.text_rects(row);
     (harness.text_rects(needle).into_iter())
@@ -127,7 +127,7 @@ fn trash_placement(harness: &mut Harness, at: Pos2) -> Result<(), String> {
 }
 
 /// `▶` of the Song pane, after the timeline was stopped: a read draws `▶` in place of `■`.
-fn press_play(harness: &mut Harness) -> Result<usize, String> {
+pub(super) fn press_play(harness: &mut Harness) -> Result<usize, String> {
     harness.editor.refresh_timeline();
     harness.settle(DEFAULT);
     let play = transport::shown(harness, "▶")?;
