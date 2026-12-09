@@ -1,45 +1,17 @@
 (() => {
-    // cat-smf-editor separates the text before calling the permissive MML parser.
-    const isMelody = text => /[a-g]/i.test(text)
-        && /^(?:\s|[a-gr][+-]?\d*\.*|[ol]\d+\.*|[<>])+$/i.test(text);
-    const smallKana = 'ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ';
     const leadFrames = 15;
     const framesPerSecond = 24000 / 256;
-
-    function split(input) {
-        const candidates = [];
-        for (let at = 1; at < input.length; at++) {
-            const before = input[at - 1];
-            const after = input[at];
-            if (!/\s/.test(before + after) && /[\x00-\x7f]/.test(before) === /[\x00-\x7f]/.test(after))
-                continue;
-            const left = input.slice(0, at).trim();
-            const right = input.slice(at).trim();
-            if (!left || !right) continue;
-            if (isMelody(left)) candidates.push([left, right]);
-            if (isMelody(right)) candidates.push([right, left]);
-        }
-        candidates.sort(([a], [b]) => b.length - a.length);
-        const best = candidates[0];
-        if (!best || isMelody(best[1])) throw new Error('Enter a melody and its lyrics');
-        return best;
-    }
-
-    function moras(text) {
-        const result = [];
-        for (const word of text.split(/\s+/)) {
-            let joinable = false;
-            for (const kana of word) {
-                if (joinable && smallKana.includes(kana)) result[result.length - 1] += kana;
-                else result.push(kana);
-                joinable = true;
-            }
-        }
-        return result;
-    }
+    const singingTask = 'VOICEVOX singing';
+    const seekTask = 'VOICEVOX seek';
+    const phrase = input => __replCall('voicevox.phrase', {input});
 
     function score(input, measure, sampleRate) {
-        const [melody, lyrics] = split(input);
+        const parsed = phrase(input);
+        if (!parsed) throw new Error('Enter a melody and its lyrics');
+        return scorePhrase(parsed, measure, sampleRate);
+    }
+
+    function scorePhrase({melody, syllables}, measure, sampleRate) {
         const tokens = mmlabc_to_smf.pass1_parser.parse_mml(melody, {strict:true});
         const ast = mmlabc_to_smf.pass2_ast.tokens_to_ast(tokens);
         if (ast.notes.some(note => note.length === 0)) throw new Error('MML note length must be positive');
@@ -47,7 +19,6 @@
         ast.notes.push({type:'program_change', pitch:0, name:''});
         const events = mmlabc_to_smf.pass3_events.ast_to_events(ast, false);
         const endMarker = events.pop();
-        const syllables = moras(lyrics);
         if (endMarker?.type !== 'program_change' || events.length !== syllables.length * 2)
             throw new Error('The melody needs one note per mora');
         const view = __replCall('timeline.tempoMap', {});
@@ -80,10 +51,19 @@
         return {notes, positionSamples, durationSamples};
     }
 
+    function finish() {
+        repl.tasks.cancel(singingTask);
+        __replCall('voicevox.finish', {});
+    }
+
+    function cancel() {
+        finish();
+        repl.tasks.cancel(seekTask);
+    }
+
     // Place a rendered phrase without changing playback. `replace` removes overlapping audio.
     function place(notes, {trackId, positionSamples, durationSamples, leadFrames,
         querySpeaker, character, style, replace = false, done}) {
-        const task = 'VOICEVOX singing';
         const sequencer = uapmd.sequencer;
         const sampleRate = sequencer.getSampleRate();
         const project = repl.project.loads;
@@ -102,11 +82,7 @@
             }
             if (!existing) __replCall('timeline.addAudioClip', {trackId, filepath, positionSamples});
         }
-        function finish() {
-            repl.tasks.cancel(task);
-            __replCall('voicevox.finish', {});
-        }
-        repl.tasks.every(task, 25, () => {
+        repl.tasks.every(singingTask, 25, () => {
             if (project !== repl.project.loads) {
                 finish();
                 return;
@@ -137,15 +113,14 @@
                 uapmd.audio.setEngineEnabled(true);
                 if (uapmd.timeline.getState().isPlaying) sequencer.pausePlayback();
                 sequencer.jumpPlayback(positionSamples / sampleRate);
-                const task = 'VOICEVOX seek';
                 const blocks = () => __remidy_audio_worker_diagnostics().timingCounters.realtimeBlocks;
                 const seekBlock = blocks();
                 const deadline = Date.now() + 1000;
-                repl.tasks.every(task, 25, () => {
+                repl.tasks.every(seekTask, 25, () => {
                     if (project !== repl.project.loads) {
-                        repl.tasks.cancel(task);
+                        repl.tasks.cancel(seekTask);
                     } else if (blocks() !== seekBlock) {
-                        repl.tasks.cancel(task);
+                        repl.tasks.cancel(seekTask);
                         sequencer.resumePlayback();
                     } else if (Date.now() >= deadline) {
                         throw new Error('VOICEVOX: no audio block after seek');
@@ -154,5 +129,5 @@
             }});
     }
 
-    return {score, place, play};
+    return {phrase, score, scorePhrase, place, play, cancel, leadFrames};
 })();

@@ -15,6 +15,7 @@ const EASY_EXAMPLE: &str = "builtin/easy-play.js";
 const BUILTIN_ORDER: &[&str] = &[
     "easy-init",
     "easy-play",
+    "easy-play-zundamon",
     "easy-play-tracks",
     "easy-play-loop",
     "easy-reset",

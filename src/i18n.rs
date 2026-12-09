@@ -234,6 +234,14 @@ impl Catalog {
         };
         let t = |key: &str| messages.get(key).expect("Missing snippet name").as_str();
         match name {
+            "easy-init" => t("name_easy_init"),
+            "easy-play" => t("name_easy_play"),
+            "easy-play-zundamon" => t("name_easy_play_zundamon"),
+            "easy-play-tracks" => t("name_easy_play_tracks"),
+            "easy-play-loop" => t("name_easy_play_loop"),
+            "easy-reset" => t("name_easy_reset"),
+            "easy-change-patch" => t("name_easy_change_patch"),
+            "easy-change-effect" => t("name_easy_change_effect"),
             "try-play" => t("name_try_play"),
             "try-init-saw" => t("name_try_init_saw"),
             "try-chords" => t("name_try_chords"),

@@ -19,6 +19,17 @@ thread_local! {
 }
 
 pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
+    if api == "voicevox.phrase" {
+        use voicevox_voices::phrase;
+        let text = input["input"].as_str().ok_or("Expected a phrase string")?;
+        return Ok(phrase::split(text).map_or(Value::Null, |(melody, lyrics)| {
+            json!({
+                "melody": melody,
+                "syllables": phrase::moras(lyrics),
+                "isSinging": phrase::has_kana_suffix(text, lyrics),
+            })
+        }));
+    }
     RENDER.with_borrow_mut(|render| match api {
         "voicevox.start" => {
             if render.is_some() {

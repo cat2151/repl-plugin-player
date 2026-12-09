@@ -89,7 +89,7 @@ def main():
             note_on = [e for e in calls if e["details"]["call"]["api"] == "uapmd.sequencer.sendNoteOn"]
             if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "piano-roll-cut-paste", "step-sequencer", "step-sequencer-pane", "pattern-list", "song", "cat-smf-editor-source", "song-wav", "timeline-refresh", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
                 assert not note_on, f"{case}: unexpected NoteOn"
-            elif case in ("tutorials", "demo-play", "easy", "browser-change", "evolve"):
+            elif case in ("tutorials", "demo-play", "easy", "easy-singing", "browser-change", "evolve"):
                 pass  # Built-in snippets and lib playback may play notes however they are written.
             elif case == "event-list":
                 # Auditions go through repl.midi.note; the Rust case counts them at the
