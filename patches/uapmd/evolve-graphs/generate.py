@@ -14,8 +14,8 @@ def transform(text):
          '            const bool processGraph = !processedByExtension && !tracks_[i]->bypassed();'),
         ('job = {processGraph ? &tracks_[i]->graph() : nullptr, &tp, 0, 0};',
          'job = {processGraph ? processingGraph : nullptr, &tp, 0, 0};'),
-        ('                tracks_[i]->graph().processAudio(tp);',
-         '                processingGraph->processAudio(tp);'),
+        # The call alone: later upstream revisions also use its status.
+        ('tracks_[i]->graph().processAudio(tp)', 'processingGraph->processAudio(tp)'),
     ]
     for old, new in changes:
         if text.count(old) != 1:

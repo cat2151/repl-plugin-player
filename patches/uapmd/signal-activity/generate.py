@@ -18,9 +18,10 @@ def engine(text):
     text = adjacent(text, '            if (capturePeaks)\n'
                           '                track->captureOutputPeaks(*ctx, trackFrameCount);\n',
                     '            if (!offline && !prerollActive) repl_signal_activity::mixer(track, *ctx);\n')
-    text = replace(text, '            master_track_->graph().processAudio(*masterCtx);',
-                   '            repl_signal_activity::master(!offline && !prerollActive, master_track_.get(),\n'
-                   '                                          master_track_->graph(), *masterCtx);')
+    # The call alone: later upstream revisions also use its status.
+    text = replace(text, 'master_track_->graph().processAudio(*masterCtx)',
+                   'repl_signal_activity::master(!offline && !prerollActive, master_track_.get(),\n'
+                   '                                          master_track_->graph(), *masterCtx)')
     text = adjacent(text, '            if (capturePeaks)\n'
                           '                master_track_->captureOutputPeaks(*masterCtx, trackFrameCount);\n',
                     '            if (!offline && !prerollActive) repl_signal_activity::mixer(master_track_.get(), *masterCtx);\n')
