@@ -12,7 +12,7 @@ pub use command::Command;
 pub(crate) use layout::layout_character;
 use scope::Scope;
 mod scripts;
-pub use scripts::{dispatch, script_request, take_script_presses, SCRIPT_SCOPE};
+pub use scripts::{SCRIPT_SCOPE, dispatch, script_request, take_script_presses};
 
 static SOURCE: Source = Source::new("keybinds.toml", include_str!("../keybinds.toml"));
 static KEYBINDS: OnceLock<Keybinds> = OnceLock::new();

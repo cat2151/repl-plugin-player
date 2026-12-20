@@ -1,5 +1,5 @@
-use super::{extension_input, render, string, t, ExtensionRequest, REGISTRY};
-use serde_json::{json, Value};
+use super::{ExtensionRequest, REGISTRY, extension_input, render, string, t};
+use serde_json::{Value, json};
 
 pub(crate) enum ExtensionAction {
     Open(ExtensionRequest),

@@ -1,8 +1,8 @@
 //! The measure numbers of `builtin/song` as the A-B repeat's band, driven with the pointer: a
 //! left drag sets the range, a right click or drag moves its nearer end, a left click clears
 //! it, and `▶` plays from its first measure. The range is drawn as the numbers' ground.
-use super::{text_rect, Song};
-use eframe::egui::{epaint::Shape, Color32, Event, Modifiers, PointerButton, Pos2, Rect};
+use super::{Song, text_rect};
+use eframe::egui::{Color32, Event, Modifiers, PointerButton, Pos2, Rect, epaint::Shape};
 use repl_extension_api::pattern_song::Action;
 
 /// `builtin`'s ground of a repeated range.

@@ -93,12 +93,11 @@ impl Renderer {
                             ui.add(slider)
                         };
                         observe(widget, &response);
-                        if response.changed() {
-                            if let Err(error) =
+                        if response.changed()
+                            && let Err(error) =
                                 self.write(window, widget, parameters, &parameter, value)
-                            {
-                                ui.colored_label(ui.visuals().error_fg_color, &*mask(&error));
-                            }
+                        {
+                            ui.colored_label(ui.visuals().error_fg_color, &*mask(&error));
                         }
                     }
                 }

@@ -22,8 +22,8 @@ use std::{
     io::Write,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, OnceLock,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread::JoinHandle,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -141,11 +141,13 @@ impl Sampler {
             stacks.refresh();
         }
     }
-    fn sample(&self) -> Vec<u64> {
-        self.0
-            .as_ref()
-            .map(stack::Stacks::sample)
-            .unwrap_or_default()
+    fn sample(&mut self) -> Vec<u64> {
+        let Some(stacks) = &mut self.0 else {
+            return Vec::new();
+        };
+        let frames = stacks.sample();
+        stacks.learn(&frames);
+        frames
     }
     /// Writes `"functions"` and `"stacks"` of the samples into the stall `line`.
     fn summarize(&mut self, samples: &[Vec<u64>], line: &mut serde_json::Value) {

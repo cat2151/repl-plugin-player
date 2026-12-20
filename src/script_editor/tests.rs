@@ -1,5 +1,5 @@
 use super::*;
-use egui::{text::CCursorRange, Event, Modifiers, RawInput};
+use egui::{Event, Modifiers, RawInput, text::CCursorRange};
 
 pub(super) fn frame(
     ctx: &egui::Context,
@@ -68,14 +68,16 @@ fn pages_move_cursor_extend_selection_and_preserve_text() {
     let before = code.clone();
     frame(&ctx, &mut editor, &mut code, vec![], false);
     cursor(&ctx, 2, 2);
-    assert!(frame(
-        &ctx,
-        &mut editor,
-        &mut code,
-        page_key(Key::PageDown, Modifiers::NONE),
-        false
-    )
-    .is_none());
+    assert!(
+        frame(
+            &ctx,
+            &mut editor,
+            &mut code,
+            page_key(Key::PageDown, Modifiers::NONE),
+            false
+        )
+        .is_none()
+    );
     let next = editor.primary;
     assert!(next > 7 && next < 7 * 40, "one visible page: {next}");
     assert_eq!(next % 7, 2);

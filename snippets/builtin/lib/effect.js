@@ -100,6 +100,16 @@
         return {instanceId:place(trackIndex, entry, fileFor, selection, () => repl.patchCheck(preset)), trackIndex};
     }
 
+    // An effect preset chosen in the player's effect browser, placed as `use` places one.
+    // options: {format, pluginId, patch, stateFile} of the browser's selection, and track.
+    function useSelected(options) {
+        const trackIndex = options.track;
+        tracks.info(trackIndex);
+        const instanceId = place(trackIndex, {format:options.format, pluginId:options.pluginId},
+            () => options.stateFile, options.patch);
+        return {instanceId, trackIndex};
+    }
+
     // Each preset chosen in the player's effect browser goes onto the track at
     // once and stays after the browser closes. options: {track, cell};
     // `cell:false` writes no cell for the last preset.
@@ -107,8 +117,8 @@
         const trackIndex = options.track;
         tracks.info(trackIndex);
         include('builtin/lib/browser.js').run({track:trackIndex, kind:'effect', cell:options.cell},
-            event => place(trackIndex, {format:event.format, pluginId:event.pluginId}, () => event.stateFile, event.patch));
+            event => useSelected({...event, track:trackIndex}));
     }
 
-    return {joinBeforeOutput, use, change};
+    return {joinBeforeOutput, use, useSelected, change};
 })();

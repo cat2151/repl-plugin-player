@@ -13,6 +13,10 @@ const EXECUTABLE: &str = "cat-plugin-player.exe";
 
 static MISSED: AtomicBool = AtomicBool::new(false);
 
+/// Held by a test that makes or looks for a miss, which the whole process shares.
+#[cfg(test)]
+pub static MISSES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn missed() {
     MISSED.store(true, Ordering::Relaxed);
 }
@@ -102,7 +106,9 @@ mod tests {
             [later](https://github.com/cat2151/cat-plugin-player/releases/download/v0.2.0/b.zip)";
         assert_eq!(
             zip_url(readme).as_deref(),
-            Some("https://github.com/cat2151/cat-plugin-player/releases/download/v0.1.0/cat-plugin-player-0.1.0-windows-x64.zip")
+            Some(
+                "https://github.com/cat2151/cat-plugin-player/releases/download/v0.1.0/cat-plugin-player-0.1.0-windows-x64.zip"
+            )
         );
     }
 
@@ -115,7 +121,7 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         install(&directory).unwrap();
         let help = run(Command::new(directory.join(EXECUTABLE)).arg("--help")).unwrap();
-        assert!(String::from_utf8_lossy(&help).contains("--patch-roots"));
+        assert!(String::from_utf8_lossy(&help).contains("--resident"));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

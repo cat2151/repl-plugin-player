@@ -41,10 +41,12 @@ fn reopening_snippets_clears_the_filter() {
         assert!(editor.snippets().filter.is_empty());
         let panel = editor.snippets();
         assert!(panel.search.is_valid());
-        assert!(panel
-            .entries
-            .iter()
-            .all(|entry| panel.search.matches(entry)));
+        assert!(
+            panel
+                .entries
+                .iter()
+                .all(|entry| panel.search.matches(entry))
+        );
     }
 }
 

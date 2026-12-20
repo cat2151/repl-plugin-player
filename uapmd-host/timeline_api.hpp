@@ -31,8 +31,16 @@ static const char* timeline_api(const std::string& api, const char* request, boo
                 throw std::runtime_error("Invalid audio clip arguments");
             auto reader = uapmd::createAudioFileReaderFromPath(filepath);
             if (!reader) throw std::runtime_error("Could not open WAV: " + filepath);
-            auto added = model.addClipToTrack(track->trackIndex, position, std::move(reader), filepath);
-            if (!added.success) throw std::runtime_error(added.error);
+            if (args["history"].isBool() && !args["history"].get<bool>()) {
+                // AppModel::addClipToTrack cannot pass an origin.
+                const auto added = engine.timeline().addAudioClipToTrack(track->trackIndex, position,
+                    std::move(reader), filepath, uapmd::ProjectMutationOrigin::Internal);
+                if (!added.success) throw std::runtime_error(added.error);
+                engine.markTrackDirty(track->trackIndex);
+            } else {
+                const auto added = model.addClipToTrack(track->trackIndex, position, std::move(reader), filepath);
+                if (!added.success) throw std::runtime_error(added.error);
+            }
             result = R"({"ok":true,"value":null})";
             return result.c_str();
         }

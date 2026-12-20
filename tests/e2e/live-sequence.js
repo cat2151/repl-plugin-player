@@ -93,3 +93,44 @@ e2e.assert(JSON.stringify(e2e.ons(e2e.trace().events).map(([,p])=>p))==='[50,57]
 
 // %% stop
 e2e.stopped();
+
+// %% a free sequence needs no transport, keeps time through it, and lets controllers in
+{
+    const free = {track:sequenceTest.track, steps:[[48]], bpm:120, beats:0.25, gate:0.2, velocity:16000, free:true};
+    const period = uapmd.sequencer.getSampleRate() / 8;
+    const sustain = 64;
+    const isPlaying = () => uapmd.timeline.getState().isPlaying;
+    const rms = ms => {
+        const values = [];
+        const end = Date.now() + ms;
+        for (; Date.now() < end; e2e.wait(5)) values.push(repl.test.observe().rms);
+        return values.reduce((sum, value) => sum + value, 0) / values.length;
+    };
+    repl.sequence.clear();
+    repl.test.loopTrace(true);
+    uapmd.audio.setEngineEnabled(true);
+    repl.sequence.set(free);
+    e2e.wait(600);
+    e2e.assert(!isPlaying(), 'The sequence started the transport');
+    uapmd.sequencer.startPlayback();
+    e2e.wait(600);
+    e2e.assert(isPlaying(), 'The transport did not start');
+    uapmd.sequencer.stopPlayback();
+    e2e.wait(600);
+    const before = rms(500);
+    repl.midi.controlChange(e2e.instrument(), sustain, 127);
+    const sustained = rms(1000);
+    repl.midi.controlChange(e2e.instrument(), sustain, 0);
+    repl.sequence.clear();
+    e2e.wait(250);
+    const {events} = e2e.trace();
+    const ons = e2e.ons(events, e2e.instrument());
+    e2e.assert(ons.length >= 20 && ons.every(([frame, pitch], i) => pitch === 48 &&
+        Math.abs(frame - ons[0][0] - i * period) <= 3), `The transport moved the steps: ${JSON.stringify(ons)}`);
+    e2e.assert(events.filter(e => !e.on).length >= ons.length && repl.test.notes().length === 0, 'A note hangs');
+    e2e.assert(sustained > before * 2, `The controller did not reach the instrument: ${before} -> ${sustained}`);
+    ({steps:ons.length, before, sustained});
+}
+
+// %% finally stop
+e2e.stopped();

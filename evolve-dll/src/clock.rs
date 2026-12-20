@@ -19,6 +19,7 @@ pub struct Clock {
     queue: [UnsafeCell<Plan>; 4],
     written: AtomicU32,
     read: AtomicU32,
+    steps: AtomicU32,
     playback: UnsafeCell<Playback>,
 }
 
@@ -26,16 +27,20 @@ impl Clock {
     pub fn pending(&self) -> bool {
         self.written.load(Ordering::Acquire) != self.read.load(Ordering::Acquire)
     }
+    /// How many steps have begun since the last reset.
+    pub fn steps(&self) -> u32 {
+        self.steps.load(Ordering::Relaxed)
+    }
     pub fn publish(&self, plan: &Plan) -> u32 {
         if !(1..=64).contains(&plan.count)
             || plan.track < 0
             || plan.velocity == 0
             || !plan.seconds.is_finite()
-            || !(0.05..=3600.0).contains(&plan.seconds)
+            || !(0.02..=3600.0).contains(&plan.seconds)
             || !plan.gate.is_finite()
             || !(0.0 < plan.gate && plan.gate <= 1.0)
             || plan.steps[..plan.count as usize].iter().any(|step| {
-                !(1..=8).contains(&step.count)
+                step.count > 8
                     || step.notes[..step.count as usize]
                         .iter()
                         .enumerate()
@@ -65,6 +70,7 @@ impl Clock {
         unsafe {
             *self.playback.get() = Playback::default();
         }
+        self.steps.store(0, Ordering::Relaxed);
     }
     /// # Safety
     /// Audio callbacks of this clock are excluded.
@@ -184,6 +190,7 @@ impl Clock {
                     }
                 }
                 state.held = next;
+                self.steps.fetch_add(1, Ordering::Relaxed);
                 state.step = (state.step + 1) % state.plan.count as usize;
                 let period = state.plan.seconds * rate;
                 state.release = state.next + period * state.plan.gate;

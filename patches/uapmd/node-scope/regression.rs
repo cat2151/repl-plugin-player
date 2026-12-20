@@ -1,8 +1,8 @@
-use super::{Harness, Pane, DEFAULT, NAME};
+use super::{DEFAULT, Harness, NAME, Pane};
 use crate::{control::Control, e2e_script::Script, graph_scopes::Input};
-use eframe::egui::{self, epaint::ColorMode, Color32, PointerButton, Shape};
+use eframe::egui::{self, Color32, PointerButton, Shape, epaint::ColorMode};
 use repl_extension_api::audio::{Direction, Endpoint};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 pub(crate) fn run(app: Control, script: &Script) -> (Control, Result<(), String>) {

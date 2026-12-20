@@ -1,10 +1,10 @@
 //! The project's tracks for the extensions that read the whole project: the panes drawn
 //! with them, and every loaded extension's per-frame update.
-use super::{clip_panes::track_label, Editor};
+use super::{Editor, clip_panes::track_label};
 use eframe::egui;
 use repl_extension_api::{
-    tracks::{Audio, Clip, Note, Track, Tracks},
     Frame,
+    tracks::{Audio, Clip, Note, Track, Tracks},
 };
 use std::time::Instant;
 use timeline_view::projection::View;

@@ -3,7 +3,7 @@
 //! `{success:false}` result. Test-owned cells on the prepared instance:
 //! `state-load.js` beside this file.
 use crate::{control::Control, e2e_script::Script};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 /// The hang it guards against does not return for minutes; a working load takes well under one second.

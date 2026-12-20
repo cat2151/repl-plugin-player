@@ -33,7 +33,7 @@ mod windows {
     }
 
     #[link(name = "user32")]
-    extern "system" {
+    unsafe extern "system" {
         fn EnumDisplayMonitors(
             dc: Handle,
             clip: *const Rect,
@@ -88,31 +88,34 @@ mod windows {
         _: *mut Rect,
         data: isize,
     ) -> i32 {
-        let survey = &mut *(data as *mut Survey);
-        let mut info = Info {
-            size: std::mem::size_of::<Info>() as u32,
-            monitor: Rect::default(),
-            work: Rect::default(),
-            flags: 0,
-            device: [0; 32],
-        };
-        if GetMonitorInfoW(monitor, &mut info) == 0 {
-            survey.failed = true;
-            return 0;
+        unsafe {
+            let survey = &mut *(data as *mut Survey);
+            let mut info = Info {
+                size: std::mem::size_of::<Info>() as u32,
+                monitor: Rect::default(),
+                work: Rect::default(),
+                flags: 0,
+                device: [0; 32],
+            };
+            if GetMonitorInfoW(monitor, &mut info) == 0 {
+                survey.failed = true;
+                return 0;
+            }
+            let end = info.device.iter().position(|c| *c == 0).unwrap_or(32);
+            let name = String::from_utf16_lossy(&info.device[..end]);
+            let Some(number) = (name.strip_prefix(r"\\.\DISPLAY")).and_then(|n| n.parse().ok())
+            else {
+                survey.failed = true;
+                return 0;
+            };
+            let geometry = |r: Rect| [r.left, r.top, r.right - r.left, r.bottom - r.top];
+            survey.screens.push(Screen {
+                number,
+                bounds: geometry(info.monitor),
+                work: geometry(info.work),
+            });
+            1
         }
-        let end = info.device.iter().position(|c| *c == 0).unwrap_or(32);
-        let name = String::from_utf16_lossy(&info.device[..end]);
-        let Some(number) = (name.strip_prefix(r"\\.\DISPLAY")).and_then(|n| n.parse().ok()) else {
-            survey.failed = true;
-            return 0;
-        };
-        let geometry = |r: Rect| [r.left, r.top, r.right - r.left, r.bottom - r.top];
-        survey.screens.push(Screen {
-            number,
-            bounds: geometry(info.monitor),
-            work: geometry(info.work),
-        });
-        1
     }
 
     pub fn screens() -> Option<Vec<Screen>> {

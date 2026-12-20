@@ -1,9 +1,9 @@
 //! The transport and repeat keys of `builtin/event-list`.
 use super::{
-    click_first, context, four_rows, frame, is_mbt, outlined, press, unheard, with_clips,
-    with_pane, with_transport, Transport,
+    Transport, click_first, context, four_rows, frame, is_mbt, outlined, press, unheard,
+    with_clips, with_pane, with_transport,
 };
-use eframe::egui::{self, epaint::Shape, Event as Input, Modifiers};
+use eframe::egui::{self, Event as Input, Modifiers, epaint::Shape};
 use repl_extension_api::clips::Request;
 use std::cell::Cell;
 
@@ -24,7 +24,7 @@ fn space_plays_and_a_repeats_measures() {
             unheard(&requests)
         };
         let (none, shift, ctrl) = (Modifiers::NONE, Modifiers::SHIFT, Modifiers::CTRL);
-        use egui::Key::{End, Escape, Space, A, J, S};
+        use egui::Key::{A, End, Escape, J, S, Space};
         assert_eq!(
             asked(&[(Space, none)]),
             [Request::Play {

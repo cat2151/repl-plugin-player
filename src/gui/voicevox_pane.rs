@@ -6,8 +6,8 @@ use super::Editor;
 use crate::execution::{Request, Scope};
 use eframe::egui;
 use repl_extension_api::{
-    voicevox::{Edit, VoicePane},
     Frame,
+    voicevox::{Edit, VoicePane},
 };
 use std::cell::Cell;
 

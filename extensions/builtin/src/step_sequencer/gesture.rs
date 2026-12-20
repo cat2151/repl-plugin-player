@@ -1,7 +1,7 @@
 //! Drags on the grid. From an empty cell a drag draws notes through the cells it passes;
 //! from the last 7 px of a note's last cell it moves the note's end. The app shows the drag
 //! as it goes and makes it one edit when the button is released.
-use super::grid::{x, Geometry, CELL, HEADER};
+use super::grid::{Geometry, CELL, HEADER};
 use super::push;
 use eframe::egui::{self, Pos2};
 use repl_extension_api::step_sequencer::{Action, Cell, Gesture, Grid, StepSequencerPane};
@@ -19,7 +19,7 @@ fn at(geometry: &Geometry, grid: &Grid, pos: Pos2) -> Option<(usize, usize)> {
     }
     let row = ((pos.y - rect.top() - HEADER) / geometry.row_h).floor() as usize;
     let step = (0..grid.steps).find(|&step| {
-        let left = rect.left() + x(step);
+        let left = geometry.left(step);
         (left..left + CELL.x).contains(&pos.x)
     })?;
     (row < grid.rows.len()).then_some((row, step))
@@ -30,7 +30,7 @@ fn on_end(geometry: &Geometry, grid: &Grid, (row, step): (usize, usize), pos: Po
     let lane = &grid.rows[row];
     lane.cells[step] != Cell::Empty
         && lane.ends[step]
-        && pos.x >= geometry.rect.left() + x(step) + CELL.x - END
+        && pos.x >= geometry.left(step) + CELL.x - END
 }
 
 /// A drag pressed and released on the grid between two frames, as fast input can deliver:

@@ -8,6 +8,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Selections share one state file per process, so the tests that receive them take turns.
+static STATE_FILE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn state_file_turn() -> std::sync::MutexGuard<'static, ()> {
+    STATE_FILE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn start() -> Result<Link, String> {
     Link::start(Path::new("player.exe"), record)
 }
@@ -57,6 +66,7 @@ fn player(name: String, patches: &'static [(&'static str, &'static [u8])]) -> Ve
 
 #[test]
 fn selections_bring_their_state_and_the_last_accepted_one_becomes_one_cell() {
+    let _turn = state_file_turn();
     start_with(start);
     call("patchBrowser.open", json!({"track":2}));
     const PATCHES: &[(&str, &[u8])] =
@@ -200,4 +210,124 @@ fn signal_flow_kit_keeps_browsing_the_replaced_node_until_close() {
     assert!(BROWSER.with_borrow(|browser| browser.node_instance.is_none()));
     open_node(42, 1, reopen).unwrap();
     player.join().unwrap();
+}
+
+/// A player that answers `open` with each of `offers` and then sends `closing`;
+/// returns every message the app sent it.
+fn offering_player(name: String, offers: Vec<Selected>, closing: ToEditor) -> Vec<ToPlayer> {
+    let (mut out, mut input) = resident_ipc::connect(&name).unwrap();
+    let mut received = vec![input.receive::<ToPlayer>().unwrap().unwrap()];
+    for mut offer in offers {
+        let shared = out.share(b"kit state").unwrap();
+        offer.state = shared.reference.clone();
+        out.send(&ToEditor::Selected(offer)).unwrap();
+        received.push(input.receive::<ToPlayer>().unwrap().unwrap());
+        drop(shared);
+    }
+    out.send(&closing).unwrap();
+    received
+}
+
+#[test]
+fn the_kit_browser_offers_kits_for_the_browsed_track_and_a_confirmed_close_ends_it() {
+    let _turn = state_file_turn();
+    start_with(start);
+    call("patchBrowser.open", json!({"track":2, "kind":"kit"}));
+    let kit = Kind::Kit.open();
+    let mut chosen = selected("Kits/Breakbeat.sfz");
+    chosen.target = kit;
+    // A selection for another browser, left from before, is refused without reaching the script.
+    let stale = selected("a/Attacky.fxp");
+    let name = last_launched();
+    let player = std::thread::spawn(move || {
+        offering_player(
+            name,
+            vec![stale, chosen],
+            ToEditor::BrowserConfirmed { target: kit },
+        )
+    });
+
+    let events = next_events();
+    let [event] = events.as_slice() else {
+        panic!("{events:?}");
+    };
+    let file = event["stateFile"].as_str().unwrap().to_owned();
+    assert_eq!(
+        *event,
+        json!({"kind":"selected","format":"CLAP","pluginId":"org.surge-synth-team.surge-xt",
+            "plugin":"Surge XT","patch":"Kits/Breakbeat.sfz","stateFile":file})
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), b"kit state");
+    call("patchBrowser.answer", json!({"error":null}));
+    // The stand-in ends right after closing, which may close the link in the same poll.
+    assert_eq!(next_events()[0], json!({"kind":"closed","error":null}));
+    let cell = take_cell().expect("one cell");
+    assert_eq!(
+        cell.code,
+        "{\n    const track = 2;\n    include('builtin/lib/patch.js').use({format:'CLAP', plugin:'Surge XT', patch:'Kits/Breakbeat.sfz', track});\n}"
+    );
+    assert_eq!(
+        player.join().unwrap(),
+        vec![
+            ToPlayer::Open(Open::Kit {
+                track: 0,
+                layer: None,
+                song: 0,
+                request: 0
+            }),
+            ToPlayer::Applied(Err(t("patch_browse_01").into())),
+            ToPlayer::Applied(Ok(())),
+        ]
+    );
+}
+
+#[test]
+fn closing_the_kit_browser_without_a_kit_ends_the_browse_without_a_cell() {
+    start_with(start);
+    call(
+        "patchBrowser.open",
+        json!({"track":0, "kind":"kit", "cell":false}),
+    );
+    let target = Kind::Kit.open();
+    let name = last_launched();
+    let player =
+        std::thread::spawn(move || offering_player(name, vec![], ToEditor::KitClosed { target }));
+    assert_eq!(next_events()[0], json!({"kind":"closed","error":null}));
+    assert!(take_cell().is_none());
+    assert_eq!(player.join().unwrap(), vec![ToPlayer::Open(target)]);
+}
+
+#[test]
+fn effect_selections_without_a_cell_bring_their_state() {
+    let _turn = state_file_turn();
+    start_with(start);
+    call(
+        "patchBrowser.open",
+        json!({"track":1, "kind":"effect", "cell":false}),
+    );
+    let target = Kind::Effect.open();
+    let mut chosen = selected("Hall");
+    chosen.target = target;
+    let name = last_launched();
+    let player = std::thread::spawn(move || {
+        offering_player(name, vec![chosen], ToEditor::BrowserClosed { target })
+    });
+    let events = next_events();
+    let [event] = events.as_slice() else {
+        panic!("{events:?}");
+    };
+    let file = event["stateFile"].as_str().unwrap().to_owned();
+    assert_eq!(
+        *event,
+        json!({"kind":"selected","format":"CLAP","pluginId":"org.surge-synth-team.surge-xt",
+            "plugin":"Surge XT","patch":"Hall","stateFile":file})
+    );
+    call("patchBrowser.answer", json!({"error":null}));
+    // The stand-in ends right after closing, which may close the link in the same poll.
+    assert_eq!(next_events()[0], json!({"kind":"closed","error":null}));
+    assert!(take_cell().is_none());
+    assert_eq!(
+        player.join().unwrap(),
+        vec![ToPlayer::Open(target), ToPlayer::Applied(Ok(()))]
+    );
 }

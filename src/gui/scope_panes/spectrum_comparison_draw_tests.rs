@@ -1,9 +1,9 @@
 use crate::extension::tests::{context, frame};
-use crate::extension::{Extensions, EFFECT_COMPARISONS};
-use eframe::egui::{epaint::ColorMode, Color32, Rect, Shape};
+use crate::extension::{EFFECT_COMPARISONS, Extensions};
+use eframe::egui::{Color32, Rect, Shape, epaint::ColorMode};
 use repl_extension_api::{
-    audio::{AudioComparison, ComparisonFrame, LissajousFrame, SpectrumFrame, SpectrumPair},
     Frame,
+    audio::{AudioComparison, ComparisonFrame, LissajousFrame, SpectrumFrame, SpectrumPair},
 };
 use std::cell::Cell;
 
@@ -56,6 +56,7 @@ fn draws_colored_overlay_and_signed_curve_from_the_louder_channel() {
         tracks: None,
         signal_graph: None,
         voicevox: None,
+        buffers: None,
     };
     let ctx = context();
     let mut extensions = Extensions::default();
@@ -66,9 +67,11 @@ fn draws_colored_overlay_and_signed_curve_from_the_louder_channel() {
             matches!(shape, Shape::Mesh(mesh) if mesh.vertices.iter().any(|vertex| vertex.color == color))
         }));
     }
-    assert!(overlay
-        .iter()
-        .any(|shape| matches!(shape, Shape::Path(path) if path.stroke.width > 2.0)));
+    assert!(
+        overlay
+            .iter()
+            .any(|shape| matches!(shape, Shape::Path(path) if path.stroke.width > 2.0))
+    );
     let zero = delta
         .iter()
         .find_map(|shape| match shape {
@@ -136,6 +139,7 @@ fn lissajous_overlay_colors_stereo_width_changes_and_shares_the_scale() {
             tracks: None,
             signal_graph: None,
             voicevox: None,
+            buffers: None,
         };
         let shapes = frame(&ctx, 1.0 + i as f64, vec![], |ui| {
             extensions.show("builtin/lissajous-overlay", ui, &data);
@@ -191,6 +195,7 @@ fn gain_delta_draws_the_difference_above_the_shared_level_and_scrolls_left() {
             tracks: None,
             signal_graph: None,
             voicevox: None,
+            buffers: None,
         };
         frame(&ctx, time, vec![], |ui| {
             extensions.show("builtin/gain-delta", ui, &data);

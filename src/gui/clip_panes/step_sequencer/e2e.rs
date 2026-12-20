@@ -2,7 +2,7 @@
 //! `tests/e2e/step-sequencer.js` and check the clip and the plugin input; this checks what
 //! the timeline projection (what Note Flow and the timeline draw) shows after each edit.
 use crate::{control::Control, e2e_script::Script, execution};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Pitch, start and end beat of each note.
 type Notes = &'static [(u8, f64, f64)];

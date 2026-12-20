@@ -1,5 +1,5 @@
 //! The page shown while a step sequencer pane has focus.
-use super::{Keys, Page, MOVE, RUN, SCREEN, SNIPPETS as EDIT};
+use super::{Keys, MOVE, Page, RUN, SCREEN, SNIPPETS as EDIT};
 use crate::keybinds::Command::*;
 
 pub(super) const STEP_SEQUENCER: Page = &[

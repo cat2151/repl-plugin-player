@@ -1,11 +1,15 @@
 //! Call stacks of another thread of this process, read while that thread is suspended.
 //!
 //! While the thread is suspended nothing here allocates or takes a lock: it may hold the
-//! heap lock or the loader lock. So the unwind tables come from a module list taken
-//! before the suspension ([`Stacks::refresh`]), and names are looked up afterwards
-//! ([`Stacks::describe`]).
+//! heap lock or the loader lock. So names are looked up afterwards ([`Stacks::describe`]).
+//!
+//! Other threads unload DLLs at any time, so memory of a module known only from a module
+//! list is never read. Unwind tables are read only from the images the suspended thread is
+//! in or returns into: those stay loaded. Holding a reference to every listed module
+//! instead would run a plugin's unload on this thread.
 
 use std::{
+    collections::HashSet,
     ffi::OsString,
     os::windows::ffi::{OsStrExt, OsStringExt},
 };
@@ -14,15 +18,17 @@ use windows_sys::Win32::{
     System::{
         Diagnostics::{
             Debug::{
-                GetThreadContext, RtlVirtualUnwind, SymFromAddrW, SymInitializeW,
-                SymRefreshModuleList, SymSetOptions, CONTEXT, CONTEXT_FULL_AMD64,
-                IMAGE_RUNTIME_FUNCTION_ENTRY, SYMBOL_INFOW, SYMFLAG_EXPORT, SYMOPT_UNDNAME,
-                UNW_FLAG_NHANDLER,
+                CONTEXT, CONTEXT_FULL_AMD64, GetThreadContext, IMAGE_RUNTIME_FUNCTION_ENTRY,
+                RtlVirtualUnwind, SYMBOL_INFOW, SYMFLAG_EXPORT, SYMOPT_UNDNAME, SymFromAddrW,
+                SymInitializeW, SymRefreshModuleList, SymSetOptions, UNW_FLAG_NHANDLER,
             },
             ToolHelp::{
-                CreateToolhelp32Snapshot, Module32FirstW, Module32NextW, MODULEENTRY32W,
+                CreateToolhelp32Snapshot, MODULEENTRY32W, Module32FirstW, Module32NextW,
                 TH32CS_SNAPMODULE,
             },
+        },
+        Memory::{
+            MemoryRegionInfo, QueryVirtualMemoryInformation, WIN32_MEMORY_REGION_INFORMATION,
         },
         Threading::{
             GetCurrentProcess, GetCurrentProcessId, OpenThread, ResumeThread, SuspendThread,
@@ -40,17 +46,17 @@ struct Module {
     base: u64,
     size: u64,
     name: String,
-    functions: *const IMAGE_RUNTIME_FUNCTION_ENTRY,
-    count: usize,
 }
 
 pub struct Stacks {
     thread: HANDLE,
     modules: Vec<Module>,
+    /// Addresses found in no module since the last [`Stacks::refresh`].
+    unknown: HashSet<u64>,
     symbols: bool,
 }
 
-// The handle and the module tables are only used by the thread that owns `Stacks`.
+// The handle is only used by the thread that owns `Stacks`.
 unsafe impl Send for Stacks {}
 
 impl Stacks {
@@ -60,38 +66,67 @@ impl Stacks {
         (!thread.is_null()).then(|| Self {
             thread,
             modules: Vec::new(),
+            unknown: HashSet::new(),
             symbols: false,
         })
     }
 
-    /// Re-reads the loaded modules and their unwind tables.
+    /// Re-reads the names and the places of the loaded modules.
     pub fn refresh(&mut self) {
-        self.modules.clear();
-        let snapshot =
-            unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId()) };
-        if snapshot == INVALID_HANDLE_VALUE {
+        self.unknown.clear();
+        self.modules = Self::loaded();
+    }
+
+    /// Adds the modules loaded since [`refresh`](Self::refresh) when a frame is in none of
+    /// the known ones. The unloaded ones stay, for the samples taken in them. An address
+    /// asks once, because code outside any module stays unknown.
+    pub fn learn(&mut self, frames: &[u64]) {
+        let mut strange = false;
+        for pc in frames {
+            strange |= self.module(*pc).is_none() && self.unknown.insert(*pc);
+        }
+        if !strange {
             return;
         }
+        let mut modules = Self::loaded();
+        for old in std::mem::take(&mut self.modules) {
+            let apart = |m: &Module| m.base + m.size <= old.base || old.base + old.size <= m.base;
+            if modules.iter().all(apart) {
+                modules.push(old);
+            }
+        }
+        modules.sort_by_key(|m| m.base);
+        self.modules = modules;
+    }
+
+    fn loaded() -> Vec<Module> {
+        let mut modules = Vec::new();
+        // Fails now and then while another thread loads or unloads a module.
+        const TRIES: usize = 10;
+        let Some(snapshot) = (0..TRIES)
+            .map(|_| unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId()) })
+            .find(|snapshot| *snapshot != INVALID_HANDLE_VALUE)
+        else {
+            return modules;
+        };
         let mut entry: MODULEENTRY32W = unsafe { std::mem::zeroed() };
         entry.dwSize = std::mem::size_of::<MODULEENTRY32W>() as u32;
         let mut more = unsafe { Module32FirstW(snapshot, &mut entry) } != 0;
         while more {
             let base = entry.modBaseAddr as u64;
-            let (functions, count) = unsafe { unwind_table(entry.modBaseAddr) };
             let end = entry.szModule.iter().position(|c| *c == 0).unwrap_or(0);
-            self.modules.push(Module {
+            modules.push(Module {
                 base,
                 size: entry.modBaseSize as u64,
                 name: OsString::from_wide(&entry.szModule[..end])
                     .to_string_lossy()
                     .into_owned(),
-                functions,
-                count,
             });
             more = unsafe { Module32NextW(snapshot, &mut entry) } != 0;
         }
-        self.modules.sort_by_key(|m| m.base);
+        modules.sort_by_key(|m| m.base);
         unsafe { CloseHandle(snapshot) };
+        modules
     }
 
     /// The thread's return addresses, innermost first; empty when it could not be read.
@@ -104,44 +139,10 @@ impl Stacks {
         }
         let mut depth = 0;
         if unsafe { GetThreadContext(self.thread, &mut context.0) } != 0 {
-            depth = unsafe { self.unwind(&mut context.0, &mut frames) };
+            depth = unsafe { unwind(&mut context.0, &mut frames) };
         }
         unsafe { ResumeThread(self.thread) };
         frames[..depth].to_vec()
-    }
-
-    /// Runs with the thread suspended: no allocation, no lock.
-    unsafe fn unwind(&self, context: &mut CONTEXT, frames: &mut [u64; DEPTH]) -> usize {
-        let mut depth = 0;
-        while depth < DEPTH && context.Rip != 0 {
-            let pc = context.Rip;
-            frames[depth] = pc;
-            depth += 1;
-            let Some(module) = self.module(pc) else { break };
-            match function(module, pc) {
-                Some(entry) => {
-                    let mut handler = std::ptr::null_mut();
-                    let mut frame = 0;
-                    RtlVirtualUnwind(
-                        UNW_FLAG_NHANDLER,
-                        module.base,
-                        pc,
-                        entry,
-                        context,
-                        &mut handler,
-                        &mut frame,
-                        std::ptr::null_mut(),
-                    );
-                }
-                // Only a leaf function has no unwind entry; its return address is on top.
-                None if depth == 1 => {
-                    context.Rip = *(context.Rsp as *const u64);
-                    context.Rsp += 8;
-                }
-                None => break,
-            }
-        }
-        depth
     }
 
     fn module(&self, pc: u64) -> Option<&Module> {
@@ -206,49 +207,112 @@ impl Drop for Stacks {
     }
 }
 
+/// Runs with the thread suspended: no allocation, no lock.
+unsafe fn unwind(context: &mut CONTEXT, frames: &mut [u64; DEPTH]) -> usize {
+    unsafe {
+        let mut depth = 0;
+        while depth < DEPTH && context.Rip != 0 {
+            let pc = context.Rip;
+            frames[depth] = pc;
+            depth += 1;
+            let Some(base) = image_base(pc) else { break };
+            match function(base, pc) {
+                Some(entry) => {
+                    let mut handler = std::ptr::null_mut();
+                    let mut frame = 0;
+                    RtlVirtualUnwind(
+                        UNW_FLAG_NHANDLER,
+                        base,
+                        pc,
+                        entry,
+                        context,
+                        &mut handler,
+                        &mut frame,
+                        std::ptr::null_mut(),
+                    );
+                }
+                // Only a leaf function has no unwind entry; its return address is on top.
+                None if depth == 1 => {
+                    context.Rip = *(context.Rsp as *const u64);
+                    context.Rsp += 8;
+                }
+                None => break,
+            }
+        }
+        depth
+    }
+}
+
+/// Where the image holding `pc` is mapped now. `VirtualQuery` tells it too, but walks the
+/// pages after `pc`, which takes longer than the rest of a sample.
+fn image_base(pc: u64) -> Option<u64> {
+    const MAPPED_IMAGE: u32 = 1 << 2;
+    let mut region = WIN32_MEMORY_REGION_INFORMATION::default();
+    let known = unsafe {
+        QueryVirtualMemoryInformation(
+            GetCurrentProcess(),
+            pc as *const _,
+            MemoryRegionInfo,
+            (&raw mut region).cast(),
+            std::mem::size_of::<WIN32_MEMORY_REGION_INFORMATION>(),
+            std::ptr::null_mut(),
+        )
+    } != 0;
+    let flags = unsafe { region.Anonymous.Flags };
+    (known && flags & MAPPED_IMAGE != 0).then_some(region.AllocationBase as u64)
+}
+
 /// The exception directory of a mapped PE32+ image.
 unsafe fn unwind_table(base: *const u8) -> (*const IMAGE_RUNTIME_FUNCTION_ENTRY, usize) {
-    let none = (std::ptr::null(), 0);
-    if base.is_null() || *(base as *const u16) != 0x5a4d {
-        return none;
+    unsafe {
+        let none = (std::ptr::null(), 0);
+        if base.is_null() || *(base as *const u16) != 0x5a4d {
+            return none;
+        }
+        let nt = base.add(*(base.add(0x3c) as *const u32) as usize);
+        // "PE\0\0", then the 20-byte file header, then the PE32+ optional header.
+        if *(nt as *const u32) != 0x4550 || *(nt.add(24) as *const u16) != 0x20b {
+            return none;
+        }
+        let directories = *(nt.add(24 + 108) as *const u32);
+        if directories <= 3 {
+            return none;
+        }
+        let exception = nt.add(24 + 112 + 3 * 8);
+        let (rva, size) = (
+            *(exception as *const u32),
+            *(exception.add(4) as *const u32),
+        );
+        if rva == 0 || size == 0 {
+            return none;
+        }
+        (
+            base.add(rva as usize) as *const IMAGE_RUNTIME_FUNCTION_ENTRY,
+            size as usize / std::mem::size_of::<IMAGE_RUNTIME_FUNCTION_ENTRY>(),
+        )
     }
-    let nt = base.add(*(base.add(0x3c) as *const u32) as usize);
-    // "PE\0\0", then the 20-byte file header, then the PE32+ optional header.
-    if *(nt as *const u32) != 0x4550 || *(nt.add(24) as *const u16) != 0x20b {
-        return none;
-    }
-    let directories = *(nt.add(24 + 108) as *const u32);
-    if directories <= 3 {
-        return none;
-    }
-    let exception = nt.add(24 + 112 + 3 * 8);
-    let (rva, size) = (
-        *(exception as *const u32),
-        *(exception.add(4) as *const u32),
-    );
-    if rva == 0 || size == 0 {
-        return none;
-    }
-    (
-        base.add(rva as usize) as *const IMAGE_RUNTIME_FUNCTION_ENTRY,
-        size as usize / std::mem::size_of::<IMAGE_RUNTIME_FUNCTION_ENTRY>(),
-    )
 }
 
 /// The unwind entry covering `pc`; the table is sorted by start address.
-unsafe fn function(module: &Module, pc: u64) -> Option<*const IMAGE_RUNTIME_FUNCTION_ENTRY> {
-    let rva = (pc - module.base) as u32;
-    let (mut low, mut high) = (0, module.count);
-    while low < high {
-        let middle = (low + high) / 2;
-        let entry = module.functions.add(middle);
-        if rva < (*entry).BeginAddress {
-            high = middle;
-        } else if rva >= (*entry).EndAddress {
-            low = middle + 1;
-        } else {
-            return Some(entry);
+unsafe fn function(base: u64, pc: u64) -> Option<*const IMAGE_RUNTIME_FUNCTION_ENTRY> {
+    unsafe {
+        let (functions, count) = unwind_table(base as *const u8);
+        let rva = (pc - base) as u32;
+        let (mut low, mut high) = (0, count);
+        while low < high {
+            let middle = (low + high) / 2;
+            let entry = functions.add(middle);
+            if rva < (*entry).BeginAddress {
+                high = middle;
+            } else if rva >= (*entry).EndAddress {
+                low = middle + 1;
+            } else {
+                return Some(entry);
+            }
         }
+        None
     }
-    None
 }
+
+#[cfg(test)]
+mod tests;

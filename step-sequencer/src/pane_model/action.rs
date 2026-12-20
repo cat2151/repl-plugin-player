@@ -129,6 +129,19 @@ impl Action {
         }
         Err(format!("stepSequencer: unknown action {value}"))
     }
+
+    /// Whether the action may change the clip.
+    pub fn edits(&self) -> bool {
+        matches!(
+            self,
+            Self::Toggle
+                | Self::Resize(_)
+                | Self::Undo
+                | Self::Click { .. }
+                | Self::Draw(_)
+                | Self::ResizeTo { .. }
+        )
+    }
 }
 
 fn pitch(value: &Value) -> Result<u8, String> {
@@ -168,10 +181,13 @@ impl Effects {
     }
 }
 
-/// `target` is `{trackId?, measure?}`; the track is already the context's.
+/// `target` is `{trackId?, measure?, notes?}`; the track is already the context's.
 pub fn select(pane: &mut Pane, context: &Context, target: &Value) -> Result<Value, String> {
     let mut effects = Effects::default();
     let result = (|| {
+        if let Some(notes) = target.get("notes").filter(|n| !n.is_null()) {
+            pane.names = super::pane::names(notes)?;
+        }
         if let Some(measure) = target.get("measure").filter(|m| !m.is_null()) {
             let measure = measure
                 .as_u64()
@@ -258,6 +274,7 @@ fn run(
             pane.pitch = Some(pitch);
             effects.audition = Some(audition(&shown.clip.events, pitch));
         }
+        Action::Rows(_) if pane.names.is_some() => {}
         Action::Rows(set) => {
             pane.set = set.unwrap_or(pane.set.next());
             // Re-showing puts the cursor on the nearest row, the lower one on a tie.

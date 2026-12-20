@@ -42,8 +42,9 @@ pub fn show(ui: &mut egui::Ui, pane: &StepSequencerPane, language: &str) {
             push(pane, Action::Solo);
         }
         for set in RowSet::ALL {
+            let button = egui::Button::selectable(Some(set) == pane.rows, set.label());
             if ui
-                .selectable_label(set == pane.rows, set.label())
+                .add_enabled(pane.rows.is_some(), button)
                 .on_hover_text(keys.rows)
                 .clicked()
             {

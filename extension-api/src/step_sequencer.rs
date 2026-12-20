@@ -17,7 +17,7 @@ pub enum Cell {
 /// One pitch of the shown measure.
 pub struct Row {
     pub pitch: u8,
-    /// The English note name, middle C being `C4`.
+    /// The English note name, middle C being `C4`, or `42 name` for a pitch a script named.
     pub label: String,
     pub black: bool,
     /// By step.
@@ -56,7 +56,7 @@ pub struct Grid {
     pub rows: Vec<Row>,
     pub steps: usize,
     /// The pitch class each octave of rows starts from.
-    pub tonic: u8,
+    pub tonic: Option<u8>,
     /// The cursor's pitch and step.
     pub cursor: (u8, usize),
     /// The step the playhead is in.
@@ -127,7 +127,8 @@ pub struct StepSequencerPane<'a> {
     pub last: u32,
     pub looping: bool,
     pub solo: bool,
-    pub rows: RowSet,
+    /// `None` while a script lists the rows.
+    pub rows: Option<RowSet>,
     /// Row height over the default.
     pub zoom: f32,
     pub error: Option<&'a str>,

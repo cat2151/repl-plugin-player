@@ -1,20 +1,20 @@
 use super::{Binding, Producer};
 use repl_extension_api::signal_graph::{
-    display_edges, Edge, Endpoint, Graph, Port, Track, TrackActivity,
+    Edge, Endpoint, Graph, Port, Track, TrackActivity, display_edges,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     ffi::CString,
     ptr,
     sync::{
-        atomic::{AtomicU64, Ordering::Relaxed},
         Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Instant,
 };
 
 mod capture;
-pub(super) use capture::{audio, events, Capture};
+pub(super) use capture::{Capture, audio, events};
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 enum Lane {
@@ -215,10 +215,9 @@ impl Subscriptions {
                 .lanes
                 .get(&lane)
                 .filter(|_| self.project == Some(graph.project_loads))
+                && let Producer::Activity(capture) = subscription.producer.as_ref()
             {
-                if let Producer::Activity(capture) = subscription.producer.as_ref() {
-                    capture.read(activity, now, elapsed);
-                }
+                capture.read(activity, now, elapsed);
             }
         };
         for track in &mut graph.tracks {

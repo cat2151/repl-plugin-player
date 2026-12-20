@@ -2,9 +2,9 @@
 use super::{CONTAINER, STAGE};
 use crate::gui::Editor;
 use eframe::egui;
-use pattern_song::{first_note, Edit};
+use pattern_song::{Edit, first_note};
 use repl_extension_api::pattern_song as api;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 impl Editor {
     pub(super) fn pattern_song_action(&mut self, ctx: &egui::Context, action: api::Action) {

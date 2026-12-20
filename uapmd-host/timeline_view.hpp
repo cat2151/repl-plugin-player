@@ -1,6 +1,7 @@
 #pragma once
 #include <unordered_map>
 #include <unordered_set>
+#include "render_tempo.hpp"
 
 // Private display metadata, not a second project or playback model.
 struct TimelineView {
@@ -43,9 +44,10 @@ struct TimelineView {
         return value;
     }
 
-    // The master tempo and time signature points, without building any clip's events.
+    // The master tempo and time signature points, without building any clip's events; while
+    // a render runs, those from before it.
     static choc::value::Value tempoMap(uapmd::SequencerEngine& engine) {
-        const auto metadata = engine.timeline().buildMasterTrackSnapshot();
+        const auto metadata = repl_render_tempo::points(engine);
         auto tempos = choc::value::createEmptyArray();
         for (const auto& point : metadata.tempoPoints)
             tempos.addArrayElement(choc::value::createObject("", "seconds", point.timeSeconds, "bpm", point.bpm));

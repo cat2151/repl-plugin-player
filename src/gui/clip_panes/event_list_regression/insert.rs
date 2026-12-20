@@ -3,10 +3,10 @@
 //! plus a delta, `Shift+O` adds a copy of a row and `Ctrl+D` copies a measure to the next one.
 //! The project's stored events follow the pane. The focused editor takes `r` as text.
 use super::cells::{cell, invalid, settle, type_into};
-use super::edit::{in_row, key_of, shown, stored, wait, NOTE_OFF, NOTE_ON};
+use super::edit::{NOTE_OFF, NOTE_ON, in_row, key_of, shown, stored, wait};
 use super::keys::press;
 use crate::e2e_script::Script;
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use eframe::egui::{self, Event, PointerButton};
 use std::time::Duration;
 

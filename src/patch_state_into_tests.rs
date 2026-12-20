@@ -1,7 +1,7 @@
-use super::tests::{catalog, effect, Dir};
+use super::tests::{Dir, catalog, effect};
 use super::*;
 
-fn dexed_cartridge(dir: &Dir) -> PathBuf {
+pub(super) fn dexed_cartridge(dir: &Dir) -> PathBuf {
     let file = dir.file("Set/Bank.syx");
     let mut cartridge = vec![0u8; cmrt_core::dx7::DX7_BULK_DUMP_LEN];
     cartridge[..6].copy_from_slice(&[0xF0, 0x43, 0x00, 0x09, 0x20, 0x00]);
@@ -10,51 +10,14 @@ fn dexed_cartridge(dir: &Dir) -> PathBuf {
     file
 }
 
-fn asked(_: &[u8]) -> Result<Vec<u8>, String> {
-    panic!("asked the player")
-}
-
-#[test]
-fn floe_and_dexed_patches_go_to_the_instance_without_the_player() {
-    let dir = Dir::new("direct");
-    let floe = catalog(
-        cmrt_server_config::FLOE_PLUGIN_ID,
-        dir.file("p.floe-preset"),
-    );
-    let dexed = catalog(
-        cmrt_server_config::DEXED_PLUGIN_ID,
-        dexed_cartridge(&dir).join("01 Voice"),
-    );
-    for reference in [&floe, &dexed] {
-        assert_eq!(into::check(reference), Ok(()));
-        let prepared = into::prepare(reference.clone(), asked).unwrap();
-        assert!(prepared.state.is_none());
-        // No uapmd_host.dll on the test thread: the instance is not found, and nothing else is tried.
-        let missing = || Err::<clap::Plugin, _>("instance 3".to_string());
-        let loaded = into::into(missing, prepared, true);
-        assert_eq!(loaded, Err("instance 3".into()));
-    }
-    let missing = catalog(
-        cmrt_server_config::FLOE_PLUGIN_ID,
-        dir.0.join("none.floe-preset"),
-    );
-    assert!(into::check(&missing).is_err());
-    let broken = catalog(
-        cmrt_server_config::DEXED_PLUGIN_ID,
-        dir.file("Set/Broken.syx").join("01 Voice"),
-    );
-    assert!(into::check(&broken).is_err());
-    assert!(into::prepare(broken, asked).is_err());
-}
-
 /// A CLAP plugin whose `clap.state` saves `TEMPLATE`.
 mod saving {
     use clap_sys::{
-        ext::state::{clap_plugin_state, CLAP_EXT_STATE},
+        ext::state::{CLAP_EXT_STATE, clap_plugin_state},
         plugin::{clap_plugin, clap_plugin_descriptor},
         stream::{clap_istream, clap_ostream},
     };
-    use std::ffi::{c_char, c_void, CStr};
+    use std::ffi::{CStr, c_char, c_void};
 
     pub const TEMPLATE: [u8; 35 * 8] = [0; 35 * 8];
 
@@ -97,11 +60,11 @@ mod saving {
 }
 
 #[test]
-fn a_new_instance_gives_the_template_without_the_player() {
+fn a_new_instance_gives_the_template() {
     let dir = Dir::new("into-template");
     let shu = effect("audio.mikey.Shu", dir.file("Shu.clap"), "Ether");
     assert_eq!(into::check(&shu), Ok(()));
-    let prepared = into::prepare(shu.clone(), asked).unwrap();
+    let prepared = into::prepare(shu.clone()).unwrap();
     assert!(prepared.state.is_none(), "no template is kept yet");
     let plugin = saving::plugin();
     // SAFETY: the plugin above lives through the call, on this thread.
@@ -115,32 +78,155 @@ fn a_new_instance_gives_the_template_without_the_player() {
     assert_eq!(made.len(), saving::TEMPLATE.len());
     assert_ne!(made, saving::TEMPLATE);
     assert_eq!(built::kept("audio.mikey.Shu").unwrap(), saving::TEMPLATE);
-    let again = into::prepare(shu, asked).unwrap();
+    let again = into::prepare(shu).unwrap();
     assert_eq!(again.state, Some(made));
     let missing = effect("audio.mikey.Shu", dir.file("Shu.clap"), "Missing");
     assert!(into::check(&missing).is_err());
 }
 
 #[test]
-fn a_state_only_the_player_makes_is_asked_without_the_instance() {
-    let dir = Dir::new("into-player");
-    let vst3 = PatchReference {
-        plugin: PluginKey {
-            format: "VST3".into(),
-            ..catalog("id", PathBuf::new()).plugin
-        },
-        ..catalog("id", dir.file("p.fxp"))
+fn a_patch_of_a_plugin_that_is_not_clap_is_refused() {
+    let dir = Dir::new("into-vst3");
+    let vst3 = vst3(&dir);
+    let unknown = render("patch_state_02", &[("plugin", "id".into())]);
+    assert_eq!(into::check(&vst3), Err(unknown.clone()));
+    assert_eq!(into::prepare(vst3.clone()).err(), Some(unknown.clone()));
+    assert_eq!(state_file(vst3), Err(unknown));
+}
+
+fn vst3(dir: &Dir) -> PatchReference {
+    let mut reference = catalog("id", dir.file("p.fxp"));
+    reference.plugin.format = "VST3".into();
+    reference
+}
+
+/// One reference of each way a patch is restored, with how [`state_file`] ends
+/// on a thread without plugins.
+fn every_way(dir: &Dir) -> Vec<(PatchReference, String)> {
+    let direct = |reference: PatchReference| {
+        let names = [
+            ("patch", reference.display.clone()),
+            ("plugin", reference.plugin.id.clone()),
+        ];
+        (reference, render("patch_state_07", &names))
     };
-    assert_eq!(into::check(&vst3), Ok(()));
-    let prepared = into::prepare(vst3, |_| Ok(vec![1])).unwrap();
-    assert_eq!(prepared.state, Some(vec![1]));
-    let unused = || -> Result<clap::Plugin, String> { panic!("took the instance") };
-    let made = into::into(unused, prepared, true);
-    assert_eq!(made, Ok(Some(vec![1])));
+    let no_host = || "uapmd_host.dll is not loaded on this thread".to_string();
+    let floe = cmrt_server_config::FLOE_PLUGIN_ID;
+    let dexed = cmrt_server_config::DEXED_PLUGIN_ID;
+    let voyage = cmrt_core::voyage_voyage_preset::VOYAGE_VOYAGE_PLUGIN_ID;
+    let galactic = effect(
+        cmrt_core::airwindows_consolidated_preset::AIRWINDOWS_CONSOLIDATED_PLUGIN_ID,
+        dir.file("Airwindows.clap"),
+        "Galactic",
+    );
+    let unreadable = dir.file("p.pst");
+    vec![
+        direct(catalog(floe, dir.file("p.floe-preset"))),
+        direct(catalog(dexed, dexed_cartridge(dir).join("01 Voice"))),
+        direct(catalog(
+            cmrt_server_config::JC303_PLUGIN_ID,
+            live_tests::jc303_preset(dir),
+        )),
+        direct(catalog(
+            cmrt_server_config::APRICOT_PLUGIN_ID,
+            dir.file("p.synthpatch"),
+        )),
+        (galactic, no_host()),
+        (
+            vst3(dir),
+            render("patch_state_02", &[("plugin", "id".into())]),
+        ),
+        (effect(voyage, unreadable, "p"), String::new()),
+        (
+            effect(surge_fx::PLUGIN_ID, dir.0.join("none.srgfx"), "p"),
+            String::new(),
+        ),
+        (
+            catalog("org.surge-synth-team.surge-xt", dir.file("p.fxp")),
+            String::new(),
+        ),
+        (catalog(dexed, dir.file("p.bin")), String::new()),
+    ]
 }
 
 #[test]
-fn a_reused_instance_gets_the_template_from_a_new_instance_without_the_player() {
+fn a_state_file_is_refused_for_a_patch_that_only_goes_into_an_instance() {
+    let dir = Dir::new("without-instance");
+    for (reference, expected) in every_way(&dir) {
+        let id = reference.plugin.id.clone();
+        let error = state_file(reference).unwrap_err();
+        assert!(!error.is_empty(), "{id}");
+        assert!(expected.is_empty() || error == expected, "{id}: {error}");
+    }
+}
+
+#[test]
+fn no_patch_call_misses_the_player() {
+    use crate::{patch_browser, player_download, script_api};
+    use serde_json::{Value, json};
+    let _turn = player_download::MISSES.lock();
+    assert!(patch_browser::player().is_err(), "a player is on PATH");
+    assert!(player_download::take_missed());
+
+    let call = |request: Value| -> Value {
+        let request = std::ffi::CString::new(request.to_string()).unwrap();
+        // SAFETY: the request outlives the call, and the reply lives until the next one.
+        let reply = unsafe { std::ffi::CStr::from_ptr(script_api::call(request.as_ptr())) };
+        serde_json::from_slice(reply.to_bytes()).unwrap()
+    };
+    for (format, id) in [
+        ("CLAP", "no.such.plugin"),
+        ("VST3", cmrt_server_config::DEXED_PLUGIN_ID),
+        ("CLAP", cmrt_server_config::DEXED_PLUGIN_ID),
+        ("CLAP", surge_fx::PLUGIN_ID),
+    ] {
+        let patch = json!({"format":format, "pluginId":id, "patch":"no such patch"});
+        let preset = json!({"format":format, "pluginId":id, "preset":"none", "value":"none"});
+        for (api, names) in [
+            ("patchState", &patch),
+            ("effectState", &preset),
+            ("patchCheck", &patch),
+            ("patchCheck", &preset),
+        ] {
+            let mut request = names.clone();
+            request["api"] = json!(api);
+            assert_eq!(call(request)["ok"], false, "{api} {format} {id}");
+        }
+        let mut start = patch;
+        start["api"] = json!("patchJob.start");
+        let job = call(start)["value"].clone();
+        let state = loop {
+            let got = call(json!({"api":"patchJob.get", "jobId":job}));
+            match got["value"]["state"].as_str().unwrap() {
+                "pending" => std::thread::yield_now(),
+                state => break state.to_owned(),
+            }
+        };
+        assert_eq!(state, "failed", "{format} {id}");
+        call(json!({"api":"patchJob.release", "jobId":job}));
+    }
+    let dir = Dir::new("no-player");
+    for (reference, _) in every_way(&dir) {
+        let _ = into::check(&reference);
+        assert!(into_instance(reference.clone(), 3, false).is_err());
+        assert!(state_file(reference).is_err());
+    }
+    assert!(!player_download::take_missed());
+}
+
+#[test]
+fn a_state_made_ahead_needs_no_instance() {
+    let dir = Dir::new("into-ahead");
+    let prepared = into::Prepared {
+        reference: catalog("org.surge-synth-team.surge-xt", dir.file("p.fxp")),
+        state: Some(vec![1]),
+    };
+    let unused = || -> Result<clap::Plugin, String> { panic!("took the instance") };
+    assert_eq!(into::into(unused, prepared, true), Ok(Some(vec![1])));
+}
+
+#[test]
+fn a_reused_instance_gets_the_template_from_a_new_instance() {
     unsafe extern "C" fn unused(_: i32) -> *const std::ffi::c_void {
         panic!("took a track instance")
     }
@@ -197,20 +283,17 @@ fn prepared_patches_carry_their_reference_and_state_to_the_host() {
         cmrt_server_config::DEXED_PLUGIN_ID,
         dexed_cartridge(&dir).join("01 Voice"),
     );
-    let prepared = into::prepare(dexed.clone(), asked).unwrap();
+    let prepared = into::prepare(dexed.clone()).unwrap();
     assert!(prepared.state.is_none());
     let read = into::Prepared::from_bytes(&prepared.to_bytes().unwrap()).unwrap();
     assert!(read.reference == dexed && read.state.is_none());
-    let vst3 = PatchReference {
-        plugin: PluginKey {
-            format: "VST3".into(),
-            ..catalog("id", PathBuf::new()).plugin
-        },
-        ..catalog("id", dir.file("p.fxp"))
+    let surge = catalog("org.surge-synth-team.surge-xt", dir.file("p.fxp"));
+    let ahead = into::Prepared {
+        reference: surge.clone(),
+        state: Some(vec![7, 8]),
     };
-    let ahead = into::prepare(vst3.clone(), |_| Ok(vec![7, 8])).unwrap();
     let read = into::Prepared::from_bytes(&ahead.to_bytes().unwrap()).unwrap();
-    assert!(read.reference == vst3 && read.state == Some(vec![7, 8]));
+    assert!(read.reference == surge && read.state == Some(vec![7, 8]));
     assert!(into::Prepared::from_bytes(b"a plugin state").is_err());
     assert!(into::Prepared::from_bytes(&[]).is_err());
 }

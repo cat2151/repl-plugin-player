@@ -35,14 +35,16 @@ fn cell_shortcuts_follow_markers_clear_selection_and_do_not_run() {
         (Key::OpenBracket, 0),
         (Key::OpenBracket, 0),
     ] {
-        assert!(frame(
-            &ctx,
-            &mut editor,
-            &mut code,
-            page_key(key, CELL_KEYS),
-            false
-        )
-        .is_none());
+        assert!(
+            frame(
+                &ctx,
+                &mut editor,
+                &mut code,
+                page_key(key, CELL_KEYS),
+                false
+            )
+            .is_none()
+        );
         assert_eq!((editor.primary, editor.secondary), (expected, expected));
     }
     // VS Code uses the sorted selection start, including reversed selections.

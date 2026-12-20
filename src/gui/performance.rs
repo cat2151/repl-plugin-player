@@ -2,76 +2,151 @@
 use eframe::egui;
 use serde_json::Value;
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     time::{Duration, Instant},
 };
+use timeline_view::projection::View;
 
 const WINDOW: Duration = Duration::from_millis(500);
-mod meters;
+/// The share of the buffer length from which a load is dangerous: the engine discards a
+/// block whose parallel tracks are not done by then.
+const DANGER: f64 = 0.8;
+/// The engine's track number for the mix and master stage.
+const MASTER: i64 = -1;
+const STAGE_TRACK: f64 = 1.0;
+const STAGE_MASTER: f64 = 3.0;
 
-#[derive(Default)]
-struct Batch {
-    callbacks: usize,
-    callback_ms: f64,
+mod drawn;
+mod meters;
+pub(crate) mod regression;
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Load {
+    ms: f64,
     budget_ms: f64,
-    peak_percent: f64,
+    /// The largest share of the buffer length one block took.
+    max: f64,
+    /// Still processing when the engine discarded a block.
+    late: bool,
 }
+
+impl Load {
+    fn avg(&self) -> f64 {
+        if self.budget_ms > 0.0 {
+            self.ms / self.budget_ms
+        } else {
+            0.0
+        }
+    }
+
+    fn is_dangerous(&self) -> bool {
+        self.late || self.max >= DANGER
+    }
+
+    fn add(&mut self, ms: f64, budget_ms: f64) {
+        self.ms += ms;
+        self.budget_ms += budget_ms;
+        self.max = self.max.max(ms / budget_ms);
+    }
+
+    fn merge(&mut self, other: &Self) {
+        self.ms += other.ms;
+        self.budget_ms += other.budget_ms;
+        self.max = self.max.max(other.max);
+        self.late |= other.late;
+    }
+}
+
+/// Loads by the engine's track number.
+type Loads = HashMap<i64, Load>;
 
 #[derive(Default)]
 pub(super) struct Performance {
-    batches: VecDeque<(Instant, Batch)>,
-    counters: Option<(u32, u32)>,
-    missed: u64,
-    dropped: u64,
+    batches: VecDeque<(Instant, Loads)>,
+    recorded: Option<Instant>,
+    /// The `block` and `completed` of the last `lateBatch`: the host returns the same one
+    /// until the next block is late.
+    late: Option<(f64, bool)>,
     execution_width: usize,
 }
 
+fn budget_ms(timing: &Value) -> Option<f64> {
+    let budget = timing["frames"].as_f64()? * 1000.0 / timing["sampleRate"].as_f64()?;
+    (budget.is_finite() && budget > 0.0).then_some(budget)
+}
+
+fn duration_ms(timing: &Value) -> Option<f64> {
+    (timing["durationMs"].as_f64()).filter(|ms| ms.is_finite() && *ms >= 0.0)
+}
+
+impl super::Editor {
+    /// Adds a periodic observation to the loads while the settings show them.
+    pub(super) fn record_load(&mut self, observation: &Value) {
+        if self.settings.track_load {
+            self.performance.record(observation, Instant::now());
+        }
+    }
+}
+
 impl Performance {
-    pub fn record(&mut self, observation: &Value, now: Instant) {
-        // Poll batches approximate the trailing window to the 100 ms UI poll interval.
-        // Gaps cannot be mistaken for recent measurements after the UI was blocked.
-        let gap = self
-            .batches
-            .back()
-            .is_some_and(|(time, _)| now.duration_since(*time) >= WINDOW);
-        if gap {
-            self.batches.clear();
-        }
-        let mut batch = Batch::default();
-        if let Some(timings) = observation["processingTimings"].as_array().filter(|_| !gap) {
-            for timing in timings {
-                let (Some(stage), Some(ms), Some(frames), Some(rate)) = (
-                    timing["stage"].as_f64(),
-                    timing["durationMs"].as_f64(),
-                    timing["frames"].as_f64(),
-                    timing["sampleRate"].as_f64(),
-                ) else {
-                    continue;
-                };
-                if !ms.is_finite() || ms < 0.0 || frames <= 0.0 || rate <= 0.0 {
-                    continue;
-                }
-                if stage == 5.0 {
-                    let budget = frames * 1000.0 / rate;
-                    batch.callbacks += 1;
-                    batch.callback_ms += ms;
-                    batch.budget_ms += budget;
-                    batch.peak_percent = batch.peak_percent.max(ms / budget * 100.0);
-                }
+    fn record(&mut self, observation: &Value, now: Instant) {
+        // What the first observation after a pause carries may be as old as the pause.
+        let recent = self
+            .recorded
+            .replace(now)
+            .is_some_and(|time| now.duration_since(time) < WINDOW);
+        let mut loads = Loads::default();
+        for timing in observation["processingTimings"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let track = match timing["stage"].as_f64() {
+                Some(STAGE_TRACK) => timing["track"].as_f64().map(|track| track as i64),
+                Some(STAGE_MASTER) => Some(MASTER),
+                _ => None,
+            };
+            if let (Some(track), Some(ms), Some(budget)) =
+                (track, duration_ms(timing), budget_ms(timing))
+            {
+                loads.entry(track).or_default().add(ms, budget);
             }
         }
-        if let (Some(missed), Some(dropped)) = (
-            observation["deadlineMisses"].as_f64(),
-            observation["droppedTimings"].as_f64(),
-        ) {
-            let current = (missed as u32, dropped as u32);
-            if let Some(previous) = self.counters.replace(current) {
-                self.missed += current.0.wrapping_sub(previous.0) as u64;
-                self.dropped += current.1.wrapping_sub(previous.1) as u64;
-            }
+        self.record_late(&observation["lateBatch"], &mut loads);
+        if recent {
+            self.batches.push_back((now, loads));
         }
-        self.batches.push_back((now, batch));
         self.expire(now);
+    }
+
+    /// Adds the tracks of a discarded block, which has no track timings.
+    fn record_late(&mut self, batch: &Value, loads: &mut Loads) {
+        let (Some(block), Some(completed), Some(budget)) = (
+            batch["block"].as_f64(),
+            batch["completed"].as_bool(),
+            budget_ms(batch),
+        ) else {
+            return;
+        };
+        let previous = self.late.replace((block, completed));
+        let seen = previous.is_some_and(|(previous, _)| previous == block);
+        if seen && previous.is_some_and(|(_, done)| done || !completed) {
+            return;
+        }
+        for track in batch["tracks"].as_array().into_iter().flatten() {
+            let (Some(index), Some(ms)) = (track["track"].as_f64(), duration_ms(track)) else {
+                continue;
+            };
+            let load = loads.entry(index as i64).or_default();
+            if seen {
+                load.max = load.max.max(ms / budget);
+            } else {
+                load.add(ms, budget);
+            }
+            load.late |= track["late"] == true;
+        }
     }
 
     fn expire(&mut self, now: Instant) {
@@ -84,19 +159,18 @@ impl Performance {
         }
     }
 
-    fn totals(&mut self, now: Instant) -> Batch {
+    fn totals(&mut self, now: Instant) -> Loads {
         self.expire(now);
-        let mut total = Batch::default();
-        for (_, batch) in &self.batches {
-            total.callbacks += batch.callbacks;
-            total.callback_ms += batch.callback_ms;
-            total.budget_ms += batch.budget_ms;
-            total.peak_percent = total.peak_percent.max(batch.peak_percent);
+        let mut total = Loads::default();
+        for (track, load) in self.batches.iter().flat_map(|(_, loads)| loads) {
+            total.entry(*track).or_default().merge(load);
         }
         total
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, execution: Option<u64>) {
+    /// The run count, then a bar for each track of `view` that is not empty and for the
+    /// master.
+    pub fn show(&mut self, ui: &mut egui::Ui, execution: Option<u64>, view: Option<&View>) {
         let execution = execution.map_or_else(|| "—".into(), |n| n.to_string());
         self.execution_width = self.execution_width.max(6).max(execution.len());
         let execution = format!("{execution:>width$}", width = self.execution_width);
@@ -107,72 +181,22 @@ impl Performance {
             )
             .extend(),
         );
-        let now = Instant::now();
-        let total = self.totals(now);
-        ui.label(crate::i18n::t("performance_load"))
-            .on_hover_text(crate::i18n::t("performance_load_help"));
-        let load = (total.callbacks > 0).then(|| {
-            [
-                total.callback_ms / total.budget_ms * 100.0,
-                total.peak_percent,
-            ]
+        let Some(view) = view else {
+            return;
+        };
+        let loads = self.totals(Instant::now());
+        let tracks = (view.tracks.iter())
+            .filter(|track| !track.is_empty())
+            .map(|track| {
+                let name = super::clip_panes::track_label(track.index);
+                (track.index as i64, name)
+            });
+        egui::Grid::new("track_loads").show(ui, |ui| {
+            for (track, name) in tracks.chain([(MASTER, "Master".into())]) {
+                ui.add(egui::Label::new(name).extend());
+                meters::bar(ui, loads.get(&track));
+                ui.end_row();
+            }
         });
-        meters::load(ui, load);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn weights_callback_budgets_and_ignores_other_stages() {
-        let mut meter = Performance::default();
-        let now = Instant::now();
-        let timings: Vec<_> = [
-            (0, 1.0),
-            (1, 2.0),
-            (1, 3.0),
-            (2, 4.0),
-            (3, 1.0),
-            (4, 1.0),
-            (5, 6.0),
-        ]
-        .into_iter()
-        .map(|(stage, ms)| json!({"stage":f64::from(stage),"durationMs":ms,"frames":480,"sampleRate":48000}))
-        .collect();
-        meter.record(&json!({"processingTimings":timings}), now);
-        let total = meter.totals(now);
-        assert_eq!(total.callback_ms / total.budget_ms * 100.0, 60.0);
-        meter.record(&json!({"processingTimings":[{"stage":5,"durationMs":24,"frames":960,"sampleRate":48000}]}), now + Duration::from_millis(100));
-        let total = meter.totals(now + Duration::from_millis(100));
-        assert_eq!(total.callback_ms / total.budget_ms * 100.0, 100.0);
-        assert_eq!(total.peak_percent, 120.0);
-        assert_eq!(meter.totals(now + Duration::from_millis(600)).callbacks, 0);
-    }
-
-    #[test]
-    fn counters_preserve_short_misses_and_wrap() {
-        let mut meter = Performance::default();
-        let now = Instant::now();
-        meter.record(&json!({"deadlineMisses":u32::MAX,"droppedTimings":10}), now);
-        meter.record(&json!({"deadlineMisses":1,"droppedTimings":13}), now);
-        assert_eq!((meter.missed, meter.dropped), (2, 3));
-        meter.totals(now + Duration::from_secs(1));
-        assert_eq!(meter.missed, 2);
-    }
-
-    #[test]
-    fn accepts_native_float_zeros_and_discards_timings_after_a_poll_gap() {
-        let mut meter = Performance::default();
-        let now = Instant::now();
-        let value = json!({"deadlineMisses":0.0,"droppedTimings":0.0,
-            "processingTimings":[{"stage":5.0,"durationMs":1,"frames":480,"sampleRate":48000}]});
-        meter.record(&value, now);
-        assert_eq!(meter.counters, Some((0, 0)));
-        assert_eq!(meter.totals(now).callbacks, 1);
-        meter.record(&value, now + Duration::from_secs(1));
-        assert_eq!(meter.totals(now + Duration::from_secs(1)).callbacks, 0);
     }
 }

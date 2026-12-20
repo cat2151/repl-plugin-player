@@ -1,6 +1,6 @@
 //! The settings overlay: chooses the easy style for the next startup, registers the
 //! external editor, opens `config.toml` in it, chooses whether the layout is the
-//! auto-saved one, and turns extensions on (at once) or off (at the next startup). Opened and closed
+//! auto-saved one and whether the load of each track is shown, and turns extensions on (at once) or off (at the next startup). Opened and closed
 //! by the `settings` key of `keybinds.toml`.
 use crate::external_editor;
 use eframe::egui::{self, Key};
@@ -17,6 +17,8 @@ pub(super) struct Settings {
     editor: Option<PathBuf>,
     /// Startup opens and runs `easy-init`; read once at startup.
     pub easy: bool,
+    /// The Execution pane shows the load of each track.
+    pub track_load: bool,
     /// The layout is `layout-auto.toml`'s, else the `[layout]` of `config.toml`'s.
     pub layout_auto: bool,
     /// The radio buttons changed `layout_auto` since the editor last took it.
@@ -41,6 +43,10 @@ impl Settings {
             Ok(path) => crate::status::easy(path),
             Err(_) => (true, None),
         };
+        let (track_load, track_load_error) = match &status {
+            Ok(path) => crate::status::track_load(path),
+            Err(_) => (false, None),
+        };
         let (extensions, extensions_error) = match &status {
             Ok(path) => crate::status::extensions(path),
             Err(_) => (
@@ -57,10 +63,14 @@ impl Settings {
                 .unwrap_or_default(),
             editor,
             easy,
+            track_load,
             layout_auto,
             layout_switched: false,
             extensions: extensions::Chooser::new(extensions),
-            error: (error.or(easy_error).or(layout_error).or(extensions_error)).unwrap_or_default(),
+            error: (error.or(easy_error).or(layout_error))
+                .or(track_load_error)
+                .or(extensions_error)
+                .unwrap_or_default(),
             status,
             config,
         }
@@ -152,6 +162,15 @@ impl Settings {
                 self.layout_switched = true;
                 self.save_layout_auto();
             }
+            let track_load = self.track_load;
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::t("settings_track_load"));
+                ui.radio_value(&mut self.track_load, true, crate::i18n::t("settings_on"));
+                ui.radio_value(&mut self.track_load, false, crate::i18n::t("settings_off"));
+            });
+            if self.track_load != track_load {
+                self.save_track_load();
+            }
             ui.separator();
             if self.extensions.show(ui, extensions) {
                 self.save_extensions();
@@ -200,6 +219,15 @@ impl Settings {
     fn save_layout_auto(&mut self) {
         let result = (self.status.clone())
             .and_then(|path| crate::status::save_layout_auto(&path, self.layout_auto));
+        match result {
+            Ok(()) => self.error.clear(),
+            Err(error) => self.error = error,
+        }
+    }
+
+    fn save_track_load(&mut self) {
+        let result = (self.status.clone())
+            .and_then(|path| crate::status::save_track_load(&path, self.track_load));
         match result {
             Ok(()) => self.error.clear(),
             Err(error) => self.error = error,

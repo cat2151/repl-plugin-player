@@ -53,7 +53,6 @@ pub fn show(ui: &mut Ui, frame: &Frame) {
     let Some(graph) = frame.signal_graph else {
         return;
     };
-    backgrounds::start(ui.ctx());
     let input_singers = mascot::input_singers();
     let portrait = (!input_singers.is_empty())
         .then(|| mascot::portrait(ui))

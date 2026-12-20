@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    table::{Plugin, Table},
+    *,
+};
 
 pub(super) struct Dir(pub(super) PathBuf);
 
@@ -16,7 +19,7 @@ impl Dir {
         std::fs::write(&path, b"x").unwrap();
         path
     }
-    fn root(&self, relative: &str) -> String {
+    pub(super) fn root(&self, relative: &str) -> String {
         let path = self.0.join(relative);
         std::fs::create_dir_all(&path).unwrap();
         path.to_str().unwrap().into()
@@ -37,6 +40,8 @@ fn a_program_inside_a_file_names_the_file_and_keeps_the_selector() {
     let (path, file) = locate(&[root], "Set/Bank.syx/09 Voice").unwrap();
     assert_eq!(file, cartridge);
     assert_eq!(path, cartridge.join("09 Voice"));
+    let (path, file) = locate(&[dir.root("Cartridges")], "Set/Bank.syx/04 Stryng:-7B").unwrap();
+    assert_eq!((path, file), (cartridge.join("04 Stryng:-7B"), cartridge));
 }
 
 #[test]
@@ -69,10 +74,11 @@ fn missing_folders_and_several_matches_are_refused() {
     assert_eq!(locate(&roots, "Folder/missing/x"), Err("patch_state_00"));
     assert_eq!(locate(&roots, "../a/same.fxp"), Err("patch_state_00"));
     assert_eq!(locate(&roots, "C:/a/same.fxp"), Err("patch_state_00"));
+    assert_eq!(locate(&roots, "x/C:/a/same.fxp"), Err("patch_state_00"));
 }
 
 #[test]
-fn the_reference_takes_the_bundle_from_the_players_table() {
+fn the_reference_takes_the_bundle_from_the_table() {
     let dir = Dir::new("reference");
     let patch = dir.file("root/p.fxp");
     let table = Table {
@@ -137,14 +143,12 @@ pub(super) fn catalog(id: &str, path: PathBuf) -> PatchReference {
 }
 
 #[test]
-fn converted_formats_are_made_here_without_the_player() {
+fn converted_formats_need_no_instance() {
     let dir = Dir::new("converted");
     let six_sines = dir.0.join("p.sxsnp");
     let patch = br#"<patch id="org.baconpaul.six-sines"><params/></patch>"#;
     std::fs::write(&six_sines, patch).unwrap();
-    let made = state(&catalog("org.baconpaul.six-sines", six_sines), None, |_| {
-        panic!("asked the player")
-    });
+    let made = state(&catalog("org.baconpaul.six-sines", six_sines));
     assert_eq!(made.unwrap(), patch);
     for (id, file) in [
         ("org.surge-synth-team.surge-xt", "p.fxp"),
@@ -152,37 +156,21 @@ fn converted_formats_are_made_here_without_the_player() {
         ("com.u-he.Zebralette3", "p.h2p"),
         ("com.vastdynamics.VAST2", "p.vvp"),
     ] {
-        let invalid = state(&catalog(id, dir.file(file)), None, |_| {
-            panic!("asked the player")
-        });
+        let invalid = state(&catalog(id, dir.file(file)));
         assert!(invalid.is_err(), "{id}");
     }
 }
 
-#[test]
-fn formats_needing_an_instance_are_asked_of_the_player() {
-    let dir = Dir::new("instance");
-    for id in NEEDS_INSTANCE {
-        let reference = catalog(id, dir.file("p.bin"));
-        let mut asked = None;
-        let made = state(&reference, None, |input| {
-            asked = Some(serde_json::from_slice::<PatchReference>(input).unwrap());
-            Ok(vec![1])
-        });
-        assert_eq!(made.unwrap(), [1]);
-        assert_eq!(asked.unwrap(), reference);
-        assert!(cmrt_patches::supports_catalog_clap_plugin(id));
-    }
+fn build(template: &[u8], reference: &PatchReference) -> Result<Vec<u8>, String> {
+    assert!(templated(reference));
+    built::build(template, &reference.plugin.id, &reference.source)
 }
 
 #[test]
-fn a_plugin_with_a_template_builds_on_it_without_the_player() {
+fn a_sforzando_patch_is_built_on_a_template() {
     let dir = Dir::new("template");
     let reference = catalog(built::SFORZANDO_PLUGIN_ID, dir.file("p.sfz"));
-    let made = state(&reference, Some(b"template"), |_| {
-        panic!("asked the player")
-    });
-    assert!(made.is_err());
+    assert!(build(b"template", &reference).is_err());
 }
 
 pub(super) fn effect(id: &str, path: PathBuf, value: &str) -> PatchReference {
@@ -196,26 +184,51 @@ pub(super) fn effect(id: &str, path: PathBuf, value: &str) -> PatchReference {
 }
 
 #[test]
-fn effect_presets_with_a_template_are_built_without_the_player() {
+fn effect_presets_are_built_on_a_template() {
     let dir = Dir::new("effect");
     let shu = effect("audio.mikey.Shu", dir.file("Shu.clap"), "Ether");
-    assert!(templated(&shu));
     let template = vec![0; 35 * 8];
-    let made = state(&shu, Some(&template), |_| panic!("asked the player")).unwrap();
+    let made = build(&template, &shu).unwrap();
     assert_eq!(made.len(), template.len());
     assert_ne!(made, template);
     let voyage = effect("com.MusicalEntropy.VoyageVoyagex1", dir.file("p.pst"), "p");
-    let made = state(&voyage, Some(b"template"), |_| panic!("asked the player"));
-    assert!(made.is_err());
+    assert!(build(b"template", &voyage).is_err());
     assert!(built::check("audio.mikey.Shu", &shu.source).is_ok());
     let missing = effect("audio.mikey.Shu", dir.file("Shu.clap"), "Missing");
     assert!(built::check("audio.mikey.Shu", &missing.source).is_err());
 }
 
 #[test]
-fn effect_presets_without_a_template_are_asked_of_the_player() {
-    let dir = Dir::new("effect-ask");
-    let shu = effect("audio.mikey.Shu", dir.file("Shu.clap"), "Ether");
-    let made = state(&shu, None, |_| Ok(vec![1]));
-    assert_eq!(made.unwrap(), [1]);
+fn an_airwindows_effect_is_selected_in_the_built_state() {
+    use cmrt_core::{
+        airwindows_consolidated_preset::{AIRWINDOWS_CONSOLIDATED_PLUGIN_ID, selected_effect_name},
+        surge_fx_preset::juce_xml,
+    };
+    let dir = Dir::new("airwindows");
+    let bundle = dir.file("Airwindows.clap");
+    let galactic = effect(
+        AIRWINDOWS_CONSOLIDATED_PLUGIN_ID,
+        bundle.clone(),
+        "Galactic",
+    );
+    let template = juce_xml::encode(
+        r#"<awconsolidated streamingVersion="8524" currentProcessorName="Console7Cascade"/>"#,
+    );
+    assert_eq!(into::check(&galactic), Ok(()));
+    let made = build(&template, &galactic).unwrap();
+    assert_eq!(selected_effect_name(&made).unwrap(), "Galactic");
+    assert!(
+        build(b"other", &galactic).is_err(),
+        "a template of another format"
+    );
+    let missing = effect(AIRWINDOWS_CONSOLIDATED_PLUGIN_ID, bundle, "No Such Effect");
+    assert!(into::check(&missing).is_err());
+}
+
+#[test]
+fn an_unreadable_surge_xt_effects_preset_is_refused() {
+    let dir = Dir::new("surge-fx");
+    let missing = effect(surge_fx::PLUGIN_ID, dir.0.join("none.srgfx"), "p");
+    assert!(into::check(&missing).is_err());
+    assert!(state(&missing).is_err());
 }

@@ -110,7 +110,18 @@ fn s18_the_tonic_divides_octaves() {
         },
         chords: vec![],
     };
-    assert_eq!(layout(&m, &[], &harmony, Set::Chord).tonic, 2);
+    assert_eq!(layout(&m, &[], &harmony, Set::Chord).tonic, Some(2));
+}
+
+#[test]
+fn listed_rows_are_the_list_and_the_notes_of_every_measure() {
+    let grid = grid();
+    let m = grid.measure(1).unwrap();
+    let events = clip(&[(42, 0, STEP), (61, BAR, BAR + STEP)]);
+    let l = listed(&m, &notes(&events), |p| [36, 38, 42].contains(&p));
+    assert_eq!(l.rows, [61, 42, 38, 36]);
+    assert_eq!(l.tonic, None);
+    assert!((0..16).all(|step| !l.outside(61, step, EMPTY)));
 }
 
 #[test]

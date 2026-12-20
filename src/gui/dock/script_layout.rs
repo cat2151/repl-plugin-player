@@ -1,4 +1,4 @@
-use super::{file, persist, Editor, Layout};
+use super::{Editor, Layout, file, persist};
 use crate::{i18n::t, script_ui};
 use eframe::egui;
 use egui_tiles::{Container, Tile};
@@ -53,6 +53,7 @@ fn requested_layout(layout: &Layout, root: toml::Table) -> Result<Layout, String
     let table = toml::Table::from_iter([("root".into(), toml::Value::Table(root))]);
     let mut next = file::read_table(&table, &layout.extensions)?;
     next.main = layout.main;
+    next.surfaces = layout.surfaces.clone();
     let root = egui::ViewportId::ROOT;
     next.seen
         .extend(layout.seen.get(&root).map(|&rect| (root, rect)));

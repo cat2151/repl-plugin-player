@@ -4,7 +4,7 @@
 use super::spectrum_regression::choose;
 use crate::gui::dock::{
     file,
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
 use eframe::egui::{self, Shape};

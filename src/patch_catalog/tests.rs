@@ -9,6 +9,7 @@ fn sample_groups() -> Groups {
         display: display.into(),
         category: None,
         drum_kit: false,
+        notes: vec![],
     };
     [
         (
@@ -34,6 +35,25 @@ fn pad_kind_uses_exclusive_roles_and_keeps_plugin_identity() {
             {"format":"CLAP","pluginId":"alpha","plugin":"Alpha","patch":"Leads/Pad Lead"},
             {"format":"CLAP","pluginId":"beta","plugin":"Beta","patch":"Pads/Soft"}
         ])
+    );
+}
+
+#[test]
+fn notes_of_a_kit_are_all_listed_and_named_without_the_count_of_samples() {
+    let names = [
+        (36, "kick_a +49".to_owned()),
+        (38, "snare +b".to_owned()),
+        (42, "hat + 2 +4".to_owned()),
+    ];
+    let name = |name: &str| Some(name.to_owned());
+    assert_eq!(
+        named(&[36, 38, 40, 42], &names),
+        [
+            (36, name("kick_a")),
+            (38, name("snare +b")),
+            (40, None),
+            (42, name("hat + 2"))
+        ]
     );
 }
 

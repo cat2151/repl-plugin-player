@@ -10,12 +10,12 @@ use super::song_regression::{beside, press_play};
 use crate::gui::clip_panes::event_list_regression::keys::press;
 use crate::gui::dock::{
     e2e_engine::{call, control},
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
 use eframe::egui::PointerButton;
 use pattern_song::MEASURE_TICKS;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const CASE: &str = "cat-smf-editor-source";
 const TRACK: &str = "cat-smf-editor:track:1";

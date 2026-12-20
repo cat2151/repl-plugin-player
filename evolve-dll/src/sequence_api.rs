@@ -32,6 +32,9 @@ unsafe extern "C" fn reset(ptr: *mut c_void) {
 unsafe extern "C" fn pending(ptr: *mut c_void) -> bool {
     unsafe { (&*ptr.cast::<Clock>()).pending() }
 }
+unsafe extern "C" fn steps(ptr: *mut c_void) -> u32 {
+    unsafe { (&*ptr.cast::<Clock>()).steps() }
+}
 unsafe extern "C" fn rewind(ptr: *mut c_void) {
     unsafe { (&*ptr.cast::<Clock>()).rewind() };
 }
@@ -64,7 +67,7 @@ unsafe extern "C" fn render(
 #[no_mangle]
 pub extern "C" fn repl_sequence_api() -> *const Api {
     &Api {
-        version: 3,
+        version: 4,
         plan_size: size_of::<Plan>(),
         step_size: size_of::<Step>(),
         create,
@@ -76,5 +79,6 @@ pub extern "C" fn repl_sequence_api() -> *const Api {
         held,
         render,
         release,
+        steps,
     }
 }

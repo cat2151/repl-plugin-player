@@ -13,12 +13,12 @@ use crate::{
 };
 use eframe::egui;
 use repl_extension_api::{
-    signal_graph::{Graph, Node, Track},
     Frame,
+    signal_graph::{Graph, Node, Track},
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use timeline_view::{projection::View, Snapshot};
+use timeline_view::{Snapshot, projection::View};
 
 #[cfg(test)]
 mod draw_tests;
@@ -51,10 +51,10 @@ impl Editor {
     pub(super) fn update_signal_graph(&mut self) {
         let result = (|| {
             if let Some(graph) = &self.signal_graph {
-                if let Some(instance) = graph.clicked_plugin.take() {
-                    if let Some(request) = node_request(graph, instance, self.timeline.as_ref()) {
-                        patch_browse::open_node(instance, graph.project_loads, request)?;
-                    }
+                if let Some(instance) = graph.clicked_plugin.take()
+                    && let Some(request) = node_request(graph, instance, self.timeline.as_ref())
+                {
+                    patch_browse::open_node(instance, graph.project_loads, request)?;
                 }
                 if let Some(instance) = graph.clicked_plugin_ui.take() {
                     let control = self
@@ -205,6 +205,7 @@ fn apply(
         .ok_or_else(|| crate::i18n::t("signal_graph_preset_node_missing"))?;
     let arguments = json!({
         "instance": instance,
+        "plugin": selected.plugin.id,
         "file": patch_browse::state_file(selected)?,
         "patch": preset_selection(selected),
         "trackId": track.id,
@@ -235,10 +236,17 @@ fn preset_selection(selected: &Selected) -> Option<Value> {
 
 pub(crate) fn eval_preset(control: &mut Control, arguments: &Value) -> Result<i32, String> {
     let result = control.eval(
-        &format!("({})({arguments})", APPLY.text()?),
+        &format!(
+            "__replPatchSelect('node', {{plugin:{}, patch:{}}}, () => ({})({arguments}))",
+            arguments["plugin"],
+            arguments["patch"]["label"],
+            APPLY.text()?.trim_end().trim_end_matches(';')
+        ),
         "Signal Flow preset",
     )?;
-    serde_json::from_str(&result).map_err(|error| error.to_string())
+    // The script engine writes the id 0 as `0.0`.
+    let instance: f64 = serde_json::from_str(&result).map_err(|error| error.to_string())?;
+    Ok(instance as i32)
 }
 
 #[cfg(test)]
@@ -297,14 +305,18 @@ mod tests {
         ));
 
         snapshot["tracks"][0]["clips"][1]["muted"] = json!(false);
-        assert!(node_request(&graph, 42, Some(&snapshot.clone().into()))
-            .unwrap()
-            .kit_target()
-            .is_none());
+        assert!(
+            node_request(&graph, 42, Some(&snapshot.clone().into()))
+                .unwrap()
+                .kit_target()
+                .is_none()
+        );
         snapshot["tracks"][0]["clips"] = json!([]);
-        assert!(node_request(&graph, 42, Some(&snapshot.clone().into()))
-            .unwrap()
-            .kit_target()
-            .is_none());
+        assert!(
+            node_request(&graph, 42, Some(&snapshot.clone().into()))
+                .unwrap()
+                .kit_target()
+                .is_none()
+        );
     }
 }

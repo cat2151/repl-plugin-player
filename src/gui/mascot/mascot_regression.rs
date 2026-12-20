@@ -1,5 +1,5 @@
 //! Real UAPMD transport and headless Editor::dock with a local HTTP receiver.
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use crate::{
     control::Control,
     e2e_script::Script,
@@ -34,17 +34,17 @@ fn fixture_path() -> PathBuf {
 pub(crate) fn cleanup_fixture() -> io::Result<()> {
     let wav = fixture_path();
     for file in [&wav, &wav.with_extension("singing.json")] {
-        if let Err(error) = std::fs::remove_file(file) {
-            if error.kind() != io::ErrorKind::NotFound {
-                return Err(error);
-            }
+        if let Err(error) = std::fs::remove_file(file)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(error);
         }
     }
     for directory in wav.ancestors().skip(1).take(3) {
-        if let Err(error) = std::fs::remove_dir(directory) {
-            if error.kind() != io::ErrorKind::NotFound {
-                return Err(error);
-            }
+        if let Err(error) = std::fs::remove_dir(directory)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(error);
         }
     }
     Ok(())

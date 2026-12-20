@@ -1,8 +1,8 @@
 use libloading::Library;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     cell::RefCell,
-    ffi::{c_char, CStr, CString},
+    ffi::{CStr, CString, c_char},
 };
 
 struct Recorder {

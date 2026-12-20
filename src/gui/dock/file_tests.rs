@@ -142,10 +142,12 @@ instance = "outside"
         instances,
     );
     assert!(super::read(&text.replace("second", "first"), &enabled).is_err());
-    assert!(super::read(text, &[])
-        .unwrap()
-        .extension_instances()
-        .is_empty());
+    assert!(
+        super::read(text, &[])
+            .unwrap()
+            .extension_instances()
+            .is_empty()
+    );
 }
 
 #[test]

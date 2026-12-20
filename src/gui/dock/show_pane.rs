@@ -1,7 +1,7 @@
 //! `repl.ui.showPane`: a fixed pane or an enabled extension's own pane brought to the
 //! front, in the main tree or in the tree of its OS window, or opened again if closed;
 //! `repl.ui.closeAllPanes`; and an extension turned on while the app runs.
-use super::{extensions::reveal, file::VIEWS, Layout, Pane};
+use super::{Layout, Pane, extensions::reveal, file::VIEWS};
 use egui_tiles::Tree;
 
 impl Layout {
@@ -16,18 +16,26 @@ impl Layout {
             }
             None => return,
         };
-        self.folded_tabs.retain(|group| !group.contains(&pane));
-        if let Some(tile) = self.tree.tiles.find_pane(&pane) {
+        if !self.bring_front(&pane) {
+            self.dock(pane);
+        }
+    }
+
+    /// Returns false when no tree has `pane`.
+    pub(super) fn bring_front(&mut self, pane: &Pane) -> bool {
+        self.folded_tabs.retain(|group| !group.contains(pane));
+        if let Some(tile) = self.tree.tiles.find_pane(pane) {
             reveal(&mut self.tree, tile);
         } else if let Some((window, tile)) = self.floating.iter_mut().find_map(|window| {
-            let tile = window.tree.tiles.find_pane(&pane)?;
+            let tile = window.tree.tiles.find_pane(pane)?;
             Some((window, tile))
         }) {
             reveal(&mut window.tree, tile);
             self.fresh.push(window.id);
         } else {
-            self.dock(pane);
+            return false;
         }
+        true
     }
 
     /// Closes every pane of the main tree and the OS windows, as their tabs' × would.

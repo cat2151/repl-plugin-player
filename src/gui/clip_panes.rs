@@ -1,11 +1,11 @@
 //! The track each MIDI clip pane follows, and the notes it is given each frame.
 //! The rest of the app calls in only through thin entries (ADR 0067).
-use super::{dock::Layout, pane_inputs::PaneKey, Editor};
+use super::{Editor, dock::Layout, pane_inputs::PaneKey};
 use crate::script_ui::ExtensionInput;
 use eframe::egui;
 use repl_extension_api::{
-    clips::{ClipPane, Note, Signature, Track},
     Frame,
+    clips::{ClipPane, Note, Signature, Track},
 };
 use std::{cell::Cell, collections::HashMap};
 use timeline_view::projection::View;
@@ -32,8 +32,8 @@ mod tests;
 mod transport;
 
 pub(super) use step_sequencer::{
-    focus_id as step_sequencer_focus, focused as step_sequencer_focused, keep as keep_step_view,
-    kept as step_view, StepPane,
+    StepPane, focus_id as step_sequencer_focus, focused as step_sequencer_focused,
+    keep as keep_step_view, kept as step_view,
 };
 
 use event_list::events;
@@ -233,9 +233,11 @@ impl Editor {
                 ExtensionInput::Track(track) => {
                     self.clip_panes.apply_request(view, instance, track)
                 }
-                ExtensionInput::StepSequencer { track, measure } => {
-                    self.select_step_sequencer((view, Some(instance)), track, measure)
-                }
+                ExtensionInput::StepSequencer {
+                    track,
+                    measure,
+                    notes,
+                } => self.select_step_sequencer((view, Some(instance)), track, measure, notes),
             }
         }
     }
@@ -282,6 +284,7 @@ impl Editor {
             tracks: None,
             signal_graph: None,
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
             clips: Some(ClipPane {
                 tracks: &tracks,

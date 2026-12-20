@@ -15,7 +15,7 @@ cache が無い・plugin が0件・読めないときは false を返し、catal
 bridge は起動時にこれを呼び、true なら初回 scan を始めずに Ready まで進める。
 GUI は Ready 後に入力が2秒途切れたら `refresh` で UAPMD の初回 scan
 （`notifyUiReady` / `notifyPersistentStorageReady`）を1回だけ始める。
-scan 中の JS 評価は完了まで待つ（scan が別 thread で host の catalog を作り直すため）。
+scan 中の JS 評価は古い catalog のまま進み、新しい catalog は main thread で差し替わる（補修 `catalog-swap-on-main`）。
 CLI と e2e は refresh を始めない。false のときは従来どおり起動時に初回 scan を待つ。
 
 調査した上流revision: `9f708d3300b4a6f8109eee0fadccf286db8b7a45`。

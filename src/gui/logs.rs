@@ -11,10 +11,9 @@ pub(super) fn show(ui: &mut egui::Ui, path: &Path) -> Result<(), ()> {
                 egui::Button::new(crate::i18n::t("open_log_directory")),
             )
             .clicked()
+            && let Some(directory) = directory
         {
-            if let Some(directory) = directory {
-                result = open_directory(directory);
-            }
+            result = open_directory(directory);
         }
     });
     if let Some(filename) = path.file_name() {
@@ -51,9 +50,5 @@ fn open_directory(directory: &Path) -> Result<(), ()> {
             1,
         )
     };
-    if result > 32 {
-        Ok(())
-    } else {
-        Err(())
-    }
+    if result > 32 { Ok(()) } else { Err(()) }
 }

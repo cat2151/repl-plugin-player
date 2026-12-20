@@ -26,6 +26,7 @@ struct Api {
     void (*held)(void*, Step*);
     void (*render)(void*, int32_t, uint32_t, double, bool, Emit, void*);
     void (*release)(void*);
+    uint32_t (*steps)(void*);
 };
 inline const Api* api{};
 class Clock {
@@ -45,6 +46,7 @@ public:
     }
     void reset() { api->reset(handle); }
     bool pending() const { return api->pending(handle); }
+    uint32_t steps() const { return api->steps(handle); }
     void rewind() { api->rewind(handle); }
     void release() { api->release(handle); }
     template<class F> void render(int32_t track, uint32_t frames, double rate, bool enabled, F emit) {
@@ -57,7 +59,7 @@ public:
 }
 
 extern "C" __declspec(dllexport) bool repl_set_sequence_api(const repl_sequence::Api* api) {
-    if (!api || api->version != 3 || api->plan_size != sizeof(repl_sequence::Plan) || api->step_size != sizeof(repl_sequence::Step)) return false;
+    if (!api || api->version != 4 || api->plan_size != sizeof(repl_sequence::Plan) || api->step_size != sizeof(repl_sequence::Step)) return false;
     repl_sequence::api = api;
     return true;
 }

@@ -4,11 +4,11 @@
 //! and held for the whole process.
 use cmrt_patches::{PatchRole, PatchRoleIndex, PatchRoleInput};
 use cmrt_tui_core::patch_catalog_cache;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError, mpsc},
 };
 
 type Groups = BTreeMap<(String, String), Vec<CatalogPatch>>;
@@ -17,6 +17,7 @@ struct CatalogPatch {
     display: String,
     category: Option<String>,
     drum_kit: bool,
+    notes: Vec<(u8, Option<String>)>,
 }
 
 struct Entry {
@@ -26,6 +27,8 @@ struct Entry {
     role: Option<PatchRole>,
     kind: Option<&'static str>,
     drum_kit: bool,
+    /// Every note a drum kit plays, with its sound's name.
+    notes: Vec<(u8, Option<String>)>,
 }
 
 type Held = Mutex<Option<Arc<Vec<Entry>>>>;
@@ -80,16 +83,18 @@ impl Sources {
                 continue;
             }
             let display = &patch.reference.display;
+            let kit = (snapshot.load_measurements().get(display)).filter(|m| m.drum_kit);
             groups
                 .entry((id.to_owned(), plugin.name.clone()))
                 .or_default()
                 .push(CatalogPatch {
                     display: display.clone(),
                     category: patch.selector_category.clone(),
-                    drum_kit: snapshot
-                        .load_measurements()
-                        .get(display)
-                        .is_some_and(|m| m.drum_kit),
+                    drum_kit: kit.is_some(),
+                    notes: kit.map_or_else(Vec::new, |m| {
+                        let notes = m.drum_kit_notes.as_deref().unwrap_or_default();
+                        named(notes, &m.drum_kit_note_names)
+                    }),
                 });
         }
         Ok(classify(groups, &users))
@@ -106,12 +111,14 @@ pub fn list(role: &str, kind: &str) -> Result<Value, String> {
 }
 
 /// Pitched patch candidates by plugin, from the same held catalog as `list`.
-pub fn instruments() -> Result<Value, String> {
+/// Those of the plugin named `plugin` only, when given.
+pub fn instruments(plugin: Option<&str>) -> Result<Value, String> {
     let entries = held(&HELD, read_current)?;
     let mut plugins = BTreeMap::<_, (&str, Vec<&str>)>::new();
     for entry in entries
         .iter()
         .filter(|e| !e.drum_kit && e.role != Some(PatchRole::Drum))
+        .filter(|e| plugin.is_none_or(|name| e.plugin == name))
     {
         plugins
             .entry(&entry.id)
@@ -123,6 +130,40 @@ pub fn instruments() -> Result<Value, String> {
         .into_iter()
         .map(|(id, (plugin, patches))| json!({"format":"CLAP", "pluginId":id, "plugin":plugin, "patches":patches}))
         .collect())
+}
+
+/// Each of `notes` with its name from `names`. The catalog ends a name with ` +N` for the
+/// N other samples on the note, which says nothing about its sound.
+fn named(notes: &[u8], names: &[(u8, String)]) -> Vec<(u8, Option<String>)> {
+    let sound = |name: &str| match name.rsplit_once(" +") {
+        Some((sound, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => {
+            sound.to_owned()
+        }
+        _ => name.to_owned(),
+    };
+    let name = |note| names.iter().find(|(named, _)| *named == note);
+    (notes.iter())
+        .map(|&note| (note, name(note).map(|(_, name)| sound(name))))
+        .collect()
+}
+
+/// Drum kit patches (several drums on one patch), in catalog order.
+pub fn drum_kits() -> Result<Value, String> {
+    let entries = held(&HELD, read_current)?;
+    Ok(entries
+        .iter()
+        .filter(|e| e.drum_kit)
+        .map(|e| {
+            json!({"format":"CLAP", "pluginId":e.id, "plugin":e.plugin, "patch":e.patch,
+                "notes":e.notes})
+        })
+        .collect())
+}
+
+/// The catalog is not being read, so `list` and the others answer without waiting for a read
+/// on another thread (they still read it themselves when nothing is held).
+pub fn idle() -> bool {
+    !matches!(HELD.try_lock(), Err(std::sync::TryLockError::WouldBlock))
 }
 
 fn read_current() -> Result<Vec<Entry>, String> {
@@ -176,11 +217,13 @@ fn held(
     slot: &Held,
     read: impl FnOnce() -> Result<Vec<Entry>, String>,
 ) -> Result<Arc<Vec<Entry>>, String> {
-    let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(entries) = slot.as_ref() {
-        return Ok(entries.clone());
-    }
-    fill(&mut slot, read)
+    crate::patch_timing::part("catalog", || {
+        let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entries) = slot.as_ref() {
+            return Ok(entries.clone());
+        }
+        fill(&mut slot, read)
+    })
 }
 
 /// Empties the slot and reads into it, calling `locked` once the lock is held.
@@ -225,7 +268,10 @@ fn classify(groups: Groups, users: &[(String, String)]) -> Vec<Entry> {
             users,
         );
         for CatalogPatch {
-            display, drum_kit, ..
+            display,
+            drum_kit,
+            notes,
+            ..
         } in patches
         {
             entries.push(Entry {
@@ -235,6 +281,7 @@ fn classify(groups: Groups, users: &[(String, String)]) -> Vec<Entry> {
                 plugin: name.clone(),
                 patch: display,
                 drum_kit,
+                notes,
             });
         }
     }

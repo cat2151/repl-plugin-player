@@ -13,7 +13,7 @@ use std::{
 mod extension_input;
 use extension_input::extension_input;
 mod extension_panes;
-pub(crate) use extension_panes::{set_extension_panes, take_extension_actions, ExtensionAction};
+pub(crate) use extension_panes::{ExtensionAction, set_extension_panes, take_extension_actions};
 pub(crate) mod layout;
 mod parameter;
 mod text_input;
@@ -68,10 +68,12 @@ pub enum ExtensionInput {
     Comparison([Endpoint; 2]),
     /// The track id `builtin/note-flow` and `builtin/event-list` follow.
     Track(String),
-    /// The track id and measure `builtin/step-sequencer` shows.
+    /// The track id and measure `builtin/step-sequencer` shows, and the rows it lists as
+    /// `repl.stepSequencer.select` takes them.
     StepSequencer {
         track: String,
         measure: Option<u32>,
+        notes: serde_json::Value,
     },
 }
 
@@ -343,6 +345,9 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
             "ui.setTextInvalid" => text_input::set_invalid(&mut registry.windows, input),
             "ui.surface.show" => surface::register(&input["definition"]),
             "ui.surface.poll" => Ok(surface::poll(&string(input, "id")?)),
+            "ui.surface.update" => {
+                surface::update(&string(input, "id")?, &input["regions"]).map(|()| Value::Null)
+            }
             "ui.surface.setTitle" => {
                 let instance = input["padGainInstance"]
                     .as_i64()

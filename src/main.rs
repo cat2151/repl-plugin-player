@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod browser_change_e2e;
+mod buffers;
 mod cat_smf_editor;
 mod catalog_refresh;
 mod cli;
@@ -8,6 +9,7 @@ mod control;
 mod dll_wiring;
 mod e2e;
 mod e2e_script;
+mod effect_catalog;
 mod execution;
 mod execution_e2e;
 mod extension;
@@ -30,7 +32,9 @@ mod patch_browser;
 mod patch_catalog;
 mod patch_cell;
 mod patch_jobs;
+mod patch_select_e2e;
 mod patch_state;
+mod patch_timing;
 mod piano_roll_e2e;
 mod player_download;
 mod preparation;
@@ -94,6 +98,7 @@ fn main() {
         }
     };
     patch_catalog::preload();
+    effect_catalog::preload();
     patch_state::preload();
     project_patches::preload();
     let args = &args[1..];

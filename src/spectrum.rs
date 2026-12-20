@@ -149,25 +149,29 @@ mod tests {
         for _ in 0..FFT_SIZE {
             analyzer.push([f32::NAN, f32::INFINITY]);
         }
-        assert!(analyzer
-            .display()
-            .unwrap()
-            .bins
-            .iter()
-            .flatten()
-            .all(|db| *db == FLOOR_DB));
+        assert!(
+            analyzer
+                .display()
+                .unwrap()
+                .bins
+                .iter()
+                .flatten()
+                .all(|db| *db == FLOOR_DB)
+        );
         analyzer.clear();
         for _ in 0..FFT_SIZE - 1 {
             analyzer.push([0.0; 2]);
         }
         assert!(analyzer.display().is_none());
         analyzer.push([0.0; 2]);
-        assert!(analyzer
-            .display()
-            .unwrap()
-            .bins
-            .iter()
-            .flatten()
-            .all(|db| *db == FLOOR_DB));
+        assert!(
+            analyzer
+                .display()
+                .unwrap()
+                .bins
+                .iter()
+                .flatten()
+                .all(|db| *db == FLOOR_DB)
+        );
     }
 }

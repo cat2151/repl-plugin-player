@@ -1,11 +1,11 @@
 use crate::extension::{
-    tests::{context, frame},
     Extensions,
+    tests::{context, frame},
 };
-use eframe::egui::{self, epaint::Shape, Event, Rect};
+use eframe::egui::{self, Event, Rect, epaint::Shape};
 use repl_extension_api::{
-    tracks::{Clip, Note, Track, Tracks},
     Frame,
+    tracks::{Clip, Note, Track, Tracks},
 };
 
 fn labels<'a>(shapes: &'a [Shape], wanted: &'a str) -> impl Iterator<Item = Rect> + 'a {
@@ -86,6 +86,7 @@ fn track_rows_use_the_project_scale_and_show_notes_and_keys_on_hover() {
         tracks: Some(playing(&tracks)),
         signal_graph: None,
         voicevox: None,
+        buffers: None,
         audio_comparison: None,
     };
     let mut draw = |ui: &mut egui::Ui| extensions.show("builtin/track-scales", ui, &data);
@@ -182,6 +183,7 @@ fn project_row_shows_tied_leaders_only_on_hover() {
         tracks: Some(playing(&tracks)),
         signal_graph: None,
         voicevox: None,
+        buffers: None,
         audio_comparison: None,
     };
     let mut draw = |ui: &mut egui::Ui| extensions.show("builtin/track-scales", ui, &data);
@@ -213,9 +215,11 @@ fn project_row_shows_tied_leaders_only_on_hover() {
         &mut draw,
     );
     let details = frame(&ctx, 4.0, vec![], &mut draw);
-    assert!(labels(&details, "Key=A (inferred from notes)")
-        .next()
-        .is_some());
+    assert!(
+        labels(&details, "Key=A (inferred from notes)")
+            .next()
+            .is_some()
+    );
 }
 
 #[test]
@@ -264,6 +268,7 @@ fn all_diatonic_chords_match_their_scale_steps_and_degree_labels() {
                     tracks: Some(playing(&tracks)),
                     signal_graph: None,
                     voicevox: None,
+                    buffers: None,
                     audio_comparison: None,
                 };
                 let shapes = frame(&ctx, 0.0, vec![], |ui| {

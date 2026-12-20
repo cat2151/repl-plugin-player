@@ -61,6 +61,7 @@ const BUILTIN_ORDER: &[&str] = &[
     "try-sing-zundamon",
     "try-change-voicevox",
     "try-pattern-song",
+    "try-amen-break",
     "play",
     "play-loop",
     "stop-playback",
@@ -237,10 +238,10 @@ impl Library {
                 })
                 .collect()
         };
-        if let Some(user) = &self.user {
-            if user.try_exists().map_err(|error| error.to_string())? {
-                result.extend(directory(user, "User")?);
-            }
+        if let Some(user) = &self.user
+            && user.try_exists().map_err(|error| error.to_string())?
+        {
+            result.extend(directory(user, "User")?);
         }
         result.sort_by_key(|snippet| {
             let rank = if snippet.group == "Built-in" {

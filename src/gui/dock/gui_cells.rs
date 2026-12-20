@@ -4,10 +4,10 @@
 //! frames to run after it. Its checks, if any, are in the cells.
 use super::{
     e2e_engine::{control, listen},
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Frames after a cell, so the GUI takes what the cell asked for.
 const AFTER_CELL_MS: u64 = 100;

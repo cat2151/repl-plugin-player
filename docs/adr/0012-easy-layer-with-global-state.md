@@ -13,7 +13,7 @@
 - patch・effect の browser は `repl.patchBrowser.open({track, kind, cell})` の1本で開く。`kind` は `'patch'`（既定）か `'effect'`、`cell:false` なら最後の選択を cell にしない。`lib/patch.js` と `lib/effect.js` の `change({track, cell})` は選ぶたびに track へ適用し、閉じても戻さない。easy の `changePatch`/`changeEffect` は `cell:false` で呼ぶ。
 - snippet は `easy-init` が関数を定義して関数名の文字列を返し、`easy-play` などの `easy-<機能>` が関数呼び出し1行の cell 1つで1機能ずつ使い方を見せる。`easy-<機能>` は冪等にせず、上に並ぶ snippet を先に選んだ状態（定義済み・loop 中）に頼る。一覧は `easy-`、`try-`、その他の順に並ぶ。
 - effect の置き場所は cat-smf-editor と同じ: 同じ plugin の effect があればそれに state を読ませ、無ければ track の最後の effect（output へつながる楽器以外の plugin）を置き換え、effect が無ければ output の手前に足す。置き換えでは古い effect の bus 0 の接続だけを引き継ぐ。
-- effect の cell は `effect.js` の `use({format, plugin, preset, value, track})` にする。`preset` は preset ファイルの plugin の root からの相対パス（内蔵 preset の plugin では root 自体で空文字）、`value` は player の catalog がそのファイルの中で preset を選ぶ値。`repl.effectState` がこれを player の `--restore-state` に渡して state にする。
+- effect の cell は `effect.js` の `use({format, plugin, preset, value, track})` にする。`preset` は preset ファイルの plugin の root からの相対パス（内蔵 preset の plugin では root 自体で空文字）、`value` は player の catalog がそのファイルの中で preset を選ぶ値。`repl.effectState` がこれを state にする（[0021](0021-patch-state-in-process.md)）。
 
 ## 理由
 
@@ -25,7 +25,7 @@
 - evolve用音源の再利用を通常起動とeasy初期化へ広げた結果、起動時から8音源が存在し、resetでも残るようになった。userが求めたのはevolveのsnippet内だけのmodeだったため、この例外を撤回し、easyの初期化は従来どおり全pluginを消す。
 - 既定値を前置きの cell に書けば、AGENTS.md の「lib に plugin・tempo を決め打ちしない」を守ったまま、user が cell を直すだけで既定値を変えられる。
 - browser の開き方を `kind` と `cell` の引数にすれば、Rust 側は player への `Open` の種類と cell の有無を変えるだけで済み、適用の仕方（試聴して戻す・即座に変える・patch・effect）は lib に書ける。
-- player の `--patch-roots` は effect の plugin（Surge XT Effects・Dragonfly）の root も返し、`--restore-state` は effect の参照も state にする。root からの相対パスで書けば cell にマシン固有の絶対パスが入らない。
+- effect の preset を plugin の root からの相対パスで書けば、cell にマシン固有の絶対パスが入らない。
 - Surge XT → Surge XT Effects は bus 0 と bus 1 の2本でつながる。Dragonfly のように bus 1 の無い plugin へ置き換えると、bus 1 の接続を張り直せずに失敗した。
 
 ## 却下した案

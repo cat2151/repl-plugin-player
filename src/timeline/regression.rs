@@ -1,7 +1,7 @@
 //! What the piano rolls show for tracks, clips and a loop; the cells are
 //! `tests/e2e/timeline-view.js`.
 use crate::{control::Control, e2e_script::Script};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 /// Runs the mutation cell `title` and waits for its job.

@@ -1,8 +1,8 @@
 //! Persistent input locations and session selections for extension panes.
 use super::{
-    clip_panes::{keep_step_view, step_view},
-    dock::{picker::InputChange, Layout},
     Editor,
+    clip_panes::{keep_step_view, step_view},
+    dock::{Layout, picker::InputChange},
 };
 use crate::graph_scopes::Input as ScopeInput;
 use ::step_sequencer::pane_model::view::Kept;

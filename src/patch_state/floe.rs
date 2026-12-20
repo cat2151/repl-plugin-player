@@ -1,21 +1,7 @@
 //! Floe patches, loaded into the running instance with Floe's own CLAP extension
 //! instead of a state file.
 use super::clap::Plugin;
-use crate::patch_reference::{PatchReference, Source};
 use std::path::Path;
-
-/// The Floe preset `reference` restores, when it is one.
-pub(super) fn preset(reference: &PatchReference) -> Option<&Path> {
-    match &reference.source {
-        Source::Catalog { path, .. }
-            if reference.plugin.format == "CLAP"
-                && reference.plugin.id == cmrt_server_config::FLOE_PLUGIN_ID =>
-        {
-            Some(path)
-        }
-        _ => None,
-    }
-}
 
 /// Fails as [`load`] would on a preset that cannot be read, without an instance.
 pub(super) fn check(path: &Path) -> Result<(), String> {

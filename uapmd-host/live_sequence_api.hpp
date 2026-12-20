@@ -22,8 +22,8 @@ inline repl_sequence::Plan sequence_plan(const choc::value::ValueView& args, uap
     if (!steps.isArray() || steps.size() < 1 || steps.size() > plan.steps.size())
         throw std::runtime_error("Expected 1..64 sequence steps");
     for (const auto& notes : steps) {
-        if (!notes.isArray() || notes.size() < 1 || notes.size() > 8)
-        throw std::runtime_error("Expected 1..8 pitches per step");
+        if (!notes.isArray() || notes.size() > 8)
+        throw std::runtime_error("Expected 0..8 pitches per step");
         auto& step = plan.steps[plan.count++];
         for (const auto& note : notes) {
         const auto pitch = note.get<int32_t>();
@@ -43,6 +43,13 @@ class LiveSequence final : public uapmd::AudioProcessingEventHandler,
     bool playing{};
     std::atomic<int32_t> target{-1};
     std::atomic<int32_t> source_instance{-1};
+    // Plays whatever the transport does, and keeps its notes and phase through it.
+    std::atomic<bool> free{};
+    void endNotes(int32_t track, const repl_sequence::Step& held) {
+        if (static_cast<size_t>(track) >= engine.tracks().size()) return;
+        for (const auto id : engine.tracks()[track]->orderedInstanceIds())
+            for (uint8_t i = 0; i < held.count; ++i) engine.sendNoteOff(id, held.notes[i]);
+    }
 public:
     explicit LiveSequence(uapmd::SequencerEngine& value) : engine(value), playing(value.isPlaybackActive()) {
         engine.addAudioProcessingEventHandler(*this);
@@ -54,9 +61,10 @@ public:
     }
     bool supportsParallelTrackProcessing() const noexcept override { return true; }
     bool pending() const { return clock.pending(); }
+    uint32_t steps() const { return clock.steps(); }
     void transportTransition(uapmd::SequencerTransportTransition transition, int64_t) override {
         using T = uapmd::SequencerTransportTransition;
-        if (transition == T::Started) { clock.rewind(); playing = true; }
+        if (transition == T::Started) { if (!free) clock.rewind(); playing = true; }
         if (transition == T::Stopped || transition == T::Paused) { playing = false; }
         if (transition == T::Resumed) playing = true;
     }
@@ -66,6 +74,7 @@ public:
     }
     void trackRemoved(int32_t index) override {
         if (index > target.load()) return;
+        if (index < target.load()) { --target; return; }
         const auto held = clock.heldNotes();
         for (uint8_t i = 0; i < held.count; ++i) engine.sendNoteOff(source_instance, held.notes[i]);
         clock.reset(); target = -1;
@@ -76,17 +85,17 @@ public:
         if (track < 0) return;
         repl_sequence::Step held;
         engine.resetTrackProcessingState(track, false, [&] { held = clock.heldNotes(); clock.reset(); target = -1; });
-        if (track >= 0 && static_cast<size_t>(track) < engine.tracks().size())
-            for (const auto id : engine.tracks()[track]->orderedInstanceIds())
-                for (uint8_t i = 0; i < held.count; ++i) engine.sendNoteOff(id, held.notes[i]);
+        endNotes(track, held);
     }
     void set(const choc::value::ValueView& args) {
-        const auto plan = sequence_plan(args, engine);
-        if (target >= 0 && target != plan.track) throw std::runtime_error("Clear the sequence before changing track");
-        const auto& ids = engine.tracks()[plan.track]->orderedInstanceIds();
+        auto plan = sequence_plan(args, engine);
+        const auto track = plan.track;
+        // `target` alone decides which track plays, so that the sequence can move to another.
+        plan.track = 0;
+        const auto& ids = engine.tracks()[track]->orderedInstanceIds();
         if (ids.empty()) throw std::runtime_error("Sequence track needs an instrument");
         auto source = ids.front();
-        auto& graph = engine.tracks()[plan.track]->graph();
+        auto& graph = engine.tracks()[track]->graph();
         if (auto* connections = graph.getExtension<uapmd_graph::GraphConnectionExtension>()) {
             for (const auto& connection : connections->connections()) {
                 if (connection.bus_type != uapmd_graph::AudioPluginGraphBusType::Event ||
@@ -99,12 +108,21 @@ public:
                 break;
             }
         }
-        if (!clock.publish(plan)) throw std::runtime_error("Sequence update queue full; wait for the next step");
-        source_instance = source;
-        target = plan.track;
+        const auto publish = [&] {
+            if (!clock.publish(plan)) throw std::runtime_error("Sequence update queue full; wait for the next step");
+            source_instance = source;
+            free = args["free"].getWithDefault<bool>(false);
+            target = track;
+        };
+        const auto previous = target.load();
+        if (previous < 0 || previous == track) { publish(); return; }
+        // Callbacks are excluded between two blocks, so the steps keep their time.
+        repl_sequence::Step held;
+        engine.resetTrackProcessingState(previous, false, [&] { publish(); held = clock.heldNotes(); clock.release(); });
+        endNotes(previous, held);
     }
     void beforeTrackProcess(const uapmd::TrackAudioProcessingEvent& event) noexcept override {
-        if (!playing || target < 0 || event.track_index != target || event.frame_count <= 0) return;
+        if ((!playing && !free) || target < 0 || event.track_index != target || event.frame_count <= 0) return;
         auto& input = event.context.eventIn();
         // This experimental source owns its track's event input, not its audio graph.
         input.position(0);
@@ -116,7 +134,7 @@ public:
         const uint32_t group = static_cast<uint32_t>(assigned <= 15 ? assigned : 0) << 24;
         auto* instance = source < 0 ? nullptr : engine.getPluginInstance(source);
         const bool enabled = instance && !instance->bypassed();
-        clock.render(event.track_index, static_cast<uint32_t>(event.frame_count), rate, enabled,
+        clock.render(0, static_cast<uint32_t>(event.frame_count), rate, enabled,
             [&](uint32_t offset, uint8_t pitch, bool on, uint16_t velocity) {
                 const auto ticks = static_cast<uint32_t>(std::llround(offset * 31250.0 / rate));
                 const uint32_t words[]{0x00200000u | (ticks - previousTicks),

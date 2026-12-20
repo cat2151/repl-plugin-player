@@ -67,18 +67,24 @@ fn ambiguous_or_missing_monitors_are_refused() {
         );
     }
     screens.push(screen(2, [0, 0, 1920, 1080]));
-    assert!(whole(Monitor::Position(Position::Center))
-        .resolve(&screens)
-        .is_err());
+    assert!(
+        whole(Monitor::Position(Position::Center))
+            .resolve(&screens)
+            .is_err()
+    );
     screens[1].bounds = [-1920, 980, 1920, 1080];
-    assert!(whole(Monitor::Position(Position::Left))
-        .resolve(&screens)
-        .is_err());
+    assert!(
+        whole(Monitor::Position(Position::Left))
+            .resolve(&screens)
+            .is_err()
+    );
     assert!(whole(Monitor::Number(2)).resolve(&screens).is_ok());
     assert!(whole(Monitor::Number(1)).resolve(&screens).is_err());
-    assert!(whole(Monitor::Position(Position::Left))
-        .resolve(&[])
-        .is_err());
+    assert!(
+        whole(Monitor::Position(Position::Left))
+            .resolve(&[])
+            .is_err()
+    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use super::Control;
 use crate::resources::Source;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{collections::HashSet, path::Path, sync::OnceLock};
 
 static TOGGLE_MIX: Source = Source::new(
@@ -101,10 +101,10 @@ fn clip(clip: &Value) -> Option<Value> {
 fn describe_plugins(track: &mut Value, patches: &Value) {
     for node in track["nodes"].as_array_mut().into_iter().flatten() {
         if let Some(instance) = node["instance_id"].as_i64() {
-            if let Ok(instance) = i32::try_from(instance) {
-                if let Some(effect) = plugin_is_effect(node, instance) {
-                    node["effect"] = json!(effect);
-                }
+            if let Ok(instance) = i32::try_from(instance)
+                && let Some(effect) = plugin_is_effect(node, instance)
+            {
+                node["effect"] = json!(effect);
             }
             let patch = &patches[instance.to_string()];
             node["patch_name"] = patch["selection"]["label"]

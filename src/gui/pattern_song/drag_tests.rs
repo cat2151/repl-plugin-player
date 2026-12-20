@@ -5,11 +5,11 @@
 //! list's keys audition its patterns in turn. How a placement is drawn is in [`block`].
 use crate::extension::tests::{context, frame};
 use crate::extension::{Extensions, PATTERN_LIST, SONG};
-use eframe::egui::{self, epaint::Shape, Event, Modifiers, PointerButton, Pos2, Rect};
+use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect, epaint::Shape};
 use repl_extension_api::{
+    Frame,
     clips::Track,
     pattern_song::{Action, LaneEntry, PatternEntry, PatternNote, PatternSongPane, PlacementEntry},
-    Frame,
 };
 use std::cell::Cell;
 
@@ -134,6 +134,7 @@ impl Song {
                     tracks: None,
                     signal_graph: None,
                     voicevox: None,
+                    buffers: None,
                 }
             };
             ui.allocate_ui(egui::vec2(400.0, 60.0), |ui| {

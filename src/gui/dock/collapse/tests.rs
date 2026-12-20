@@ -1,8 +1,7 @@
 use super::*;
 use crate::gui::dock::{
-    file,
-    harness::{Harness, DEFAULT},
-    Float,
+    Float, file,
+    harness::{DEFAULT, Harness},
 };
 use egui::{Event, Key, Modifiers, PointerButton, Rect};
 
@@ -131,9 +130,11 @@ fn a_short_side_strip_elides_the_title_within_the_strip() {
     h.settle(egui::vec2(DEFAULT.x, 72.0));
     let title = drawn_title(&h, "JavaScript");
     assert!(title.galley.elided);
-    assert!(tabs(&h, &Pane::Editor)
-        .1
-        .contains_rect(title.visual_bounding_rect()));
+    assert!(
+        tabs(&h, &Pane::Editor)
+            .1
+            .contains_rect(title.visual_bounding_rect())
+    );
 }
 
 #[test]
@@ -272,9 +273,10 @@ fn back_to_editor_opens_its_folded_tab_group_and_places_the_caret() {
             .get(&h.editor.layout.tree.id()),
         Some(&Pane::Editor)
     );
-    assert!(h
-        .ctx
-        .memory(|memory| memory.has_focus(egui::Id::unique("script_text"))));
+    assert!(
+        h.ctx
+            .memory(|memory| memory.has_focus(egui::Id::unique("script_text")))
+    );
 }
 
 #[test]

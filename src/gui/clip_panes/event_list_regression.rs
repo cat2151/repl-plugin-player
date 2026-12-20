@@ -15,12 +15,11 @@ pub(in crate::gui) mod playing;
 mod tracks;
 
 use crate::gui::dock::{
-    file,
-    harness::{Harness, DEFAULT},
-    Pane,
+    Pane, file,
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
-use eframe::egui::{epaint::Shape, Rect};
+use eframe::egui::{Rect, epaint::Shape};
 use std::time::{Duration, Instant};
 
 const NAME: &str = crate::extension::EVENT_LIST;

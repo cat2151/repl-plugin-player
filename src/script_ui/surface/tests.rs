@@ -32,10 +32,12 @@ fn render(ctx: &egui::Context, focused: bool, events: Vec<Event>) -> egui::FullO
 
 fn frame(ctx: &egui::Context, focused: bool, events: Vec<Event>) -> Value {
     let output = render(ctx, focused, events);
-    assert!(output
-        .shapes
-        .iter()
-        .all(|s| !matches!(s.shape, Shape::Text(_))));
+    assert!(
+        output
+            .shapes
+            .iter()
+            .all(|s| !matches!(s.shape, Shape::Text(_)))
+    );
     poll("test")["events"].clone()
 }
 
@@ -79,6 +81,45 @@ fn header_updates_in_place_and_checkbox_click_stays_outside_the_pads() {
         poll("test"),
         json!({"open":true,"checked":false,"events":[]})
     );
+}
+
+#[test]
+fn a_click_on_the_header_button_is_one_event_between_the_others() {
+    register(&json!({"id":"test", "width":200, "height":100, "regions":[
+        {"rect":[0, 0, 200, 100], "color":[40, 50, 60]}
+    ], "header":{"checkbox":"auto", "checked":true, "button":"open"}}))
+    .unwrap();
+    let ctx = egui::Context::default();
+    let output = render(&ctx, true, vec![]);
+    let find = |shape: &Shape| match shape {
+        Shape::Text(text) if text.galley.text() == "open" => {
+            Some(text.pos + text.galley.size() / 2.0)
+        }
+        _ => None,
+    };
+    let at = output.shapes.iter().find_map(|s| find(&s.shape)).unwrap();
+    let click = |pressed| vec![Event::PointerMoved(at), button(at.x, at.y, pressed)];
+    render(&ctx, true, vec![button(100., 60., true)]);
+    render(&ctx, true, vec![button(100., 60., false)]);
+    render(&ctx, true, click(true));
+    render(&ctx, true, click(false));
+    // Space would click it again if the click had given it, not the pane, the keyboard.
+    for pressed in [true, false] {
+        let space = Event::Key {
+            key: egui::Key::Space,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        render(&ctx, true, vec![space]);
+    }
+    let frame = poll("test");
+    let events = frame["events"].as_array().unwrap();
+    let kinds: Vec<_> = events.iter().map(|event| &event["kind"]).collect();
+    assert_eq!(kinds, ["down", "up", "button", "keydown", "keyup"]);
+    assert_eq!(frame["checked"], true);
+    assert_eq!(poll("test")["events"], json!([]));
 }
 
 #[test]
@@ -179,6 +220,48 @@ fn colored_regions_capture_press_drag_and_release() {
     );
     close("test");
     assert_eq!(poll("test"), json!({"open":false,"events":[]}));
+}
+
+#[test]
+fn updating_a_region_changes_its_look_and_keeps_the_held_press() {
+    register(&json!({"id":"test", "width":200, "height":100, "regions":[
+        {"rect":[0, 0, 100, 100], "color":[40, 50, 60]},
+        {"rect":[110, 10, 60, 60], "color":[200, 100, 40]}
+    ]}))
+    .unwrap();
+    let ctx = egui::Context::default();
+    let fills = |events| -> Vec<Color32> {
+        let output = render(&ctx, true, events);
+        let rects = output.shapes.iter().filter_map(|s| match &s.shape {
+            Shape::Rect(rect) if rect.fill != Color32::TRANSPARENT => Some(rect.fill),
+            _ => None,
+        });
+        rects.collect()
+    };
+    let lit = Color32::from_rgb(200, 100, 40);
+    assert!(fills(vec![]).contains(&lit));
+    fills(vec![button(25., 25., true)]);
+    update("test", &json!({"1":{"enabled":false}})).unwrap();
+    let dark = fills(vec![]);
+    assert!(!dark.contains(&lit) && dark.contains(&Color32::from_rgb(40, 50, 60)));
+    let [r, g, b, a] = dark.last().unwrap().to_array();
+    assert!(
+        r < 100 && r > g && g > b && a == 255,
+        "{:?}",
+        dark.last().unwrap()
+    );
+    update("test", &json!({"1":{}})).unwrap();
+    assert_eq!(fills(vec![]), dark);
+    update("test", &json!({"1":{"enabled":true}})).unwrap();
+    assert!(fills(vec![button(25., 25., false)]).contains(&lit));
+    assert_eq!(
+        poll("test")["events"],
+        json!([{"kind":"down","region":0,"x":0.25,"y":0.25},
+            {"kind":"up","region":0,"x":0.25,"y":0.25}])
+    );
+    assert!(update("test", &json!({"2":{"enabled":true}})).is_err());
+    assert!(update("test", &json!({"1":{"color":[0, 0, 0]}})).is_err());
+    assert!(update("gone", &json!({"1":{"enabled":true}})).is_ok());
 }
 
 #[test]

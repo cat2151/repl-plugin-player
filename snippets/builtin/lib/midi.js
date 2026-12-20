@@ -1,9 +1,8 @@
 (() => {
     const tracks = include('builtin/lib/tracks.js');
 
-    function writeMml(mml) {
+    function writeMml(mml, path = getGeneratedMidiPath()) {
         var bytes = mmlabc_to_smf.mml_to_smf_bytes(mml);
-        var path = getGeneratedMidiPath();
         mmlabc_to_smf.pass4_midi.save_midi_file(bytes, path);
         return path;
     }

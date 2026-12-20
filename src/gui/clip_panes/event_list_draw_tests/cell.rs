@@ -1,7 +1,7 @@
 //! Values typed into a cell of `builtin/event-list`, `.`, `Ctrl+Z` and the rows `Ctrl+D` and
 //! `Shift+O` insert.
 use super::{
-    click_first, context, frame, press, unheard, with_events, Event, Input, Modifiers, Shape,
+    Event, Input, Modifiers, Shape, click_first, context, frame, press, unheard, with_events,
 };
 use eframe::egui::{self, Color32};
 use repl_extension_api::clips::{
@@ -51,7 +51,7 @@ fn typed_cells_ask_to_set_rows() {
         // The note-offs are rows in Raw mode.
         press(&mut one, egui::Key::V, Modifiers::NONE);
         let (none, shift) = (Modifiers::NONE, Modifiers::SHIFT);
-        use egui::Key::{Enter, Escape, Home, Period, G, J, M, P, V, Z};
+        use egui::Key::{Enter, Escape, G, Home, J, M, P, Period, V, Z};
         let typed = |one: &mut dyn FnMut(Vec<Input>) -> Vec<Shape>,
                      keys: &[(egui::Key, Modifiers)],
                      text: &str| {
@@ -167,7 +167,7 @@ fn rows_are_inserted_and_raw_and_delta_typed() {
         // The note-offs are rows in Raw mode.
         press(&mut one, egui::Key::V, Modifiers::NONE);
         let none = Modifiers::NONE;
-        use egui::Key::{End, Enter, Escape, Home, Period, D, J, O, R, T};
+        use egui::Key::{D, End, Enter, Escape, Home, J, O, Period, R, T};
         let insert = |row: usize, tick: u64, words: &[u32]| Insert {
             row,
             beat: tick as f64 / 480.0,

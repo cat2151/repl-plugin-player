@@ -55,7 +55,10 @@
         return next;
     }
 
-    function use(options) {
+    const use = options => __replPatchSelect('use', {plugin:options.plugin ?? options.pluginId, patch:options.patch},
+        () => put(options));
+
+    function put(options) {
         const trackIndex = options.track;
         if (!Number.isInteger(trackIndex)) throw new Error(repl.text('patch_use_02'));
         tracks.info(trackIndex);
@@ -72,8 +75,39 @@
         return {instanceId, trackIndex};
     }
 
+    // Reads the files of a patch ({format, pluginId, patch}) on other threads, so that
+    // loading it then holds the UI only for the plugin's own work. ready() tells whether that
+    // is done, also for a patch that can't be read: loading it tells the error. release()
+    // gives up.
+    function readAhead({format, pluginId, patch}) {
+        const job = (name, args) => __replCall('patchJob.' + name, args);
+        let jobId;
+        try { jobId = job('start', {format, pluginId, patch}); } catch {}
+        function release() {
+            if (jobId !== undefined) job('release', {jobId});
+            jobId = undefined;
+        }
+        function ready() {
+            if (jobId !== undefined && job('get', {jobId}).state === 'pending') return false;
+            release();
+            return true;
+        }
+        return {ready, release};
+    }
+
+    // Waits for the files of the browser's selection; the periodic tasks go on meanwhile.
+    const awaitFiles = event => __replPatchSelect.part('readAhead', () => {
+        const reading = readAhead(event);
+        try { while (!reading.ready()) repl.processEvents(); }
+        finally { reading.release(); }
+    });
+
     // The sound being auditioned: one instance, added to the browsed track.
-    function audition(trackIndex, preview, event) {
+    const audition = (trackIndex, preview, event) => __replPatchSelect('audition', {plugin:event.pluginId, patch:event.patch},
+        () => putAudition(trackIndex, preview, event));
+
+    function putAudition(trackIndex, preview, event) {
+        awaitFiles(event);
         if (preview.instanceId === undefined || preview.format !== event.format || preview.pluginId !== event.pluginId) {
             const id = uapmd.instancing.create(event.format, event.pluginId, tracks.idOf(trackIndex));
             if (id < 0) throw new Error(repl.text('snippet_02'));
@@ -105,20 +139,34 @@
         }
     }
 
+    // A patch or drum kit chosen in the player's browser as the track's instrument.
+    // options: {format, pluginId, patch, stateFile} of the browser's selection, and track.
+    const useSelected = options => __replPatchSelect('browser', {plugin:options.pluginId, patch:options.patch},
+        () => putSelected(options));
+
+    function putSelected(options) {
+        const trackIndex = options.track;
+        tracks.info(trackIndex);
+        awaitFiles(options);
+        const instanceId = instrumentFor(trackIndex, {format:options.format, pluginId:options.pluginId});
+        loadState(instanceId, options.stateFile, options.patch);
+        uapmd.sequencer.setPluginBypassed(instanceId, false);
+        return {instanceId, trackIndex};
+    }
+
     // Each patch chosen in the player's browser becomes the track's instrument
     // at once and stays after the browser closes. options: {track, cell};
     // `cell:false` writes no cell for the last patch.
     function change(options) {
         const trackIndex = options.track;
         tracks.info(trackIndex);
-        include('builtin/lib/browser.js').run({track:trackIndex, cell:options.cell}, event => {
-            const instanceId = instrumentFor(trackIndex, {format:event.format, pluginId:event.pluginId});
-            loadState(instanceId, event.stateFile, event.patch);
-            uapmd.sequencer.setPluginBypassed(instanceId, false);
-        });
+        include('builtin/lib/browser.js').run({track:trackIndex, cell:options.cell},
+            event => useSelected({...event, track:trackIndex}));
     }
 
-    function random({tracks: targets, role, kind, attempts = 8, exclude = [], instruments, load = use}) {
+    const random = options => __replPatchSelect('random', {}, () => putRandom(options));
+
+    function putRandom({tracks: targets, role, kind, attempts = 8, exclude = [], instruments, load = use}) {
         if (!Number.isInteger(attempts) || attempts < 1) throw new Error('Invalid patch selection attempts');
         if (new Set(targets).size !== targets.length) throw new Error('Expected distinct tracks');
         targets.forEach(track => tracks.info(track));
@@ -134,10 +182,14 @@
     }
 
     // Draw without replacement so an unavailable patch doesn't block other candidates.
-    function randomFrom(candidates, track, description, {attempts = 8, load = use} = {}) {
+    const randomFrom = (candidates, track, description, options) => __replPatchSelect('random', {},
+        () => putRandomFrom(candidates, track, description, options));
+
+    function putRandomFrom(candidates, track, description, {attempts = 8, load = use} = {}) {
         const failures = [];
         for (let attempt = 0; attempt < attempts && candidates.length; ++attempt) {
             const selected = candidates.splice(Math.floor(Math.random() * candidates.length), 1)[0];
+            __replPatchSelect.note({plugin:selected.plugin, patch:selected.patch, redraws:attempt});
             try { return {...selected, ...load({...selected, track})}; }
             catch (error) {
                 const failure = selected.plugin + ' / ' + selected.patch + ': ' + error.message;
@@ -148,5 +200,5 @@
         throw new Error('Could not load ' + description + ':\n' + failures.join('\n'));
     }
 
-    return {use, browse, change, random, randomFrom};
+    return {use, useSelected, browse, change, random, randomFrom, readAhead};
 })();

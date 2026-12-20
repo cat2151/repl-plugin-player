@@ -2,8 +2,8 @@
 //! editor against the real engine, and its button puts it back into the tree.
 //! The test-owned cells are `tests/e2e/dock.js`.
 use super::{
-    harness::{Harness, DEFAULT},
     Pane,
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
 use eframe::egui::PointerButton;

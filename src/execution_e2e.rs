@@ -3,7 +3,7 @@
 use crate::{
     control::Control,
     e2e_script::Script,
-    execution::{request, Scope},
+    execution::{Scope, request},
 };
 
 /// The character offset of line `line` (0 is the marker line) of the cell `title`.

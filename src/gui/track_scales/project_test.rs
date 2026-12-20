@@ -1,5 +1,5 @@
 //! Read-only check of the pane against a local .uapmdz chosen for development.
-use crate::gui::dock::{file, harness::Harness, Pane};
+use crate::gui::dock::{Pane, file, harness::Harness};
 use crate::{
     control::{Control, INIT},
     e2e_script::Script,

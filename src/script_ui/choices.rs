@@ -1,7 +1,7 @@
 use super::string;
 use crate::i18n::t;
 use eframe::egui;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 struct Choice {
     label: String,

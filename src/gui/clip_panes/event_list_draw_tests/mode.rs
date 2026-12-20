@@ -1,5 +1,5 @@
 //! The Notes and Raw modes of `builtin/event-list` and the lines between measures and beats.
-use super::{click_first, context, frame, press, texts, with_events, with_pane, Event, Shape};
+use super::{Event, Shape, click_first, context, frame, press, texts, with_events, with_pane};
 use eframe::egui::{self, Color32, Modifiers};
 use std::cell::Cell;
 
@@ -43,15 +43,19 @@ fn v_switches_between_notes_and_raw_columns() {
             headers(&notes, &ALL),
             ["MBT", "Note", "Duration", "Velocity"]
         );
-        assert!(!texts(&notes)
-            .iter()
-            .any(|text| text == "40 90 3C 00 C8 00 00 00"));
+        assert!(
+            !texts(&notes)
+                .iter()
+                .any(|text| text == "40 90 3C 00 C8 00 00 00")
+        );
         press(&mut one, egui::Key::V, Modifiers::NONE);
         let raw = one(vec![]);
         assert_eq!(headers(&raw, &ALL), ALL);
-        assert!(texts(&raw)
-            .iter()
-            .any(|text| text == "40 90 3C 00 C8 00 00 00"));
+        assert!(
+            texts(&raw)
+                .iter()
+                .any(|text| text == "40 90 3C 00 C8 00 00 00")
+        );
         press(&mut one, egui::Key::V, Modifiers::NONE);
         assert_eq!(
             headers(&one(vec![]), &ALL),

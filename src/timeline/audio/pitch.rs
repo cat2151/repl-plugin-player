@@ -84,7 +84,7 @@ impl<'a> Analyzer<'a> {
         }
     }
 
-    pub(super) fn drain(&mut self) -> impl Iterator<Item = f32> + '_ {
+    pub(super) fn drain(&mut self) -> impl Iterator<Item = f32> + '_ + use<'_> {
         self.pitches.drain(..)
     }
 

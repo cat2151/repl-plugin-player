@@ -2,7 +2,7 @@
 use crate::i18n::render;
 use std::{
     cell::Cell,
-    ffi::{c_char, c_void, CStr, CString},
+    ffi::{CStr, CString, c_char, c_void},
 };
 
 /// `repl_clap_plugin`: a track instance's `clap_plugin*`, or null.
@@ -142,10 +142,35 @@ impl Plugin {
         Ok(())
     }
 
+    /// How the plugin displays `value` of the parameter `param`.
+    pub(super) fn value_text(self, param: u32, value: f64) -> Result<String, String> {
+        use clap_sys::{
+            ext::params::{CLAP_EXT_PARAMS, clap_plugin_params},
+            plugin::clap_plugin,
+        };
+        let plugin = self.0.cast::<clap_plugin>();
+        let missing = || "The plugin has no clap.params extension".to_string();
+        let mut text = [0 as c_char; 256];
+        // SAFETY: `Plugin` is a live instance, used on the control (CLAP main) thread, and
+        // the plugin NUL-terminates `text` when it succeeds.
+        unsafe {
+            let get_extension = (*plugin).get_extension.ok_or_else(missing)?;
+            let value_to_text = get_extension(plugin, CLAP_EXT_PARAMS.as_ptr())
+                .cast::<clap_plugin_params>()
+                .as_ref()
+                .and_then(|params| params.value_to_text)
+                .ok_or_else(missing)?;
+            if !value_to_text(plugin, param, value, text.as_mut_ptr(), text.len() as u32) {
+                return Err(format!("The plugin does not display parameter {param}"));
+            }
+            Ok(CStr::from_ptr(text.as_ptr()).to_string_lossy().into_owned())
+        }
+    }
+
     /// The plugin's whole state, saved through its `clap.state` extension.
     pub(super) fn save(self) -> Result<Vec<u8>, String> {
         use clap_sys::{
-            ext::state::{clap_plugin_state, CLAP_EXT_STATE},
+            ext::state::{CLAP_EXT_STATE, clap_plugin_state},
             plugin::clap_plugin,
             stream::clap_ostream,
         };

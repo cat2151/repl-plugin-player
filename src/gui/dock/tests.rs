@@ -1,5 +1,5 @@
 //! Headless frames of `Editor::dock` without native code: a window resize, a border drag and a pane's trip to its own window and back.
-use super::harness::{keyboard, with_keyboard, Harness, DEFAULT};
+use super::harness::{DEFAULT, Harness, keyboard, with_keyboard};
 use super::*;
 use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
 
@@ -179,7 +179,9 @@ fn surface_docks_refloats_and_closes_using_the_shared_pane_controls() {
         dispatch("ui.surface.poll", &input).unwrap()["checked"],
         true
     );
+    // Only where it is gets saved, not a pane to open with the layout.
     assert!(!super::file::write(&harness.editor.layout).contains(id));
+    assert!(super::collapse::saved::write(&harness.editor.layout).contains(id));
 
     harness.float(&pane).unwrap();
     assert!(!harness.in_tree(&pane));

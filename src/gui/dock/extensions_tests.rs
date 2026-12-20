@@ -1,10 +1,10 @@
 use super::super::{
     collapse::saved,
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use super::*;
 use crate::script_ui;
-use eframe::egui::{vec2, PointerButton};
+use eframe::egui::{PointerButton, vec2};
 use serde_json::json;
 
 #[test]
@@ -137,21 +137,26 @@ fn closing_effect_comparison_reveals_signal_flow_in_its_window() {
         assert!(CLOSE.get().is_none());
         let layout = &harness.editor.layout;
         assert!(!layout.floating.iter().any(|window| window.id == comparison));
-        assert!(layout
-            .extension_instances()
-            .iter()
-            .all(|(_, id)| *id != Some(EFFECT_DIFF_INSTANCE)));
+        assert!(
+            layout
+                .extension_instances()
+                .iter()
+                .all(|(_, id)| *id != Some(EFFECT_DIFF_INSTANCE))
+        );
         let tree = if floating {
             &layout.floating[0].tree
         } else {
             &layout.tree
         };
-        assert!(tree
-            .active_tiles()
-            .contains(&tree.tiles.find_pane(&graph).unwrap()));
-        assert!(harness
-            .commands
-            .contains(&(expected_viewport, egui::ViewportCommand::Focus)));
+        assert!(
+            tree.active_tiles()
+                .contains(&tree.tiles.find_pane(&graph).unwrap())
+        );
+        assert!(
+            harness
+                .commands
+                .contains(&(expected_viewport, egui::ViewportCommand::Focus))
+        );
     }
 }
 

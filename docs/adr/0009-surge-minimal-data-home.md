@@ -6,7 +6,7 @@
 
 ## 決定
 
-- process の最初に、`cat-plugin-player/shared/surge_data_home.rs` で `SURGE_DATA_HOME` を最小構成へ向ける（`patches_factory` は `Templates` だけ、`patches_3rdparty`・`fx_presets`・`wavetables` は空）。cat-plugin-player を子 process で起こすとき（patch browser・`--patch-roots`・`--restore-state`）は元の値へ戻す。
+- process の最初に、`cat-plugin-player/shared/surge_data_home.rs` で `SURGE_DATA_HOME` を最小構成へ向ける（`patches_factory` は `Templates` だけ、`patches_3rdparty`・`fx_presets`・`wavetables` は空）。cat-plugin-player を子 process で起こすとき（patch・effect・drum kit の browser）は元の値へ戻す。
 - snippet の音色は `prepareInstrument({format, plugin, patch, track})` の `patch` に catalog の表示パスで書く（`patches_factory/Templates/Init Saw.fxp`）。uapmd の `getPresets()` / `loadPreset()` で名前を引かない。
 
 ## 理由
@@ -24,4 +24,3 @@
 ## 結果
 
 - `showUI()` で開いた Surge の画面では、patch・wavetable・FX preset の一覧が空になる。
-- 表示パスの解決に、process ごとの初回だけ cat-plugin-player の `--patch-roots`（約0.9秒）が掛かる。

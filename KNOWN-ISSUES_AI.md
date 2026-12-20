@@ -1,7 +1,6 @@
 - Event List の Notes モードで、CC などが畳まれた1行に Shift+O（前に複製）を押すと、畳まれた中の先頭1件だけが複製される
 - mascot が複数キャラの合同表示（ensemble）中は、VOICEVOX pane で歌い手を変えても mascot の見た目が変わらない
 - mascot pane を閉じている間に VOICEVOX pane で歌い手を変えると、後で mascot pane を開いても前の歌い手の見た目のまま
-- `repl.ui.show` の窓をタブとして本体に入れると、segmented の選択肢をクリックしても値が変わらないことがある
 - Pattern list で pattern を試聴中に Undo を重ねると、試聴の loop が鳴り止む（試聴 clip の作成まで戻る。pattern をクリックし直すと鳴る）
 - Pattern list の pattern を試聴する track の先頭の小節に snippet などの clip があると、step sequencer で置いた音が pattern に入らない（step sequencer が試聴 clip でなく先にあった clip を編集する）
 - テンポの変化点がある project で Song を再生すると、置いた小節と鳴る位置がずれるかもしれない（確かめていない）
@@ -14,8 +13,38 @@
 - Song で、既にある配置の先頭の小節へ pattern をドロップすると、cat-smf-editor のように置き換わらず「同じlaneで配置が重なっています」が出て何も変わらない
 - Song の小節番号で A-B repeat を指定したまま範囲の外の配置をクリックして鳴らすと、範囲の終わりで戻らずに先へ流れ続けるかもしれない（確かめていない）
 - Song の小節番号に A-B repeat の範囲が描かれているのに、Event List の repeat を指定・解除した後は、別の範囲を繰り返したり Song 全体を流したりする（timeline の loop は1つで、後から指定した方が勝つ。確かめていない）
-- アルペジエーターの窓をタブとして本体に入れると、スクロールしても `Type` の行が見えないことがある（E2E `arpeggiator-pane` が落ちる。手での症状は確かめていない）
 - app を閉じても mascot の描画窓（mascot-render-server）が残るかもしれない（人間が手早く確認した範囲では再現しなかった）
 - VOICEVOX pane の歌手一覧で、mascot の PSD がある歌手が先頭に並ばないことがあるかもしれない（人間が手早く確認した範囲では再現しなかった）
 - cat-smf-editor で Scene の長さを超えて pattern を置いた曲の uapmdz を開くと、Pattern list と Song が復元されずに`Overlaps another placement on the lane` のエラーで読込が失敗するかもしれない（確かめていない）
 - project を開くたびに全 track の MIDI clip の中身を読むので、clip の多い project を開くと一瞬止まるかもしれない（確かめていない）
+- 新しく入れた plugin（Airwindows Consolidated など）が `--automation`・`--script` では見つからない（plugin 一覧の更新が GUI を起動して少し待ったときだけ走り、CLI は古い一覧のまま）
+- snippet `try-amen-break` で開く Breakbeat pane が狭い区画に入ると、下の段（`result.wav` など）がスクロールしないと見えないかもしれない（確かめていない）
+- snippet `try-amen-break` の slice を長くする（小節を伸ばす・音数を減らす）と、`result.wav` の中で長い slice が途中で切れるかもしれない（sforzando の streaming 既定のまま render している。確かめていない）
+- snippet `try-amen-break` の Breakbeat pane から drum kit・effect の browser を開いたまま、別の snippet で patch・effect の browser を使って閉じると、後で「定期実行の script エラー」が出るかもしれない（確かめていない）
+- snippet `try-amen-break` を生成の途中で選び直すと、前の生成の loop が一瞬（E2E で約 50ms）鳴ってから止まり、選び直した方の生成が始まる
+- snippet `try-amen-break` で effect を選び替えた後の作り直しが、まれに「定期実行の script エラー」（`Surge XT Effects has no parameter 'Mid Filter Low Cut'`）で止まり、新しい result が置かれない（E2E で 15 回中 1 回）
+- snippet `try-amen-break` を2回選んだ後、どちらでもない cell を実行してから Step Sequencer で編集すると、音は変わるが cell の `mml:` に書き戻らず、「エディタに … が2か所以上あります」が出る
+- snippet `try-amen-break` の `mml:` を手で書き換えて再実行した後、Step Sequencer の `Ctrl+Z` で前の pattern へ戻るとき、途中の2回は Step Sequencer に音が出ず（grid が空になるか、`Measure 2 is outside the clip` が出る）、3回目で前の pattern が出る
+- snippet `try-amen-break` で、作り直しの最中（click から約2〜4秒後）に Step Sequencer をもう1回 click すると、小節が鳴り始めるまで約0.2秒かかる（それ以外の click は約0.1秒）
+- cmrt の設定で plugin に音色フォルダを足した直後は、その plugin の音色の cell が全部「patch フォルダにありません」の error になる（cmrt が音色の一覧を作り直すまで続く）
+- しばらく Floe を使っていないときに Floe の音色の cell を実行すると、直後の2秒ほどは弾いても無音のことがあるかもしれない（E2E で 8 回中 1 回。原因は確かめていない）
+- 残響の長い effect（Airwindows の Galactic など）を付けて鳴らした後に `try-evolving-sequencer` などの `try-` の snippet を選ぶと、画面が最大約8秒止まってから始まる（engine を止めるとき、UAPMD が残響の消えるのを待つ）
+- snippet `try-amen-break` を、音ができあがる前に続けてもう1回選ぶと、「The track being rendered was removed.」という error が出ることがある
+- 演奏パッドを選んだ直後、残りの pad が増えている間に音を伸ばしていると、ときどき一瞬（約0.02秒、まれに約0.04秒）途切れる
+- 演奏パッドで、鳴り始めに音量がいったん止まってから育つ音色（click の後に pad が膨らむ音など）を弾くと、弾くたびに音量が急に上がって下がる
+- 演奏パッドで、和音を弾いた直後に、減衰し続ける音色（ピアノなど）の単音を弾くと、その1音だけ小さいまま鳴る（次の単音からは上がる）
+- 演奏パッドで、余韻の長い（約2秒）和音の後に、3秒以上かけて育つ音色の単音を弾くと、その1音の途中で音量が一度上がり過ぎるかもしれない（合成の音でだけ確かめた）
+- Niner と Shu は `showUI` しても画面が出ず「Failed to show plugin UI」の error になる（pane でも、従来の別窓でも同じ）
+- 倍率の違う monitor へ本体を動かしても plugin の画面の大きさは変わらず、150% の monitor ではほかの pane より小さく見える
+- Vaporizer2 の音色の cell を実行したとき（plugin を作っている間）に、app ごと落ちることがある（E2E で生成 117 回中 6 回。原因は調べていない。ADR 0053）
+- sforzando の sample の多い音色（Standard Guitar・METAL-GTX・Slapper など 15 個ほど）を選ぶと、2回目以降でも画面が約1.3〜3.9秒止まる（log の `patch_select` の行の `loadState`）
+- sforzando の sample の多い音色の cell を、しばらくぶりに実行すると、画面が約3.5〜5秒、またはそれ以上止まる（sample を disk から読み終えるのを待つ。演奏パッドの右クリックなら、その間も前の音色で弾ける）
+- sforzando の音色を新しい track や pad に作るとき、ときどき約1〜3秒止まる（普段は約0.6秒。log の `patch_select` の行の `create`。sforzando が file を1つ開くのを待っている）
+- Six Sines の音色を、Six Sines がまだ無い track や pad に入れるたびに、画面が約3.3秒（ときに約4.4秒）止まる（ADR 0022）
+- 演奏パッドを狭い所に dock すると、sforzando の音色は上の帯の名前の後ろが省かれ、階層名だけが見えて音色の名前が見えない（ボタンの上には出る）
+- 演奏パッドを1つのタブの中身を分割した所に dock して閉じ、開き直すと、分割した中でなく、そのタブの束の横に出る
+- 演奏パッドを閉じている間に、隣にあった pane を別の所へ移すか、その横に新しい pane を開くと、次に開いたときの演奏パッドの場所や大きさが前と変わる
+- 演奏パッドの別窓を最大化して閉じると、次に開いたときは、ほぼ同じ大きさの最大化していない窓になるかもしれない（確かめていない）
+- 演奏パッドの別窓を閉じた後にその monitor を外すと、次に開いた窓が画面の外に出るかもしれない（確かめていない）
+- snippet `try-amen-break` の音ができあがる前に演奏パッドを選ぶと、増えるはずの pad が消えたり、error で演奏パッドが閉じたりするかもしれない（確かめていない）
+- 演奏パッドでフレーズを repeat している間に、フレーズと同じ高さの音を左手で伸ばすと、repeat の音が切れるところで左手の音も切れるかもしれない（確かめていない）

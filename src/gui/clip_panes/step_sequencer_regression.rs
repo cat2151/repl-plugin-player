@@ -4,15 +4,15 @@
 //! plays it without editing the clip. `Shift+Space` stops and `PageDown` shows measure 2.
 //! The test-owned cells are `tests/e2e/step-sequencer-pane.js`.
 use crate::gui::dock::{
-    e2e_engine::{control, listen},
-    harness::{Harness, DEFAULT},
     Pane,
+    e2e_engine::{control, listen},
+    harness::{DEFAULT, Harness},
 };
 use crate::{
     control::Control, e2e_script::Script, gui::clip_panes::step_sequencer_focus, snippets::Library,
 };
 use eframe::egui::{PointerButton, Rect, Shape};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 const NAME: &str = crate::extension::STEP_SEQUENCER;

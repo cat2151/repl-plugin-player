@@ -1,4 +1,4 @@
-use super::{audio, RECORDING_COLOR};
+use super::{RECORDING_COLOR, audio};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind};
 use timeline_view::notes::pitch_name;
 use timeline_view::projection::{Clip, Track, View};
@@ -109,23 +109,23 @@ pub fn show(ui: &mut egui::Ui, view: &View) {
                 if roll.height() > 0.0 && !track.audio_only() {
                     draw_keys(&painter, track, keys);
                 }
-                if let Some((_, path)) = reveal.filter(|(track_id, _)| *track_id == track.id) {
-                    if let Some(clip) = track.clips.iter().find(|clip| clip.audio.is_some()) {
-                        let start = x(clip.start);
-                        let preview = Rect::from_min_max(
-                            egui::pos2(start - KEYS, (top - RULER).max(rect.top())),
-                            egui::pos2(
-                                (start + 32.0).min(x(clip.end)).max(start + 1.0),
-                                roll.bottom(),
-                            ),
-                        );
-                        ui.scroll_to_rect_animation(
-                            preview,
-                            None,
-                            egui::style::ScrollAnimation::none(),
-                        );
-                        ui.data_mut(|data| data.insert_temp(reveal_id, path.clone()));
-                    }
+                if let Some((_, path)) = reveal.filter(|(track_id, _)| *track_id == track.id)
+                    && let Some(clip) = track.clips.iter().find(|clip| clip.audio.is_some())
+                {
+                    let start = x(clip.start);
+                    let preview = Rect::from_min_max(
+                        egui::pos2(start - KEYS, (top - RULER).max(rect.top())),
+                        egui::pos2(
+                            (start + 32.0).min(x(clip.end)).max(start + 1.0),
+                            roll.bottom(),
+                        ),
+                    );
+                    ui.scroll_to_rect_animation(
+                        preview,
+                        None,
+                        egui::style::ScrollAnimation::none(),
+                    );
+                    ui.data_mut(|data| data.insert_temp(reveal_id, path.clone()));
                 }
                 let header = Rect::from_min_max(
                     egui::pos2(pinned_left, top),

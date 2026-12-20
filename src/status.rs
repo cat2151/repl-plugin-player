@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 const LAYOUT_AUTO: &str = "layout_auto";
 const EASY: &str = "easy";
+const TRACK_LOAD: &str = "track_load";
 const EXTENSIONS: &str = "extensions";
 const MULTIPLE_INSTANCES: &str = "multiple_instances";
 /// The extensions on while `status.json` has no `extensions`.
@@ -45,7 +46,7 @@ pub fn write(path: &Path, key: &str, value: Option<Value>) -> Result<(), String>
 
 /// Whether the layout is the auto-saved one; `true` when unset or unreadable.
 pub fn layout_auto(path: &Path) -> (bool, Option<String>) {
-    flag(path, LAYOUT_AUTO)
+    flag(path, LAYOUT_AUTO, true)
 }
 
 pub fn save_layout_auto(path: &Path, auto: bool) -> Result<(), String> {
@@ -54,11 +55,21 @@ pub fn save_layout_auto(path: &Path, auto: bool) -> Result<(), String> {
 
 /// Whether startup opens and runs `easy-init`; `true` when unset or unreadable.
 pub fn easy(path: &Path) -> (bool, Option<String>) {
-    flag(path, EASY)
+    flag(path, EASY, true)
 }
 
 pub fn save_easy(path: &Path, easy: bool) -> Result<(), String> {
     write(path, EASY, Some(easy.into()))
+}
+
+/// Whether the Execution pane shows the load of each track; `false` when unset or
+/// unreadable.
+pub fn track_load(path: &Path) -> (bool, Option<String>) {
+    flag(path, TRACK_LOAD, false)
+}
+
+pub fn save_track_load(path: &Path, show: bool) -> Result<(), String> {
+    write(path, TRACK_LOAD, Some(show.into()))
 }
 
 /// The `<dll>/<pane>` names of the extensions on, in order; [`DEFAULT_EXTENSIONS`] when
@@ -106,13 +117,13 @@ pub fn save_multiple_instances(path: &Path, allow: bool) -> Result<(), String> {
     write(path, MULTIPLE_INSTANCES, Some(allow.into()))
 }
 
-/// A boolean key that is `true` when unset or unreadable.
-fn flag(path: &Path, key: &str) -> (bool, Option<String>) {
+/// A boolean key that is `default` when unset or unreadable.
+fn flag(path: &Path, key: &str, default: bool) -> (bool, Option<String>) {
     match read(path).map(|root| root.get(key).cloned()) {
-        Ok(None) => (true, None),
+        Ok(None) => (default, None),
         Ok(Some(Value::Bool(value))) => (value, None),
-        Ok(Some(other)) => (true, Some(error_text(path, format!("{key}: {other}")))),
-        Err(error) => (true, Some(error)),
+        Ok(Some(other)) => (default, Some(error_text(path, format!("{key}: {other}")))),
+        Err(error) => (default, Some(error)),
     }
 }
 
@@ -134,14 +145,17 @@ mod tests {
         let path = directory.join("status.json");
         assert_eq!(layout_auto(&path), (true, None));
         assert_eq!(easy(&path), (true, None));
+        assert_eq!(track_load(&path), (false, None));
         assert!(!multiple_instances(&path));
         save_multiple_instances(&path, true).unwrap();
         assert!(multiple_instances(&path));
         write(&path, "external_editor", Some("C:\\editor.exe".into())).unwrap();
         save_layout_auto(&path, false).unwrap();
         save_easy(&path, false).unwrap();
+        save_track_load(&path, true).unwrap();
         assert_eq!(layout_auto(&path), (false, None));
         assert_eq!(easy(&path), (false, None));
+        assert_eq!(track_load(&path), (true, None));
         let root = read(&path).unwrap();
         assert_eq!(root["external_editor"], "C:\\editor.exe");
 
@@ -150,6 +164,8 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{");
         let (auto, error) = layout_auto(&path);
         assert!(auto && error.is_some());
+        let (load, error) = track_load(&path);
+        assert!(!load && error.is_some());
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

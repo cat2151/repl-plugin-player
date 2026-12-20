@@ -3,7 +3,7 @@
 use super::super::Editor;
 use crate::resources::Source;
 use repl_extension_api::clips::Change;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use timeline_view::projection::View;
 
 static EDIT: Source = Source::new(

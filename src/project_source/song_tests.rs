@@ -40,10 +40,9 @@ fn exported_note_ons() -> Vec<(u8, u64)> {
                 message: MidiMessage::NoteOn { key, vel },
                 ..
             } = event.kind
+                && vel > 0
             {
-                if vel > 0 {
-                    out.push((key.as_int(), tick));
-                }
+                out.push((key.as_int(), tick));
             }
         }
     }

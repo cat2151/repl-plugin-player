@@ -1,15 +1,15 @@
 use super::{Producer, ProducerState};
 use crate::{
     lissajous,
-    scope_capture::{Capture, Queue, Sample, CAPACITY},
+    scope_capture::{CAPACITY, Capture, Queue, Sample},
     spectrum::Analyzer,
 };
 use repl_extension_api::audio::{ComparisonFrame, Endpoint, SpectrumPair};
 use std::{
     cell::UnsafeCell,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -208,9 +208,11 @@ mod tests {
         let frame = aligned.frame().unwrap();
         assert!(frame.spectra.is_none());
         assert!(frame.gain.is_empty());
-        assert!(frame
-            .lissajous
-            .iter()
-            .all(|trace| trace.samples == [[0.0; 2]; 16]));
+        assert!(
+            frame
+                .lissajous
+                .iter()
+                .all(|trace| trace.samples == [[0.0; 2]; 16])
+        );
     }
 }

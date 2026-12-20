@@ -1,16 +1,16 @@
 //! The source each audio pane reads, and the scope data it is given each frame.
 //! The rest of the app calls in only through thin entries (ADR 0067).
 use super::{
+    Editor,
     dock::Layout,
     pane_inputs::{PaneKey, Place, Port},
     signal_graph::observations::PreviewInput,
-    Editor,
 };
 use crate::{graph_scopes::Input as ScopeInput, scope::Display};
 use eframe::egui;
 use repl_extension_api::{
-    audio::{AudioPane, Direction, Endpoint, Lissajous, Source},
     Frame,
+    audio::{AudioPane, Direction, Endpoint, Lissajous, Source},
 };
 use serde_json::Value;
 use std::{
@@ -18,7 +18,7 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
-use timeline_view::projection::{array, View};
+use timeline_view::projection::{View, array};
 
 mod bindings;
 mod comparisons;
@@ -170,10 +170,10 @@ impl ScopePanes {
             let Some(midi) = input.midi_node_id.as_mut() else {
                 continue;
             };
-            if previous.get(track) == Some(midi) {
-                if let Some(current) = self.midi_nodes.get(track) {
-                    midi.clone_from(current);
-                }
+            if previous.get(track) == Some(midi)
+                && let Some(current) = self.midi_nodes.get(track)
+            {
+                midi.clone_from(current);
             }
         }
     }

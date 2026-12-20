@@ -42,11 +42,13 @@ fn builtins_reload_additions_and_edits_without_a_build() {
     fs::write(library.builtin.join("ignored.txt"), "ignored").unwrap();
     assert_eq!(library.load().unwrap().len(), 2);
     assert_eq!(library.initial(false).unwrap(), "var start = 2;");
-    assert!(library
-        .load()
-        .unwrap()
-        .iter()
-        .any(|s| s.name == "猫" && s.code.contains('😀')));
+    assert!(
+        library
+            .load()
+            .unwrap()
+            .iter()
+            .any(|s| s.name == "猫" && s.code.contains('😀'))
+    );
 }
 
 #[test]
@@ -83,11 +85,13 @@ fn embedded_catalog_includes_startup_script_when_repository_is_absent() {
     );
     assert!(easy.contains(library.source(EASY_EXAMPLE).unwrap().trim_end()));
     assert!(easy.ends_with("// %%\n"));
-    assert!(library
-        .load()
-        .unwrap()
-        .iter()
-        .any(|s| s.name == "try-play" && s.code == library.source(STARTUP_SOURCE).unwrap()));
+    assert!(
+        library
+            .load()
+            .unwrap()
+            .iter()
+            .any(|s| s.name == "try-play" && s.code == library.source(STARTUP_SOURCE).unwrap())
+    );
     assert_eq!(library.load().unwrap().len(), embedded_entries());
 }
 
@@ -116,10 +120,12 @@ fn includes_resolve_namespaces_reread_edits_and_keep_libraries_off_the_list() {
     assert_eq!(library.source("builtin/lib/猫.js").unwrap(), "'edited'");
     assert!(library.load().unwrap().iter().all(|s| s.name == "example"));
     fs::write(&path, [0xff]).unwrap();
-    assert!(library
-        .source("builtin/lib/猫.js")
-        .unwrap_err()
-        .contains("builtin/lib/猫.js"));
+    assert!(
+        library
+            .source("builtin/lib/猫.js")
+            .unwrap_err()
+            .contains("builtin/lib/猫.js")
+    );
 }
 
 #[test]
@@ -175,9 +181,11 @@ fn saved_snippets_survive_reopening_and_never_replace_existing_files() {
     let path = library.save("my sound", code).unwrap();
     let reopened = fixture.library();
     let entries = reopened.load().unwrap();
-    assert!(entries
-        .iter()
-        .any(|s| s.name == "my sound" && s.group == "User" && s.code == code));
+    assert!(
+        entries
+            .iter()
+            .any(|s| s.name == "my sound" && s.group == "User" && s.code == code)
+    );
     assert!(reopened.save("my sound", "replacement").is_err());
     assert_eq!(fs::read_to_string(path).unwrap(), code);
     for name in [

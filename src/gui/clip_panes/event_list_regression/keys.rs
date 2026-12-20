@@ -1,7 +1,7 @@
 //! The event list's cursor moved by a click and keys, read from the outline of the drawn row.
 use super::playing::numbers;
-use crate::gui::dock::harness::{Harness, DEFAULT};
-use eframe::egui::{self, epaint::Shape, Color32, Event, PointerButton, Rect};
+use crate::gui::dock::harness::{DEFAULT, Harness};
+use eframe::egui::{self, Color32, Event, PointerButton, Rect, epaint::Shape};
 
 /// The color of the cursor's outline and of its mark between rows, as cat-smf-editor's.
 const CURSOR: Color32 = Color32::LIGHT_BLUE;

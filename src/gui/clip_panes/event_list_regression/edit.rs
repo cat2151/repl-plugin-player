@@ -1,11 +1,11 @@
 //! The imported track's events edited from the event list: `d` removes a note-on with its
 //! note-off, `q` moves an off-grid note to the sixteenth and `c` keeps only the selected
 //! rows; the project's stored events follow the pane. The focused editor takes `d` as text.
-use super::keys::{cursor, press, At};
+use super::keys::{At, cursor, press};
 use super::playing::numbers;
 use super::{INSTANCE, NAME, ROWS};
 use crate::e2e_script::Script;
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use eframe::egui::{self, PointerButton};
 use serde_json::Value;
 use std::time::{Duration, Instant};

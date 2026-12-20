@@ -34,7 +34,8 @@ fn expire(root: &Path, active_session: Option<&OsStr>, now: SystemTime) {
         r"^([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}_[0-9]+)\.(?:jsonl|frames\.jsonl|native\.(?:stdout|stderr)\.log)$",
     )
     .expect("session log filename pattern");
-    let midi = Regex::new(r"^[0-9]+-[0-9]+-[0-9]+\.mid$").expect("generated MIDI filename pattern");
+    let midi = Regex::new(r"^[0-9]+-[0-9]+-[0-9]+(?:-outside-song)?\.mid$")
+        .expect("generated MIDI filename pattern");
     expire_files(&root.join(crate::log::DIRECTORY), cutoff, |name| {
         logs.captures(name)
             .is_some_and(|parts| active_session != Some(OsStr::new(&parts[1])))

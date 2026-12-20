@@ -26,7 +26,8 @@ pub struct Shown {
     pub last: u32,
     pub looping: bool,
     pub solo: bool,
-    pub rows: api::RowSet,
+    /// `None` while a script lists the rows.
+    pub rows: Option<api::RowSet>,
     pub zoom: f32,
     pub error: Option<String>,
     /// Changes when the track, the measure or the edited clip's events change.
@@ -199,7 +200,7 @@ pub fn shown(
             last: pane.b,
             looping: pane.looping,
             solo: pane.solo,
-            rows: api_set(pane.set),
+            rows: pane.names.is_none().then(|| api_set(pane.set)),
             zoom: pane.zoom as f32,
             error: pane.error.clone(),
             content: 0,
@@ -273,8 +274,8 @@ fn grid(
                 .collect();
             api::Row {
                 pitch,
-                label: seq::name(pitch),
-                black: seq::black(pitch),
+                label: target.label(pitch),
+                black: target.names.is_none() && seq::black(pitch),
                 cells: cells.into_iter().map(api_cell).collect(),
                 outside,
                 ends,

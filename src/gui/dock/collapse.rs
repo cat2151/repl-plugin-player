@@ -122,6 +122,9 @@ impl Panes<'_> {
         let gap = self.gap_width(ui.style());
         let original = geometry::apply(tree, &mut self.collapse, ui.available_size(), bar, gap);
         tree.ui(self, ui);
+        if tree.dragged_id(ui.ctx()).is_some() {
+            self.editor.plugin_uis.dragging.insert(self.window);
+        }
         geometry::restore(tree, original, ui.ctx());
         if let Some(tab) = self.collapse.clicked {
             if let Some(group) = self.collapse.groups.iter().find(|g| g.contains(tree, tab)) {

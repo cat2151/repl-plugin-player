@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "target/release/repl-plugin-player.exe"
 LOGS = Path(os.environ["LOCALAPPDATA"]) / "repl-plugin-player/logs"
 CASES = ["evolve-host", "evolve-protocol", "evolve", "evolve-timbre", "live-sequence", "cold", "sample", "rerun", "stop", "close", "syntax", "missing",
-         "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay", "note-flow-panes", "event-list", "step-sequencer", "step-sequencer-pane", "pattern-list", "song", "cat-smf-editor-source", "timeline-refresh", "mascot-pane", "voicevox-voice-pane", "spectrum-panes", "lissajous-panes", "spectrogram-panes",
-         "syntax-sustain", "runtime-error", "stop-run", "timeline", "timeline-view", "piano-roll-cut-paste", "note-monitor", "scope", "partial-run", "snippets", "tutorials", "demo-play", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-timbre", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "scale-snap", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"]
+         "close-preparing", "close-creating", "mutation-close", "scope-load", "scope-master", "scope-panes", "scope-delay", "note-flow-panes", "event-list", "step-sequencer", "step-sequencer-pane", "pattern-list", "song", "cat-smf-editor-source", "timeline-refresh", "track-load", "mascot-pane", "voicevox-voice-pane", "spectrum-panes", "lissajous-panes", "spectrogram-panes",
+         "syntax-sustain", "runtime-error", "stop-run", "timeline", "timeline-view", "piano-roll-cut-paste", "note-monitor", "scope", "partial-run", "snippets", "tutorials", "demo-play", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-timbre", "patch-rescan", "patch-catalog-reload", "patch-browse", "patch-select-time", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "dock-plugin-ui", "scale-snap", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note", "buffer-render", "amen-break", "amen-break-overlap", "amen-break-flow", "pad-start", "pad-reroll", "pad-auto-gain", "pad-repeat", "pad-phrase"]
 
 
 # Frames of the catalog's read path in src/patch_catalog.rs, matched as v0-mangled identifiers
@@ -63,6 +63,18 @@ def cell_stalls(log, cell):
             if s["endMs"] >= cell["startMs"] and s["startMs"] <= cell["endMs"]]
 
 
+def patch_selections(events):
+    """Each measured step of patch-select-time with the app's own line for it."""
+    selections, line = [], None
+    for event in events:
+        if event["event"] == "patch_select" and event["details"]["operation"] != "player start":
+            line = event["details"]
+        elif event["event"] == "patch_select_step":
+            selections.append((event["details"], line))
+            line = None
+    return selections
+
+
 def main():
     check_catalog_read_names()
     for case in sys.argv[1:] or CASES:
@@ -87,14 +99,33 @@ def main():
             assert any(e["event"] == "cleanup" and e["details"]["result"]["ok"] for e in events), paths[0]
             calls = [e for e in events if e["event"] == "api"]
             note_on = [e for e in calls if e["details"]["call"]["api"] == "uapmd.sequencer.sendNoteOn"]
-            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "piano-roll-cut-paste", "step-sequencer", "step-sequencer-pane", "pattern-list", "song", "cat-smf-editor-source", "song-wav", "timeline-refresh", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note"):
+            if case in ("scope-master", "evolve-host", "evolve-mode", "evolve-protocol", "evolve-timbre", "live-sequence", "syntax", "missing", "close-preparing", "close-creating", "mutation-close", "timeline", "piano-roll-cut-paste", "step-sequencer", "step-sequencer-pane", "pattern-list", "song", "cat-smf-editor-source", "song-wav", "timeline-refresh", "track-load", "partial-run", "snippets", "mml-clip", "chord-clip", "script-ui", "loop", "loop-update", "loop-replaces-clips", "patch-use", "patch-rescan", "patch-catalog-reload", "patch-browse", "patch-select-time", "state-load", "track-use", "reset-first-note", "dock", "dock-script-ui", "dock-plugin-ui", "note-flow-panes", "spectrogram-panes", "arpeggiator-notes", "arpeggiator-play", "arpeggiator-pane", "arpeggiator-visualizers", "keys", "play-loop-retrigger", "play-loop-first-note", "buffer-render"):
                 assert not note_on, f"{case}: unexpected NoteOn"
-            elif case in ("tutorials", "demo-play", "easy", "easy-singing", "browser-change", "evolve"):
-                pass  # Built-in snippets and lib playback may play notes however they are written.
+            elif case in ("tutorials", "pad-start", "pad-reroll", "pad-repeat", "pad-phrase", "pad-auto-gain", "demo-play", "easy", "easy-singing", "browser-change", "evolve"):
+                pass  # Built-in snippets and lib playback may play notes however they are written. Pad cells check their own.
             elif case == "event-list":
                 # Auditions go through repl.midi.note; the Rust case counts them at the
                 # instrument's input (src/gui/clip_panes/event_list_regression/audition.rs).
                 assert not note_on, paths[0]
+            elif case == "amen-break":
+                assert not note_on, paths[0]
+                assert any(e["event"] == "amen_break_preview" for e in events), paths[0]
+                assert any(e["event"] == "amen_break_pattern" for e in events), paths[0]
+                assert any(e["event"] == "amen_break_write_back" for e in events), paths[0]
+                assert any(e["event"] == "amen_break_while_making" for e in events), paths[0]
+                assert any(e["event"] == "amen_break_rerun" for e in events), paths[0]
+                assert any(e["event"] == "amen_break_grid_kept" for e in events), paths[0]
+                assert any(e["event"] == "amen_break_heard" for e in events), paths[0]
+                assert len([e for e in events if e["event"] == "amen_break_kit_rows"]) == 3, paths[0]
+                assert any(e["event"] == "amen_break_picked_twice" for e in events), paths[0]
+                browsed = [e["details"]["key"] for e in events if e["event"] == "amen_break_browse"]
+                assert browsed == ["kit", "effect"], paths[0]
+            elif case == "amen-break-overlap":
+                assert not note_on, paths[0]
+                assert len([e for e in events if e["event"] == "amen_break_overlap"]) == 6, paths[0]
+            elif case == "amen-break-flow":
+                assert not note_on, paths[0]
+                assert any(e["event"] == "amen_break_flow" for e in events), paths[0]
             elif case == "mascot-pane":
                 assert not note_on, paths[0]
                 assert any(e["event"] == "mascot_playback_verified" for e in events), paths[0]
@@ -107,7 +138,7 @@ def main():
             elif case == "scale-snap":
                 assert not note_on, paths[0]
             elif case == "patch-timbre":
-                assert len(note_on) == 27, paths[0]
+                assert len(note_on) == 36, paths[0]
             elif case == "note-monitor":
                 assert len(note_on) == 7, paths[0]
             elif case == "scope":
@@ -146,6 +177,8 @@ def main():
                 assert any(e["event"] == "cat_smf_editor_source_verified" for e in events), paths[0]
             if case == "timeline-refresh":
                 assert any(e["event"] == "timeline_refresh_verified" for e in events), paths[0]
+            if case == "track-load":
+                assert any(e["event"] == "track_load_verified" for e in events), paths[0]
             if case == "arpeggiator-pane":
                 assert any(e["event"] == "arpeggiator_pane_verified" for e in events), paths[0]
             if case == "arpeggiator-visualizers":
@@ -182,6 +215,22 @@ def main():
             if catalog:
                 raise RuntimeError(f"{case}: the control thread ran the patch catalog: {catalog}")
             cells = [e["details"]["value"] for e in events if e["event"] == "e2e_cell"]
+            if case == "patch-select-time":
+                selections = patch_selections(events)
+                for step, line in selections:
+                    assert line and line["plugin"] and line["patch"], (step, line)
+                    # The parts are rounded; a pad is clicked up to a poll before its line begins.
+                    assert abs(sum(line["parts"].values()) - line["ms"]) <= 5, line
+                    assert step["operation"] == "pad" or abs(step["ms"] - line["ms"]) <= 60, (step, line)
+                assert len(selections) == 10, paths[0]
+                # Selected while the plugin scan ran, and without a wait for it.
+                names = [event["event"] for event in events]
+                scanned = [step["ms"] for step, _ in selections if step["when"] == "scan"]
+                assert len(scanned) == 1 and scanned[0] < PATCH_STALL_MS, scanned
+                *_, during, after = (i for i, name in enumerate(names) if name == "patch_select_step")
+                assert "catalog_refresh_started" in names[:during], names
+                assert "catalog_refresh_finished" in names[during:after], names
+                cells = [{step["operation"] + " " + step["when"]: line["parts"] for step, line in selections}]
             if case == "patch-rescan":
                 for cell in cells:
                     if isinstance(cell, dict) and "startMs" in cell:

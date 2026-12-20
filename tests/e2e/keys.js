@@ -23,3 +23,10 @@ uapmd.sequencer.stopPlayback();
 
 // %% playing
 uapmd.timeline.getState().isPlaying
+
+// %% surface
+repl.ui.surface.show({id:'e2e-keys', width:400, height:300, regions:[{rect:[0, 0, 400, 300], color:[40, 50, 60]}]});
+
+// %% surface keys
+repl.ui.surface.poll('e2e-keys').events.filter(({kind}) => kind.startsWith('key'))
+    .map(({kind, key}) => kind.slice(3) + ' ' + key).join()

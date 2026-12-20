@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 pub fn state(pane: &mut pane::Pane, context: &Context) -> Value {
     let mut state = json!({"trackId":context.track_id, "measure":pane.measure, "a":pane.a,
         "b":pane.b, "loop":pane.looping, "solo":pane.solo, "zoom":pane.zoom,
-        "rowSet":pane::set_name(pane.set), "clipId":null, "steps":0, "rows":[], "cells":[],
+        "rowSet":pane::set_name(pane.set), "clipId":null, "steps":0, "rows":[], "labels":[], "cells":[],
         "outside":[], "cursor":null, "playing":null, "tonic":null, "error":pane.error});
     let shown = match pane.shown(context) {
         Ok(shown) => shown,
@@ -45,6 +45,7 @@ pub fn state(pane: &mut pane::Pane, context: &Context) -> Value {
     state["clipId"] = json!(shown.clip.id);
     state["steps"] = json!(shown.measure.len());
     state["rows"] = json!(rows);
+    state["labels"] = rows.iter().map(|&pitch| shown.label(pitch)).collect();
     state["cells"] = json!(cells);
     state["outside"] = json!(outside);
     state["cursor"] = json!({"pitch":pane.cursor(), "step":pane.step});

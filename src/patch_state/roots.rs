@@ -1,5 +1,5 @@
-//! Where a display path names a patch under the patch folders of the player's table.
-use super::Table;
+//! Where a display path names a patch under the patch folders of the table.
+use super::table::Table;
 use crate::{
     host::PluginKey,
     i18n::render,
@@ -13,11 +13,7 @@ pub(super) fn reference(
     plugin_id: &str,
     patch: &str,
 ) -> Result<PatchReference, String> {
-    let plugin = table
-        .plugins
-        .iter()
-        .find(|p| p.format == format && p.id == plugin_id)
-        .ok_or_else(|| render("patch_state_02", &[("plugin", plugin_id.into())]))?;
+    let plugin = table.plugin(format, plugin_id)?;
     // The catalog names a patch of a non-default owner with its tag (`x.h2p:z`);
     // the plugin is already given, so only the path locates it.
     let (location, _) = cmrt_core::split_display(patch);
@@ -43,13 +39,17 @@ pub(super) fn reference(
 /// The one place `display` names under `roots`: a root joined with it, or, when
 /// its first part is the root's own name, the root's parent joined with it. The
 /// file is the nearest existing ancestor; the rest is the program inside it.
-/// The error is the message key.
+/// A program name may hold a colon; only a drive letter is refused, as joining it
+/// would leave the root. The error is the message key.
 pub(super) fn locate(roots: &[String], display: &str) -> Result<(PathBuf, PathBuf), &'static str> {
     let parts: Vec<&str> = display.split('/').collect();
-    if parts
-        .iter()
-        .any(|p| p.is_empty() || *p == "." || *p == ".." || p.contains(['\\', ':']))
-    {
+    if parts.iter().any(|p| {
+        p.is_empty()
+            || *p == "."
+            || *p == ".."
+            || p.contains('\\')
+            || p.as_bytes().get(1) == Some(&b':')
+    }) {
         return Err("patch_state_00");
     }
     let mut found: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -61,10 +61,10 @@ pub(super) fn locate(roots: &[String], display: &str) -> Result<(PathBuf, PathBu
         let bases = std::iter::once(Some(root)).chain(own_name.then(|| root.parent()));
         for base in bases.flatten() {
             let path: PathBuf = parts.iter().fold(base.to_path_buf(), |p, s| p.join(s));
-            if let Some(file) = containing_file(base, &path) {
-                if !found.iter().any(|(p, _)| *p == path) {
-                    found.push((path, file));
-                }
+            if let Some(file) = containing_file(base, &path)
+                && !found.iter().any(|(p, _)| *p == path)
+            {
+                found.push((path, file));
             }
         }
     }

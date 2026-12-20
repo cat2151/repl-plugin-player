@@ -4,8 +4,8 @@
 //! leaves out stays closed, and a text without a tree has the first layout. Disabled
 //! extensions are left out.
 use super::collapse::saved;
-use super::monitor::{MonitorPlacement, KEY as MONITOR_KEY};
-use super::{Float, Layout, Pane};
+use super::monitor::{KEY as MONITOR_KEY, MonitorPlacement};
+use super::{Float, Layout, Pane, surface_place};
 use eframe::egui;
 use egui_tiles::{LinearDir, TileId, Tiles, Tree};
 
@@ -74,7 +74,7 @@ pub(super) fn read_table(root: &toml::Table, extensions: &[String]) -> Result<La
     for (key, value) in root {
         match (key.as_str(), value) {
             // The auto layout can still be copied into config.toml.
-            (saved::KEY, _) => {}
+            (saved::KEY | surface_place::KEY, _) => {}
             (super::pane_inputs::KEY, _) => {
                 layout.inputs = Some(super::pane_inputs::read_layout(value.clone())?);
             }
@@ -105,7 +105,7 @@ pub(super) fn read_table(root: &toml::Table, extensions: &[String]) -> Result<La
                     };
                     match window.get(MONITOR_KEY).map(MonitorPlacement::read) {
                         Some(_) if rect.is_some() => {
-                            return Err(crate::i18n::t("layout_monitor").into())
+                            return Err(crate::i18n::t("layout_monitor").into());
                         }
                         Some(placement) => {
                             layout.monitor.insert(float.id, placement?);
@@ -143,7 +143,7 @@ fn view(
             return Err(crate::i18n::render(
                 "layout_key",
                 &[("key", "instance".into())],
-            ))
+            ));
         }
         None => None,
     };
@@ -171,7 +171,7 @@ fn view(
                 .any(|known| known == dll)
         }) =>
         {
-            return Ok(None)
+            return Ok(None);
         }
         None => return Err(crate::i18n::render("layout_view", &[("view", name.into())])),
     };
@@ -193,7 +193,7 @@ fn view(
 const WINDOW_KEYS: [&str; 5] = ["x", "y", "width", "height", MONITOR_KEY];
 
 /// `x`, `y`, `width`, `height` together, or none of them.
-fn rect(window: &toml::Table) -> Result<Option<egui::Rect>, String> {
+pub(super) fn rect(window: &toml::Table) -> Result<Option<egui::Rect>, String> {
     let keys = &WINDOW_KEYS[..4];
     let values: Vec<_> = keys
         .iter()
@@ -208,7 +208,7 @@ fn rect(window: &toml::Table) -> Result<Option<egui::Rect>, String> {
     }
 }
 
-fn number(value: &toml::Value) -> Option<f32> {
+pub(super) fn number(value: &toml::Value) -> Option<f32> {
     match value {
         toml::Value::Integer(value) => Some(*value as f32),
         toml::Value::Float(value) if value.is_finite() => Some(*value as f32),

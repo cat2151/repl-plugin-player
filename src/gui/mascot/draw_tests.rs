@@ -1,6 +1,6 @@
 use crate::extension::{
-    tests::{context, frame},
     Extensions,
+    tests::{context, frame},
 };
 use eframe::egui::{self, Mesh, Shape};
 use std::io::{self, BufRead, BufReader, Write};
@@ -12,8 +12,8 @@ use windows_sys::Win32::{
     Foundation::{INVALID_HANDLE_VALUE, WAIT_OBJECT_0},
     System::{
         Memory::{
-            CreateFileMappingW, MapViewOfFile, UnmapViewOfFile, FILE_MAP_WRITE,
-            MEMORY_MAPPED_VIEW_ADDRESS, PAGE_READWRITE,
+            CreateFileMappingW, FILE_MAP_WRITE, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile,
+            PAGE_READWRITE, UnmapViewOfFile,
         },
         Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject},
     },
@@ -38,11 +38,13 @@ fn draws_matched_mascot_frames_and_recovers_the_feed() {
     let mutex = format!("{mapping}-mutex");
     let mut publisher = Publisher::start(&directory, &mapping);
     let mut extensions = Extensions::default();
-    assert!(extensions
-        .list("builtin")
-        .unwrap()
-        .iter()
-        .any(|pane| pane.name == "mascot"));
+    assert!(
+        extensions
+            .list("builtin")
+            .unwrap()
+            .iter()
+            .any(|pane| pane.name == "mascot")
+    );
     // SAFETY: This workspace DLL exports the matching Rust signature and was
     // checked for the same egui type by the app's loader above.
     let library =

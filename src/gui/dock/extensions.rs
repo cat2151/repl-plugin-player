@@ -169,14 +169,13 @@ impl Layout {
         with_input: bool,
         previous: Option<Pane>,
     ) -> Option<Pane> {
-        if matches!(name, TRACK_SCALES | SIGNAL_GRAPH | MASCOT | VOICEVOX) {
-            if let Some((tree, tile)) = self
+        if matches!(name, TRACK_SCALES | SIGNAL_GRAPH | MASCOT | VOICEVOX)
+            && let Some((tree, tile)) = self
                 .trees_mut()
                 .find_map(|tree| extension_anchor(tree, name).map(|tile| (tree, tile)))
-            {
-                reveal(tree, tile);
-                return shown(tree, tile);
-            }
+        {
+            reveal(tree, tile);
+            return shown(tree, tile);
         }
         let pane = Pane::ExtensionInstance {
             name: name.into(),
@@ -314,12 +313,11 @@ fn stack_below(tree: &mut Tree<Pane>, anchor: TileId, pane: Pane) {
     let tabs = tiles.insert_tab_tile(vec![child]);
     if let Some(Tile::Container(Container::Linear(column))) =
         parent.and_then(|id| tiles.get_mut(id))
+        && column.dir == LinearDir::Vertical
     {
-        if column.dir == LinearDir::Vertical {
-            let index = column.children.iter().position(|&id| id == above).unwrap();
-            column.children.insert(index + 1, tabs);
-            return;
-        }
+        let index = column.children.iter().position(|&id| id == above).unwrap();
+        column.children.insert(index + 1, tabs);
+        return;
     }
     let column = tiles.insert_vertical_tile(vec![above, tabs]);
     if let Some(Tile::Container(container)) = parent.and_then(|id| tiles.get_mut(id)) {
@@ -331,7 +329,7 @@ fn stack_below(tree: &mut Tree<Pane>, anchor: TileId, pane: Pane) {
 }
 
 /// The tabs container `tile` is a tab of, or `tile` itself.
-fn tabs_of(tiles: &Tiles<Pane>, tile: TileId) -> TileId {
+pub(super) fn tabs_of(tiles: &Tiles<Pane>, tile: TileId) -> TileId {
     tiles
         .parent_of(tile)
         .filter(|&id| matches!(tiles.get(id), Some(Tile::Container(Container::Tabs(_)))))

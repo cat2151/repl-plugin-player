@@ -125,7 +125,9 @@ fn node(tiles: &Tiles<Pane>, id: TileId, inline: bool) -> Option<String> {
             };
             let children: Vec<_> = (linear.children.iter())
                 .filter_map(|&child| {
-                    let value = (linear.shares[child] * 100.0).round() / 100.0;
+                    // Two digits would move a border by up to 5 pixels on a full HD screen.
+                    let value = f64::from(linear.shares[child]);
+                    let value = (value * 10_000.0).round() / 10_000.0;
                     entry(child, format!("{share} = {value}, "))
                 })
                 .collect();

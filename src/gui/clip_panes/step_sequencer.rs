@@ -1,18 +1,30 @@
 //! Step sequencer panes. `repl.stepSequencer` holds each pane's state; the GUI keeps the
 //! pane's track in step with it, turns the pane's keys and mouse into actions run as
 //! `repl.stepSequencer.do`, and draws the grid from the last timeline read.
-use super::super::{pane_inputs::PaneKey, Editor};
+use super::super::{Editor, pane_inputs::PaneKey};
 use crate::extension::STEP_SEQUENCER;
 use ::step_sequencer::pane_model::view;
 use eframe::egui;
-use repl_extension_api::{step_sequencer as api, Frame};
-use serde_json::{json, Value};
+use repl_extension_api::{Frame, step_sequencer as api};
+use serde_json::{Value, json};
 use std::cell::Cell;
-use timeline_view::projection::View;
+use timeline_view::{Snapshot, projection::View};
 
 pub(crate) mod e2e;
 mod keys;
 pub(in crate::gui) use keys::focused;
+
+/// The pane the Breakbeat pane's `drum pattern` button opens. The dock keeps it across
+/// restarts, when the snippet that puts a clip on its track has not run yet.
+const DRUM_PATTERN: &str = "drum-pattern";
+
+/// Whether `track` holds a MIDI clip.
+fn has_clip(timeline: &Snapshot, track: &str) -> bool {
+    (timeline.light["tracks"].as_array().into_iter().flatten())
+        .filter(|t| t["trackId"] == track)
+        .flat_map(|t| t["clips"].as_array().into_iter().flatten())
+        .any(|clip| clip["clipType"] == "midi")
+}
 
 /// What a pane keeps between frames.
 #[derive(Default)]
@@ -51,18 +63,20 @@ pub(in crate::gui) fn keep(key: &PaneKey, kept: &view::Kept) {
 }
 
 impl Editor {
-    /// Shows `track` and `measure` in the pane `key`, as `openExtension` asked.
+    /// Shows `track` and `measure` in the pane `key` with the rows `notes` lists, as
+    /// `openExtension` asked.
     pub(in crate::gui) fn select_step_sequencer(
         &mut self,
         key: PaneKey,
         track: String,
         measure: Option<u32>,
+        notes: Value,
     ) {
         self.clip_panes.saved.remove(&key);
         self.clip_panes
             .selections
             .insert(key.clone(), track.clone());
-        let target = json!({"trackId": track, "measure": measure});
+        let target = json!({"trackId": track, "measure": measure, "notes": notes});
         self.clip_panes.steps.entry(key.clone()).or_default().synced = Some(track);
         self.step_call(&key, "select", &target);
     }
@@ -101,10 +115,10 @@ impl Editor {
         {
             pane.synced = Some(track.clone());
             self.step_call(key, "select", &json!({ "trackId": track }));
-        } else if shown.is_none() {
-            if let Some(track) = tracks.first() {
-                (self.clip_panes.selections).insert(key.clone(), track.track_id.clone());
-            }
+        } else if shown.is_none()
+            && let Some(track) = tracks.first()
+        {
+            (self.clip_panes.selections).insert(key.clone(), track.track_id.clone());
         }
     }
 
@@ -180,7 +194,10 @@ impl Editor {
         let had_gesture = pane.gesture.is_some();
         let gesture = Cell::new(pane.gesture.take());
         let actions = Cell::default();
-        let error = shown.as_ref().and_then(|shown| shown.error.as_deref());
+        let waits = instance(&key) == DRUM_PATTERN
+            && !(self.timeline.as_ref().zip(track.as_deref()))
+                .is_some_and(|(timeline, track)| has_clip(timeline, track));
+        let error = (shown.as_ref().filter(|_| !waits)).and_then(|shown| shown.error.as_deref());
         let error = error.or((self.timeline.is_none()).then_some(self.timeline_error.as_str()));
         let frame = Frame {
             step_sequencer: Some(api::StepSequencerPane {
@@ -194,7 +211,7 @@ impl Editor {
                 last: shown.as_ref().map_or(1, |s| s.last),
                 looping: shown.as_ref().is_some_and(|s| s.looping),
                 solo: shown.as_ref().is_none_or(|s| s.solo),
-                rows: shown.as_ref().map_or(api::RowSet::Chord, |s| s.rows),
+                rows: shown.as_ref().map_or(Some(api::RowSet::Chord), |s| s.rows),
                 zoom: shown.as_ref().map_or(1.0, |s| s.zoom),
                 error: error.filter(|error| !error.is_empty()),
                 focus,

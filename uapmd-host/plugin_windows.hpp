@@ -2,6 +2,7 @@
 
 #include <remidy-gui/remidy-gui.hpp>
 #include <uapmd-app-model/uapmd-app-model.hpp>
+#include <choc/containers/choc_Value.h>
 #include <map>
 #include <limits>
 #include <stdexcept>
@@ -16,10 +17,14 @@ class PluginWindows {
         std::unique_ptr<remidy::gui::ContainerWindow> window;
         bool created{};
         bool shown{};
+        int64_t showSerial{};
         std::string error;
+        std::string title;
     };
     std::map<int32_t, Editor> editors;
     std::string pendingError;
+    bool docked{};
+    int64_t shows{};
 
     static auto* instance(int32_t id) {
         return uapmd_app::AppModel::instance().sequencer().engine()->getPluginInstance(id);
@@ -41,8 +46,8 @@ class PluginWindows {
         if (!plugin->hasUISupport()) throw std::runtime_error(repl_localized("uapmd_host_11"));
         auto& editor = editors[id];
         if (!editor.window) {
-            const auto title = plugin->displayName() + " (" + plugin->formatName() + ")";
-            editor.window = remidy::gui::ContainerWindow::create(title.c_str(), 800, 600, [id] {
+            editor.title = plugin->displayName() + " (" + plugin->formatName() + ")";
+            editor.window = remidy::gui::ContainerWindow::create(editor.title.c_str(), 800, 600, [id] {
                 uapmd_app::AppModel::instance().hidePluginUI(id);
             });
             if (!editor.window || !editor.window->getHandle()) {
@@ -54,7 +59,7 @@ class PluginWindows {
         }
         editor.error.clear();
         editor.shown = false;
-        editor.window->show(true);
+        if (!docked) editor.window->show(true);
         try {
             uapmd_app::AppModel::instance().showPluginUI(id, !editor.created, false,
                 editor.window->getHandle(), [this, id](uint32_t w, uint32_t h) {
@@ -64,6 +69,7 @@ class PluginWindows {
                 throw std::runtime_error(editor.error.empty() ? repl_localized("uapmd_host_13") : editor.error);
             uint32_t width{}, height{};
             if (plugin->getUISize(width, height)) resize(id, width, height);
+            editor.showSerial = ++shows;
         } catch (...) {
             editor.window->show(false);
             throw;
@@ -102,6 +108,29 @@ public:
         });
         // AppModel removes the plug-in/editor first; its parent can now be destroyed.
         model.instanceRemoved.push_back([this](int32_t id) { editors.erase(id); });
+    }
+
+    // From here on the caller alone places containers and makes them visible; showing
+    // one here would flash it as a top-level window before it reaches its pane.
+    void dock() { docked = true; }
+
+    // Editors the user has open, whether or not their containers are visible now.
+    // `showSerial` grows with every showUI, also of an editor that is already open.
+    // Sizes are physical pixels. Handles are decimal strings: JSON numbers lose digits.
+    choc::value::Value shownEditors() const {
+        auto result = choc::value::createEmptyArray();
+        for (const auto& [id, editor] : editors) {
+            if (!editor.shown || !editor.window) continue;
+            const auto bounds = editor.window->getBounds();
+            result.addArrayElement(choc::value::createObject("",
+                "instanceId", id,
+                "title", editor.title,
+                "showSerial", editor.showSerial,
+                "hwnd", std::to_string(reinterpret_cast<uintptr_t>(editor.window->getHandle())),
+                "width", static_cast<int32_t>(bounds.width),
+                "height", static_cast<int32_t>(bounds.height)));
+        }
+        return result;
     }
 
     std::string takeError() {

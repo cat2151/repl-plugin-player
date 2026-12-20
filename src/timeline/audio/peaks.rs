@@ -204,11 +204,7 @@ impl<'a> LiveAnalysis<'a> {
 }
 
 fn finite(value: f32) -> f32 {
-    if value.is_finite() {
-        value
-    } else {
-        0.0
-    }
+    if value.is_finite() { value } else { 0.0 }
 }
 
 fn collect<T>(

@@ -4,9 +4,9 @@
 //! probes, which take the mascot server's address instead of the DLL's statics that other
 //! tests' panes also use.
 use super::mascot_server;
-use crate::execution::{request, Scope};
-use crate::extension::{tests::context, VOICEVOX};
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::execution::{Scope, request};
+use crate::extension::{VOICEVOX, tests::context};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Shape};
 use repl_extension_api::voicevox::Edit;
 use std::net::SocketAddr;
@@ -18,7 +18,7 @@ use voicevox_voices::Voice;
 /// # Safety
 /// `T` must be the signature the DLL exports `symbol` with.
 unsafe fn builtin<T: Copy>(symbol: &[u8]) -> T {
-    crate::extension::probe("builtin", symbol).unwrap()
+    unsafe { crate::extension::probe("builtin", symbol).unwrap() }
 }
 
 /// Holds [`SINGERS`] as the pane's list.

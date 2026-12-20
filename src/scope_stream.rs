@@ -1,7 +1,7 @@
 //! Consume every source sample and publish consecutive complete scope windows.
 use crate::scope::Display;
 use crate::scope_boundary::Boundary;
-use crate::scope_capture::{Sample, GRAPH_OUTPUT, UNPITCHED};
+use crate::scope_capture::{GRAPH_OUTPUT, Sample, UNPITCHED};
 use crate::scope_drift::Drift;
 use crate::scope_trigger;
 

@@ -5,8 +5,8 @@
 //! the tab menu, and is gone after `repl.ui.close` and after its tab's ×.
 //! The test-owned cells are `tests/e2e/dock-script-ui.js`.
 use super::{
-    harness::{Harness, DEFAULT},
     Pane,
+    harness::{DEFAULT, Harness},
 };
 use crate::{
     control::Control,
@@ -72,6 +72,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
             place(harness)
         ));
     }
+    harness.heighten(&Pane::Script(ID.into()))?;
     let (binding, original) = slider(harness)?;
     let result = drag(harness, script, &binding, original);
     let restored = control(harness)?.set(&binding, original);

@@ -106,6 +106,7 @@
         const sampleRate = sequencer.getSampleRate();
         const project = repl.project.loads;
         const {notes, positionSamples, durationSamples} = score(input, measure, sampleRate);
+        cancel();
         place(notes, {trackId, positionSamples, durationSamples, leadFrames, querySpeaker,
             character, style, replace, done() {
                 if (loop) repl.timeline.setLoop(positionSamples, positionSamples + durationSamples);

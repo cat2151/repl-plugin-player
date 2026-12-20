@@ -4,7 +4,7 @@
 use crate::gui::clip_panes::step_sequencer_focus;
 use crate::gui::dock::{
     file,
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton};
 use repl_extension_api::step_sequencer::Gesture;
@@ -173,7 +173,7 @@ fn escape_drops_a_drag_and_sends_nothing() {
     assert_eq!(sent(&mut harness), Vec::<String>::new());
 }
 
-/// S80, S83: `openExtension` with a track and a measure selects them; a track picked in
+/// S80, S83: `openExtension` with a track, a measure and the rows to list selects them; a track picked in
 /// the GUI is sent to `repl.stepSequencer` once.
 #[test]
 fn the_opened_track_and_measure_and_a_picked_track_reach_the_script() {
@@ -184,11 +184,13 @@ fn the_opened_track_and_measure_and_a_picked_track_reach_the_script() {
         crate::script_ui::dispatch("ui.openExtension", &request)
     };
     assert!(open(serde_json::json!({"trackId": "t2", "measure": 0})).is_err());
-    open(serde_json::json!({"trackId": "t2", "measure": 3})).unwrap();
+    open(serde_json::json!({"trackId": "t2", "measure": 3, "notes": [[36, "kick"]]})).unwrap();
     harness.settle(DEFAULT);
     assert_eq!(
         sent(&mut harness),
-        ["repl.stepSequencer.select(\"steps\", {\"measure\":3,\"trackId\":\"t2\"})"]
+        [
+            "repl.stepSequencer.select(\"steps\", {\"measure\":3,\"notes\":[[36,\"kick\"]],\"trackId\":\"t2\"})"
+        ]
     );
     assert_eq!(harness.editor.clip_panes.track(&key()), Some("t2"));
     crate::script_ui::enable(false);
@@ -205,8 +207,8 @@ fn the_opened_track_and_measure_and_a_picked_track_reach_the_script() {
 /// inputs, takes them back when they are loaded, and a cancelled layout preview restores them.
 #[test]
 fn the_measure_rows_and_zoom_are_kept_with_the_track() {
-    use crate::gui::pane_inputs::{write_layout, Inputs, Place};
-    use ::step_sequencer::pane_model::view::{keep, kept, Kept};
+    use crate::gui::pane_inputs::{Inputs, Place, write_layout};
+    use ::step_sequencer::pane_model::view::{Kept, keep, kept};
     let mut harness = harness();
     let saved = |measure| Kept::new(measure, "scale".into(), 1.5).unwrap();
     let place = Place {
@@ -233,6 +235,35 @@ fn the_measure_rows_and_zoom_are_kept_with_the_track() {
     assert_eq!(kept("steps").map(|k| k.measure), Some(4));
     harness.editor.restore_input_selections(before);
     assert_eq!(kept("steps"), Some(saved(3)));
+}
+
+/// Until its track has a MIDI clip, the pane of the `drum pattern` button, which the dock
+/// keeps across restarts, is drawn without the error any other pane shows there.
+#[test]
+fn the_drum_pattern_pane_waits_for_its_clip_without_an_error() {
+    let errors = |instance: &str, clips: serde_json::Value| {
+        let enabled = [NAME.to_owned()];
+        let mut harness = Harness::with_extensions(&enabled);
+        let layout = LAYOUT.replace("\"steps\"", &format!("\"{instance}\""));
+        harness.editor.layout = file::read(&layout, &enabled).unwrap();
+        let pane = (NAME.to_owned(), Some(instance.to_owned()));
+        (harness.editor.clip_panes.selections).insert(pane, "t1".into());
+        let timeline = serde_json::json!({"state": {"tempo": 120.0}, "sampleRate": 48000,
+            "view": {"tempos": [], "signatures": [], "tracks": []},
+            "tracks": [{"trackIndex": 0, "trackId": "t1", "nodes": [], "graph": [],
+                "clips": clips}]});
+        harness.editor.timeline = Some(timeline.into());
+        harness.settle(DEFAULT);
+        harness.text_rects("Measure 1 is outside the clip").len()
+    };
+    let none = serde_json::json!([]);
+    // Half a measure, which is no measure to show.
+    let short = serde_json::json!([{"clipId": "c1", "clipType": "midi", "positionSamples": 0,
+        "durationSamples": 48000, "sourceOffsetSamples": 0, "tempo": 120.0,
+        "tickResolution": 480, "midi": {"events": []}}]);
+    assert_eq!(errors("drum-pattern", none.clone()), 0);
+    assert_eq!(errors("drum-pattern", short), 1);
+    assert_eq!(errors("other", none), 1);
 }
 
 /// `?`, with the Shift that types it, and `F1` open the step sequencer's page of keys while

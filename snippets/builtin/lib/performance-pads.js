@@ -1,23 +1,11 @@
+// A grid of instrument and drum pads beside an XY pad. The first pad plays at once, and the
+// others join one by one while it plays. A pad that can't be made stays dark. Loading only
+// defines functions.
 (() => {
     const sequencer = uapmd.sequencer;
-    const patch = include('builtin/lib/patch.js');
-    const plugins = include('builtin/lib/plugins.js');
-
-    function waitFor(ready) {
-        const deadline = Date.now() + 10000;
-        while (!ready()) {
-            if (Date.now() >= deadline) throw new Error('Performance pad track change timed out');
-            repl.processEvents();
-        }
-    }
-
-    function mutation(job) {
-        let result;
-        waitFor(() => (result = uapmd.mutations.getJob(job.jobId)).state !== 'pending');
-        uapmd.mutations.clearJob(job.jobId);
-        if (result.state === 'failed') throw new Error(result.error);
-        return result.result;
-    }
+    const maker = include('builtin/lib/performance-pads-maker.js');
+    const player = include('builtin/lib/performance-pads-player.js');
+    const transport = include('builtin/lib/transport.js');
 
     function regions({width, height, xy, colors}) {
         const gap = Math.min(width, height) / 64;
@@ -31,171 +19,147 @@
                 rect:[left + (i % 4) * (side + gap), top + Math.floor(i / 4) * (side + gap), side, side]}))];
     }
 
-    function instruments(capacity) {
-        const key = p => p.format + '\n' + p.pluginId;
-        const installed = new Set(Array.from({length:uapmd.catalog.getCount()}, (_, i) => key(uapmd.catalog.getPluginAt(i))));
-        const groups = repl.catalogInstruments().filter(entry => installed.has(key(entry))).map(({patches, ...entry}) => {
-            const candidates = [...new Set(patches)].map(name => ({...entry, patch:name}));
-            return {candidates, remaining:[...candidates]};
-        });
-        if (!groups.length || groups.length > capacity)
-            throw new Error(`Found ${groups.length} catalog instruments for ${capacity} pads`);
-        return groups;
+    // The files of sfz players are told apart by their folders, and often all named main.sfz.
+    const inFolders = /\.(sfz|ariax)$/i;
+    // Any other ending may belong to the name: Dexed has a CHOR.PIANO. A letter may follow,
+    // as in .h2p:z.
+    const extension = /\.(fxp|sfz|ariax|json|vstpreset|clap-preset|floe-preset|h2p|synthpatch|vvp|sxsnp|niner)(:\w)?$/i;
+
+    // What names a pad, from its plugin down to its patch.
+    function names({plugin, patch}) {
+        const parts = patch.split(/[\\/]/);
+        const file = parts.pop();
+        const folders = inFolders.test(file) ? parts : [];
+        if (folders.length && /^main\.sfz$/i.test(file)) return [plugin, ...folders];
+        return [plugin, ...folders, file.replace(extension, '')];
     }
 
-    function reroll(pad) {
-        const candidates = pad.candidates.filter(entry => entry.patch !== pad.patch);
-        if (!candidates.length) return false;
-        try {
-            const chosen = patch.randomFrom(candidates, pad.trackIndex, pad.plugin, {load: entry => {
-                plugins.loadPatch(pad.instance, false, entry, entry.patch);
-            }});
-            pad.patch = chosen.patch;
-            return true;
-        } catch (error) {
-            console.log(error.message);
-            return false;
-        }
-    }
-
-    function play({xy, pads, instrumentCount, instrumentNote, chordNotes, select}) {
-        let held;
-        let cc;
-        let lastPad;
-        let chordMode = false;
-        function release() {
-            if (!held) return;
-            for (const note of held.notes) sequencer.sendNoteOff(held.instance, note);
-            held = undefined;
-        }
-        function noteOn(instance, notes, instrumentPad) {
-            held = {instance, notes, instrumentPad};
-            for (const note of notes) sequencer.sendNoteOn(instance, note);
-        }
-        function playInstrument(pad) {
-            noteOn(pad.instance, chordMode ? chordNotes : [instrumentNote], pad);
-        }
-        function pointer({kind, region, x, y}) {
-            if (kind === 'wheel') {
-                if (region < 1 || region > instrumentCount) return;
-                chordMode = !chordMode;
-                const pad = held?.instrumentPad;
-                if (pad) {
-                    release();
-                    playInstrument(pad);
-                }
-                return;
-            }
-            if (kind === 'secondary') {
-                const pad = region === 0 ? lastPad : pads[region - 1];
-                if (!pad?.candidates || pad.candidates.length < 2) return;
-                if (held?.instance === pad.instance) release();
-                if (reroll(pad) && pad === lastPad) select(pad);
-                return;
-            }
-            if (kind === 'up') { release(); return; }
-            if (region !== 0) {
-                if (kind === 'down') {
-                    release();
-                    lastPad = pads[region - 1];
-                    if (region <= instrumentCount) playInstrument(lastPad);
-                    else noteOn(lastPad.instance, [lastPad.note]);
-                    select(lastPad);
-                }
-                return;
-            }
-            if (!lastPad) return;
-            const {instance} = lastPad;
-            const noteIndex = Math.min(Math.floor(x * xy.notes.length), xy.notes.length - 1);
-            const note = xy.notes[noteIndex];
-            const value = Math.round((1 - y) * 127);
-            const changed = kind === 'down' || held?.notes[0] !== note;
-            if (changed) release();
-            if (kind === 'down' || cc !== value) {
-                repl.midi.controlChange(instance, xy.controller, value);
-                cc = value;
-            }
-            if (changed) noteOn(instance, [note]);
-        }
-        return {pointer, release};
-    }
-
+    // `first` is {format, plugin} of the first pad's instrument, and optionally its `patch`.
+    // `last` lists the pluginIds slow to make: their pads come after all others.
+    // `perPlugin`, `keyboard` and `phrase` are those of performance-pads-player.js.
     function open(options) {
-        const {id, width, height, xy, drums, colors, instrumentNote, instrumentChord} = options;
+        const {id, width, height, xy, drums, colors, first, last, perPlugin, keyboard, phrase, instrumentNote, instrumentChord} = options;
         const progression = cmrt_chord.note_progression(instrumentChord);
         if (progression.length !== 1) throw new Error('Expected one instrument chord: ' + instrumentChord);
         const [chordNotes] = progression;
         const drumNotes = [...drums.notes, drums.percussion[Math.floor(Math.random() * drums.percussion.length)]];
         if (colors.length !== 16 || drumNotes.length >= colors.length || drumNotes.some(note => !Number.isInteger(note)))
             throw new Error('Expected 16 pad colors and valid drum note mappings');
-        const capacity = colors.length - drumNotes.length;
-        const groups = instruments(capacity);
-        globalThis.performancePadSession?.();
+        const instrumentCount = colors.length - drumNotes.length;
         const trackIds = [];
+        const instruments = maker.instruments(instrumentCount, {first, last}, trackIds);
+        // The tracks of the pads this run replaces. Removing them takes longer than making the
+        // first pad, so they go once that one plays.
+        const replaced = globalThis.performancePadSession?.retire() ?? [];
+
         const scope = repl.scope.target();
-        let player;
-        let gainEnabled = false;
-        let instances;
+        const pads = [];
+        const instances = [];
+        let gainEnabled = true;
+        // The pads still to make, the kit's as one; unknown until the first one plays.
+        let waiting;
+        let making;
+        let joining;
+        let pressed;
+        const playing = player.play({xy, pads, instrumentCount, instrumentNote, chordNotes, perPlugin, keyboard, phrase,
+            select:pad => repl.ui.surface.setTitle(id, names(pad).join(' / '), pad.instance),
+            sounded:pad => show(pads.indexOf(pad), [{pulse:true}]),
+            loaded:pad => show(pads.indexOf(pad), [{label:names(pad)}])});
         function setGain(enabled) {
             repl.audio.setPadAutoGain(enabled ? instances : []);
             gainEnabled = enabled;
         }
-        function addTrack() {
-            const {trackId} = mutation(sequencer.addTrack());
-            trackIds.push(trackId);
-            const index = sequencer.getTrackInfos().findIndex(t => t.trackId === trackId);
-            if (index < 0) throw new Error('Performance pad track was not added');
-            sequencer.setTrackFreezePolicy(trackId, 'off');
-            return index;
+        // Gives the region of pad i, and of those after it, the next of `looks`.
+        function show(i, looks) {
+            repl.ui.surface.update(id, Object.fromEntries(looks.map((look, n) => [i + n + 1, look])));
         }
-        const owned = () => sequencer.getTrackInfos().filter(t => trackIds.includes(t.trackId));
-        function close() {
+        // Begins to make the next pad, which is pad i, or the kit's pads from i on.
+        function makeNext() {
+            const i = waiting.shift();
+            making = i !== undefined && {i, ...(i < instrumentCount ? instruments.making(i)
+                : maker.makingDrums(drums, drumNotes, trackIds))};
+        }
+        // The pads made, from pad i on, play from the next audio block on: a Note On in the
+        // block that takes a patch is lost. The pads after the first were bypassed, and the
+        // next block to end may have begun so.
+        function join(i, made) {
+            if (!made.length) return;
+            instances.push(made[0].instance);
+            if (gainEnabled) setGain(true);
+            joining = {i, made, blocks:transport.blocks(), waits:i === 0 ? 1 : 2};
+        }
+        // One step of filling the grid; the surface is polled and drawn between two steps.
+        function fill() {
+            // Making a pad may drop the audio block it meets: let a note start first.
+            if (pressed === transport.blocks()) return;
+            if (joining) {
+                const blocks = transport.blocks();
+                if (blocks === joining.blocks) return;
+                joining.blocks = blocks;
+                if (--joining.waits > 0) return;
+                const {i, made} = joining;
+                joining = undefined;
+                made.forEach((pad, n) => pads[i + n] = pad);
+                show(i, made.map(pad => ({enabled:true, label:names(pad), image:pad.image})));
+            } else if (replaced.length) maker.removeTrack(replaced.pop());
+            else if (!waiting) {
+                const {soon, late} = instruments.others();
+                waiting = [...soon, instrumentCount, ...late];
+                makeNext();
+            } else if (making) {
+                const made = making.step();
+                if (!made) return;
+                join(making.i, made);
+                // Its files are read while the made one joins.
+                makeNext();
+            }
+        }
+        // Opens the plugin of the pad played last, or of the first one. Some plugins have no UI
+        // to show, and the pads must outlive that.
+        function showUI() {
+            const pad = playing.lastPad() ?? pads[0];
+            if (!pad) return;
+            try { uapmd.instance(pad.instance).showUI(); }
+            catch (error) { console.log(pad.plugin + ': ' + error.message); }
+        }
+        // Ends the session but for its tracks, which the caller takes over.
+        function retire() {
             repl.tasks.cancel(id);
             repl.app.onExit(id, null);
             if (globalThis.performancePadSession === close) delete globalThis.performancePadSession;
             repl.ui.close(id);
             if (gainEnabled) setGain(false);
-            player?.release();
-            const nodes = owned().flatMap(t => t.nodes).filter(n => n.instanceId >= 0);
-            if (nodes.some(n => n.instanceId === repl.scope.target())) {
-                const ids = sequencer.getInstanceIds();
-                repl.scope.setTarget(scope < 0 || ids.includes(scope) ? scope : -1);
-            }
-            for (const node of nodes) uapmd.instance(node.instanceId).dispose();
-            waitFor(() => owned().every(t => t.nodes.every(n => n.instanceId < 0)));
-            for (const track of owned().reverse()) mutation(sequencer.removeTrack(track.trackId));
+            playing.end();
+            if (making) making.release();
+            if (maker.instancesOn(trackIds).includes(repl.scope.target()))
+                repl.scope.setTarget(scope < 0 || sequencer.getInstanceIds().includes(scope) ? scope : -1);
+            return [...replaced.splice(0), ...trackIds.splice(0)];
         }
-        repl.ui.surface.show({id, width, height, regions:regions(options),
-            header:{checkbox:'auto gain', checked:true, padGainMeter:true}});
+        function close() {
+            for (const trackId of retire().reverse()) maker.removeTrack(trackId);
+        }
+        close.retire = retire;
+
         globalThis.performancePadSession = close;
         try {
-            const drumInstance = patch.use({...drums, track:addTrack()}).instanceId;
-            const pads = [];
-            for (let i = 0; i < capacity; ++i) {
-                const available = groups.filter(group => group.remaining.length > 0);
-                const group = groups[i] ?? available[Math.floor(Math.random() * available.length)];
-                if (!group) throw new Error('Not enough playable catalog patches for the pads');
-                const chosen = patch.randomFrom(group.remaining, addTrack(), group.candidates[0]?.plugin || 'instrument');
-                pads.push({...chosen, candidates:group.candidates, instance:chosen.instanceId});
-            }
-            pads.push(...drumNotes.map(note => ({...drums, instance:drumInstance, note})));
-            instances = [...new Set(pads.map(pad => pad.instance))];
-            player = play({xy, pads, instrumentCount:capacity, instrumentNote, chordNotes, select:({plugin, patch, instance}) => {
-                const parts = patch.split(/[\\/]/);
-                const file = parts.pop();
-                const name = /^main\.sfz$/i.test(file) && parts.length
-                    ? parts.pop() : file.replace(/\.(fxp|sfz|json|vstpreset|clap-preset)$/i, '');
-                repl.ui.surface.setTitle(id, plugin + ' / ' + name, instance);
-            }});
-            setGain(true);
+            repl.ui.surface.show({id, width, height, regions:regions(options),
+                header:{checkbox:'auto gain', checked:true, padGainMeter:true, button:'show UI'}});
+            show(0, colors.map(() => ({enabled:false})));
             uapmd.audio.setEngineEnabled(true);
+            join(0, instruments.makeFirst());
             repl.app.onExit(id, close);
             repl.tasks.every(id, 10, () => {
                 try {
                     const frame = repl.ui.surface.poll(id);
                     if (!frame.open) { close(); return; }
                     if (frame.checked !== gainEnabled) setGain(frame.checked);
-                    for (const event of frame.events) player.pointer(event);
+                    for (const event of frame.events) {
+                        if (event.kind === 'button') { showUI(); continue; }
+                        playing.input(event);
+                        if (event.kind === 'down' || event.kind === 'keydown') pressed = transport.blocks();
+                    }
+                    playing.step();
+                    fill();
                 } catch (error) {
                     if (globalThis.performancePadSession === close) close();
                     throw error;

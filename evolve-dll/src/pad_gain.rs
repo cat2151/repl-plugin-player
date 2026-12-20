@@ -9,35 +9,53 @@ use std::{
     cell::RefCell,
     ffi::c_void,
     sync::{
-        atomic::{AtomicI32, AtomicU64, Ordering::SeqCst},
+        atomic::{AtomicU32, AtomicU64, Ordering::SeqCst},
         Mutex,
     },
 };
 
 const MAX_INSTANCES: usize = 16;
-const UPDATING: u64 = 1;
-const ENABLED: u64 = 2;
 const MASTER: i32 = -2;
 const GLIDE_SECONDS: f64 = 0.05;
 
 struct Slot {
-    instance: AtomicI32,
+    /// The instance and its revision in one word (see [`key`]); 0 is a free slot. The audio
+    /// thread never sees an instance with another one's revision.
+    key: AtomicU64,
     state: Mutex<Option<Instance>>,
     meter: Meter,
 }
 
 static SLOTS: [Slot; MAX_INSTANCES] = [const {
     Slot {
-        instance: AtomicI32::new(-1),
+        key: AtomicU64::new(0),
         state: Mutex::new(None),
         meter: Meter::new(),
     }
 }; MAX_INSTANCES];
-// The control thread publishes the complete set between odd and even revisions.
-static REVISION: AtomicU64 = AtomicU64::new(0);
+/// The last revision given out. Only the control thread counts it up.
+static REVISION: AtomicU32 = AtomicU32::new(0);
+/// The master limiter's revision; 0 is off.
+static MASTER_REVISION: AtomicU32 = AtomicU32::new(0);
 static MASTER_METER: Meter = Meter::new();
 
-// Publish a block's applied gain and its session together so a reader cannot
+fn key(revision: u32, instance: i32) -> u64 {
+    (u64::from(revision) << 32) | u64::from(instance as u32)
+}
+
+fn revision_of(key: u64) -> u32 {
+    (key >> 32) as u32
+}
+
+/// The slot of an instance and the key it has now.
+fn find(instance: i32) -> Option<(&'static Slot, u64)> {
+    SLOTS.iter().find_map(|slot| {
+        let key = slot.key.load(SeqCst);
+        (key != 0 && key as u32 == instance as u32).then_some((slot, key))
+    })
+}
+
+// Publish a block's applied gain and its revision together so a reader cannot
 // mistake an in-flight block from the previous session for a current one.
 struct Meter(AtomicU64);
 
@@ -46,14 +64,14 @@ impl Meter {
         Self(AtomicU64::new(0))
     }
 
-    fn publish(&self, revision: u64, gain: f32) {
-        let bits = (revision << 32) | u64::from(gain.to_bits());
+    fn publish(&self, revision: u32, gain: f32) {
+        let bits = (u64::from(revision) << 32) | u64::from(gain.to_bits());
         self.0.store(bits, std::sync::atomic::Ordering::Relaxed);
     }
 
-    fn read(&self, revision: u64) -> f32 {
+    fn read(&self, revision: u32) -> f32 {
         let bits = self.0.load(std::sync::atomic::Ordering::Relaxed);
-        if (bits >> 32) as u32 == revision as u32 {
+        if revision != 0 && revision_of(bits) == revision {
             f32::from_bits(bits as u32)
         } else {
             f32::NAN
@@ -64,27 +82,21 @@ impl Meter {
 // Called on the control thread. NaN means no sample for this session.
 #[no_mangle]
 pub extern "C" fn repl_pad_gain_read(instance: i32) -> f32 {
-    let revision = REVISION.load(SeqCst);
-    if revision & (UPDATING | ENABLED) != ENABLED {
-        return f32::NAN;
-    }
     if instance == MASTER {
-        MASTER_METER.read(revision)
+        MASTER_METER.read(MASTER_REVISION.load(SeqCst))
     } else if instance >= 0 {
-        SLOTS
-            .iter()
-            .find(|slot| slot.instance.load(SeqCst) == instance)
-            .map_or(f32::NAN, |slot| slot.meter.read(revision))
+        find(instance).map_or(f32::NAN, |(slot, key)| slot.meter.read(revision_of(key)))
     } else {
         f32::NAN
     }
 }
 
 thread_local! {
-    static LIMITER: RefCell<Option<(u64, f64, Level)>> = const { RefCell::new(None) };
+    static LIMITER: RefCell<Option<(u32, f64, Level)>> = const { RefCell::new(None) };
 }
 
-// Called only by the control thread. An empty list disables the session.
+/// Called only by the control thread. An instance that stays in the list keeps its gain, so
+/// that the pads already playing don't jump when another joins. An empty list turns it off.
 #[no_mangle]
 pub unsafe extern "C" fn repl_pad_gain_set(ids: *const i32, count: usize) -> bool {
     if count > MAX_INSTANCES || (count != 0 && ids.is_null()) {
@@ -102,25 +114,43 @@ pub unsafe extern "C" fn repl_pad_gain_set(ids: *const i32, count: usize) -> boo
     {
         return false;
     }
-    let next = (REVISION.load(SeqCst) & !3).wrapping_add(4);
-    REVISION.store(next | UPDATING, SeqCst);
-    for (i, slot) in SLOTS.iter().enumerate() {
-        slot.instance
-            .store(ids.get(i).copied().unwrap_or(-1), SeqCst);
+    let next = || {
+        let revision = REVISION.load(SeqCst).checked_add(1).unwrap_or(1);
+        REVISION.store(revision, SeqCst);
+        revision
+    };
+    // The limiter covers every block that has a raised instance.
+    if !ids.is_empty() && MASTER_REVISION.load(SeqCst) == 0 {
+        MASTER_REVISION.store(next(), SeqCst);
     }
-    REVISION.store(next | if ids.is_empty() { 0 } else { ENABLED }, SeqCst);
+    for slot in &SLOTS {
+        let key = slot.key.load(SeqCst);
+        if key != 0 && !ids.contains(&(key as u32 as i32)) {
+            slot.key.store(0, SeqCst);
+        }
+    }
+    for &id in ids {
+        if find(id).is_none() {
+            if let Some(free) = SLOTS.iter().find(|slot| slot.key.load(SeqCst) == 0) {
+                free.key.store(key(next(), id), SeqCst);
+            }
+        }
+    }
+    if ids.is_empty() {
+        MASTER_REVISION.store(0, SeqCst);
+    }
     true
 }
 
 struct Instance {
-    revision: u64,
+    revision: u32,
     rate: f64,
     measurement: Measurement,
     gain: f64,
 }
 
 impl Instance {
-    fn new(revision: u64, rate: f64) -> Self {
+    fn new(revision: u32, rate: f64) -> Self {
         Self {
             revision,
             rate,
@@ -183,9 +213,10 @@ fn limit<T: Sample>(level: &mut Level, channels: &mut [&mut [T]], frames: usize)
 struct Block<'a> {
     frames: usize,
     rate: f64,
-    revision: u64,
+    revision: u32,
     events: &'a [u32],
-    slot: Option<&'a Slot>,
+    /// The instance's slot and key; none for the master.
+    slot: Option<(&'a Slot, u64)>,
 }
 
 impl Block<'_> {
@@ -203,12 +234,12 @@ impl Block<'_> {
             return;
         }
         let channels = &mut channels[..used];
-        if let Some(slot) = self.slot {
+        if let Some((slot, key)) = self.slot {
             // A track can change workers. Keep its state with the slot and never wait.
             let Ok(mut state) = slot.state.try_lock() else {
                 return;
             };
-            if REVISION.load(SeqCst) != self.revision {
+            if slot.key.load(SeqCst) != key {
                 return;
             }
             if state
@@ -251,25 +282,20 @@ pub unsafe extern "C" fn repl_pad_gain_process(
     events: *const u32,
     words: usize,
 ) {
-    let revision = REVISION.load(SeqCst);
-    if revision & (UPDATING | ENABLED) != ENABLED
-        || frames == 0
-        || !(1..=MAX_CHANNELS).contains(&count)
-        || !rate.is_finite()
-        || rate <= 0.0
-    {
+    if frames == 0 || !(1..=MAX_CHANNELS).contains(&count) || !rate.is_finite() || rate <= 0.0 {
         return;
     }
-    let slot = if instance == MASTER {
-        None
+    let (slot, revision) = if instance == MASTER {
+        let revision = MASTER_REVISION.load(SeqCst);
+        if revision == 0 {
+            return;
+        }
+        (None, revision)
     } else if instance >= 0 {
-        let Some(slot) = SLOTS
-            .iter()
-            .find(|slot| slot.instance.load(SeqCst) == instance)
-        else {
+        let Some((slot, key)) = find(instance) else {
             return;
         };
-        Some(slot)
+        (Some((slot, key)), revision_of(key))
     } else {
         return;
     };

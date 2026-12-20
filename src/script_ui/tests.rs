@@ -10,9 +10,11 @@ fn window() -> Value {
 #[test]
 fn callbacks_only_register_valid_definitions_and_same_id_updates() {
     enable(false);
-    assert!(dispatch("ui.show", &json!({"definition":window()}))
-        .unwrap_err()
-        .contains("GUI"));
+    assert!(
+        dispatch("ui.show", &json!({"definition":window()}))
+            .unwrap_err()
+            .contains("GUI")
+    );
     enable(true);
     dispatch("ui.show", &json!({"definition":window()})).unwrap();
     let mut update = window();
@@ -138,13 +140,14 @@ fn egui_input_writes_only_bound_parameter_and_readonly_never_writes() {
         );
     }
     assert!(!fake.writes.is_empty());
-    assert!(fake
-        .writes
-        .iter()
-        .all(|(instance, parameter, value)| *instance == 7
-            && *parameter == 3
-            && value.is_finite()
-            && (0.0..=1.0).contains(value)));
+    assert!(
+        fake.writes
+            .iter()
+            .all(|(instance, parameter, value)| *instance == 7
+                && *parameter == 3
+                && value.is_finite()
+                && (0.0..=1.0).contains(value))
+    );
     fake.readonly = true;
     let count = fake.writes.len();
     assert!(regression::frame(&ctx, &mut renderer, &mut fake, vec![]).is_none());

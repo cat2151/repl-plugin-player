@@ -120,8 +120,9 @@ impl Harmony {
 pub struct Layout {
     pub rows: Vec<u8>,
     pub columns: Vec<PitchClasses>,
-    /// The key's tonic: each octave of rows is divided below this pitch class.
-    pub tonic: u8,
+    /// The key's tonic: each octave of rows is divided below this pitch class. `None` for
+    /// listed rows, which are sounds rather than a scale.
+    pub tonic: Option<u8>,
 }
 
 impl Layout {
@@ -152,6 +153,19 @@ pub fn layout(measure: &Measure, notes: &[Note], harmony: &Harmony, set: Set) ->
             .filter(|&p| offered.contains(p) || placed.contains(&p))
             .collect(),
         columns,
-        tonic: harmony.key.tonic % 12,
+        tonic: Some(harmony.key.tonic % 12),
+    }
+}
+
+/// The `listed` pitches and every pitch `notes` hold, in any measure, so paging keeps the
+/// rows. No cell is outside a harmony.
+pub fn listed(measure: &Measure, notes: &[Note], listed: impl Fn(u8) -> bool) -> Layout {
+    Layout {
+        rows: (0..=127)
+            .rev()
+            .filter(|&p| listed(p) || notes.iter().any(|n| n.pitch == p))
+            .collect(),
+        columns: vec![PitchClasses::ALL; measure.len()],
+        tonic: None,
     }
 }

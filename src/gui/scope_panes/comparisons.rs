@@ -6,9 +6,9 @@ use crate::{
 };
 use eframe::egui;
 use repl_extension_api::{
+    Frame,
     audio::{AudioComparison, Direction, Endpoint, Source},
     signal_graph::{Graph, Node, Track},
-    Frame,
 };
 use std::{
     cell::Cell,

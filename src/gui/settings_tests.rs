@@ -2,7 +2,7 @@
 //! the code pane with the script editor, and the overlay last.
 use super::*;
 use crate::script_editor::ScriptEditor;
-use egui::{epaint::Shape, Event, Modifiers, Pos2, Rect};
+use egui::{Event, Modifiers, Pos2, Rect, epaint::Shape};
 
 const SCREEN: egui::Vec2 = egui::vec2(1250.0, 800.0);
 
@@ -182,9 +182,11 @@ fn close_button_closes() {
 fn input_has_focus_and_enter_saves() {
     let mut harness = Harness::new();
     harness.settle(ctrl_comma());
-    assert!(harness
-        .ctx
-        .memory(|memory| memory.has_focus(egui::Id::unique(INPUT))));
+    assert!(
+        harness
+            .ctx
+            .memory(|memory| memory.has_focus(egui::Id::unique(INPUT)))
+    );
     harness.settle(vec![
         Event::Text("relative.exe".into()),
         key(Key::Enter, Modifiers::NONE),
@@ -217,9 +219,11 @@ fn panes_of_the_builtin_dll_are_listed() {
     harness.settle(ctrl_comma());
     assert!(harness.text_rect("builtin/keyboard").is_some());
     assert!(harness.text_rect("Oscilloscope").is_some());
-    assert!(harness
-        .text_rect(crate::i18n::t("settings_extensions_restart"))
-        .is_none());
+    assert!(
+        harness
+            .text_rect(crate::i18n::t("settings_extensions_restart"))
+            .is_none()
+    );
 }
 
 #[test]

@@ -3,7 +3,7 @@
 //! An edit of the source is applied. While it does not read, nothing is written, so the
 //! user's text stays until it is fixed.
 use super::collapse::saved;
-use super::{file, Layout, Pane};
+use super::{Layout, Pane, file};
 use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -158,7 +158,10 @@ impl LayoutFile {
         let read = read.and_then(resolve);
         self.text = Some(text);
         match read {
-            Ok(read) => {
+            Ok(mut read) => {
+                if !self.auto {
+                    read.surfaces = layout.surfaces.clone();
+                }
                 apply(layout, read);
                 self.error.clear();
                 true
@@ -188,26 +191,26 @@ fn in_config(text: &str, extensions: &[String]) -> Result<Layout, String> {
             return Err(crate::i18n::render(
                 "layout_key",
                 &[("key", "layout".into())],
-            ))
+            ));
         }
     };
     layout.main = crate::config::parse(text).0.window;
     Ok(layout)
 }
 
-/// Takes the read layout; script windows keep being floating or docked.
+/// Takes the read layout; transient panes keep being floating or docked.
 pub(super) fn apply(layout: &mut Layout, read: Layout) {
     let old = std::mem::replace(layout, read);
     for float in old.floating {
-        if float.panes().iter().all(Pane::is_script) {
+        if float.panes().iter().all(Pane::is_transient) {
             layout.floating.push(float);
         }
     }
     for (_, tile) in old.tree.tiles.iter() {
-        if let egui_tiles::Tile::Pane(pane) = tile {
-            if pane.is_script() {
-                layout.dock(pane.clone());
-            }
+        if let egui_tiles::Tile::Pane(pane) = tile
+            && pane.is_transient()
+        {
+            layout.dock(pane.clone());
         }
     }
 }

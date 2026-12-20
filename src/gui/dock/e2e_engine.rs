@@ -1,6 +1,6 @@
 //! E2E steps that drive the engine borrowed by a [`Harness`]: reach it, call a function cell
 //! on it, and let it run while frames are drawn.
-use super::harness::{Harness, DEFAULT};
+use super::harness::{DEFAULT, Harness};
 use crate::{control::Control, e2e_script::Script};
 use serde_json::Value;
 use std::time::{Duration, Instant};

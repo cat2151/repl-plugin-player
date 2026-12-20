@@ -10,7 +10,7 @@
 //! looks cells up by title; a cell called with arguments is a function
 //! expression that receives them as one JSON object.
 use crate::control::Control;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 pub struct Script {
@@ -157,10 +157,10 @@ impl Script {
                     Value::String(error)
                 }
                 (Ok(value), true) => {
-                    return Err(format!("E2E cell '{}' did not fail: {value}", cell.title))
+                    return Err(format!("E2E cell '{}' did not fail: {value}", cell.title));
                 }
                 (Err(error), false) => {
-                    return Err(format!("E2E cell '{}' failed: {error}", cell.title))
+                    return Err(format!("E2E cell '{}' failed: {error}", cell.title));
                 }
             };
             app.log.event(

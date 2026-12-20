@@ -42,6 +42,22 @@ fn fractional_sample_clock_has_no_block_drift() {
 }
 
 #[test]
+fn steps_count_the_onsets_since_the_last_reset() {
+    let clock = Clock::default();
+    let render = |frames| unsafe {
+        clock.render(0, frames, 1000.0, |_, _, _, _| {});
+        clock.steps()
+    };
+    assert_eq!(clock.publish(&plan(&[&[60], &[60]], 0.5, 1.0)), 0);
+    assert_eq!(clock.steps(), 0);
+    assert_eq!([render(1), render(499), render(1)], [1, 1, 2]);
+    assert_eq!(clock.publish(&plan(&[&[64]], 0.5, 0.5)), 0);
+    assert_eq!([render(499), render(1000)], [2, 4]);
+    unsafe { clock.reset() };
+    assert_eq!(render(1000), 0);
+}
+
+#[test]
 fn full_gate_ties_common_notes_and_changes_other_notes_at_the_same_sample() {
     let clock = Clock::default();
     assert_eq!(clock.publish(&plan(&[&[60, 64], &[60, 67]], 0.5, 1.0)), 0);
@@ -62,6 +78,23 @@ fn full_gate_ties_common_notes_and_changes_other_notes_at_the_same_sample() {
             (1000, 64, true)
         ]
     );
+}
+
+#[test]
+fn rests_end_tied_notes_and_keep_time() {
+    let clock = Clock::default();
+    assert_eq!(clock.publish(&plan(&[&[], &[60], &[60], &[]], 0.5, 1.0)), 0);
+    let mut events = Vec::new();
+    unsafe {
+        clock.render(0, 3000, 1000.0, |at, pitch, on, _| {
+            events.push((at, pitch, on))
+        });
+    }
+    assert_eq!(
+        events,
+        [(500, 60, true), (1500, 60, false), (2500, 60, true)]
+    );
+    assert_eq!(unsafe { clock.held() }.count, 1);
 }
 
 #[test]

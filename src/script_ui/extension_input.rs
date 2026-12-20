@@ -1,5 +1,5 @@
 //! The input a script gives a pane it opens (`openExtension`, `replaceLayout`), by view.
-use super::{identifier, render, string, t, ExtensionInput};
+use super::{ExtensionInput, identifier, render, string, t};
 use crate::graph_scopes::Input as ScopeInput;
 use repl_extension_api::audio::{Direction, Endpoint};
 use serde_json::Value;
@@ -26,6 +26,7 @@ pub(super) fn extension_input(view: &str, input: &Value) -> Result<Option<Extens
                         as u32,
                 ),
             },
+            notes: input["notes"].clone(),
         })),
         view if crate::extension::EFFECT_COMPARISONS.contains(&view) => {
             Ok(Some(ExtensionInput::Comparison([

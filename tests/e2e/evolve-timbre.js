@@ -145,6 +145,21 @@ globalThis.evolveTimbre = (() => {
         'Free Sounds/Programs/DSF/Clav 1.sfz', 'Free Sounds/Programs/DSF/Huge Brass.sfz');
 }
 
+// %% JC303 builds its states with the choice numbers the instance tells
+{
+    evolveTimbre.differ('co.midilab.JC303', 'factory/dice_acid.json', 'factory/hoover.json');
+}
+
+// %% Apricot and Altitude take presets through the CLAP preset-load extension
+{
+    [
+        evolveTimbre.differ('nakst.Apricot', 'Apricot.clap/patches/Factory Basses/BA Full Up.synthpatch',
+            'Apricot.clap/patches/Factory Leads/LD Chapel Organ FD.synthpatch'),
+        evolveTimbre.differ('nakst.Altitude', 'Altitude.clap/patches/Factory Hard Leads/LD Bitcrushed Dreams.synthpatch:a',
+            'Altitude.clap/patches/Factory Basses/BA Lambda.synthpatch:a'),
+    ];
+}
+
 // %% close removes the dedicated tracks
 {
     evolveTimbre.removeTracks();

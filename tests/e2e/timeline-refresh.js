@@ -1,5 +1,5 @@
 // `timeline-refresh`: changes the panes must show right after them: a note added, the tempo
-// changed, an edit undone, a track with a clip added and removed, and a saved project opened
+// changed, an edit undone, a file with a tempo imported and taken back, a track with a clip added and removed, and a saved project opened
 // again. The run is Rust
 // (`src/gui/dock/timeline_refresh_regression.rs`); it calls these function cells by title.
 
@@ -59,6 +59,19 @@ globalThis.timelineRefreshJob = ({jobId}) => {
     e2e.assert(uapmd.sequencer.getHistoryState().canUndo, 'Nothing to undo');
     timelineRefreshJob(uapmd.sequencer.undo());
 }
+
+// %% import
+// An SMF at 150 after the clip on track 0; taking it back removes clips and adds none.
+() => {
+    const {trackId} = globalThis.timelineRefresh;
+    const path = include('builtin/lib/midi.js').writeMml('t150 c');
+    const added = uapmd.timeline.addMidiClip(trackId, uapmd.sequencer.getSampleRate() * 8, path);
+    e2e.assert(added.success, added.error);
+}
+
+// %% tempos
+// The tempo points of the timeline as UAPMD has them.
+() => __replCall('timeline.tempoMap', {}).tempos
 
 // %% add track
 // A track after track 0 holding one MIDI clip with D4.

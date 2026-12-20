@@ -1,4 +1,4 @@
-use super::{file, history, initial, owner, persist, Layout};
+use super::{Layout, file, history, initial, owner, persist};
 use crate::i18n::t;
 use eframe::egui;
 
@@ -326,6 +326,7 @@ impl Session {
                 });
                 super::pane_inputs::retain_layout_panes(&mut inputs, &target);
                 target.inputs = Some(inputs);
+                target.surfaces = self.original.surfaces.clone();
                 target.main.position = target
                     .main
                     .position
@@ -333,7 +334,7 @@ impl Session {
                 *layout = self.original.clone();
                 persist::apply(layout, target);
                 for float in &layout.floating {
-                    if float.panes().iter().all(super::Pane::is_script) {
+                    if float.panes().iter().all(super::Pane::is_transient) {
                         let id = float.id;
                         if let Some(&rect) = self
                             .original

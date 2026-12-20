@@ -50,4 +50,6 @@ pub struct Api {
     pub held: unsafe extern "C" fn(*mut c_void, *mut Step),
     pub render: unsafe extern "C" fn(*mut c_void, i32, u32, f64, bool, Emit, *mut c_void),
     pub release: unsafe extern "C" fn(*mut c_void),
+    /// Steps begun since the last reset.
+    pub steps: unsafe extern "C" fn(*mut c_void) -> u32,
 }

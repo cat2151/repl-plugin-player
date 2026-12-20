@@ -1,10 +1,10 @@
 //! `builtin/event-list` drawn headless through the app's loader.
-use crate::extension::tests::{context, frame};
 use crate::extension::Extensions;
-use eframe::egui::{self, epaint::Shape, Color32, Event as Input, Modifiers, PointerButton};
+use crate::extension::tests::{context, frame};
+use eframe::egui::{self, Color32, Event as Input, Modifiers, PointerButton, epaint::Shape};
 use repl_extension_api::{
-    clips::{ClipPane, Event, Request, Signature, Track},
     Frame,
+    clips::{ClipPane, Event, Request, Signature, Track},
 };
 use std::cell::Cell;
 
@@ -128,6 +128,7 @@ fn with_clips<R>(
             tracks: None,
             signal_graph: None,
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
             clips: Some(ClipPane {
                 tracks: &tracks,
@@ -370,7 +371,7 @@ fn d_c_and_q_ask_to_edit_rows() {
             }
             unheard(&requests)
         };
-        use egui::Key::{Home, C, D, J, Q, S};
+        use egui::Key::{C, D, Home, J, Q, S};
         use repl_extension_api::clips::Change::{Remove, Set};
         assert_eq!(
             asked(&[J, J, D]),

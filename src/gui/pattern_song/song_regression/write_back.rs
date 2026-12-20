@@ -3,10 +3,10 @@
 //! makes it A4, and the pattern, both Song clips (under the ids they had) and the Song played
 //! again from measure 3 have A4 and no C4. One `Ctrl+Z` takes the edit back from all of them.
 use super::super::pattern_list_regression::wait_pattern;
-use super::{cell, drop_on, hear, show::texts_in, song_cell, C4};
+use super::{C4, cell, drop_on, hear, show::texts_in, song_cell};
 use crate::e2e_script::Script;
 use crate::gui::clip_panes::event_list_regression::keys::{drawn, press};
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use eframe::egui::{Event, PointerButton};
 use serde_json::Value;
 

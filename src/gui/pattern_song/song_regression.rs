@@ -20,15 +20,15 @@
 //! The test-owned cells are `tests/e2e/song.js`.
 use super::pattern_list_regression::{plus, wait_pattern};
 use crate::gui::dock::{
-    e2e_engine::{control, listen},
-    harness::{Harness, DEFAULT},
     Pane,
+    e2e_engine::{control, listen},
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script, snippets::Library};
 use eframe::egui::{
-    vec2, Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, Rect, TouchPhase,
+    Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, Rect, TouchPhase, vec2,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 mod candidates;
@@ -157,7 +157,7 @@ fn hear(harness: &mut Harness, script: &Script, pitches: &[u8]) -> Result<Value,
 
 /// The playhead's lines drawn in the next settled frame.
 fn drawn_lines(harness: &mut Harness) -> Vec<[Pos2; 2]> {
-    use eframe::egui::{epaint::Shape, Color32, Stroke};
+    use eframe::egui::{Color32, Stroke, epaint::Shape};
     let playing = Stroke::new(2.0, Color32::from_rgb(0xfd, 0x97, 0x1f));
     fn find(shape: &Shape, playing: Stroke, found: &mut Vec<[Pos2; 2]>) {
         match shape {

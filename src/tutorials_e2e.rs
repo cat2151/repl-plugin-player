@@ -10,7 +10,7 @@ use crate::{
     resident_ipc::{self, ToEditor, ToPlayer},
     snippets::Library,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     path::Path,
     process::Child,
@@ -96,7 +96,7 @@ fn wait_job(app: &mut Control, script: &Script, job: u64) -> Result<(), String> 
             Some("completed") => return Ok(()),
             Some("failed") => return Err(format!("preset job failed: {status}")),
             _ if Instant::now() > deadline => {
-                return Err(format!("preset job timed out: {status}"))
+                return Err(format!("preset job timed out: {status}"));
             }
             _ => {
                 app.pump_cli_messages()?;
@@ -119,10 +119,10 @@ fn closes_at_once(name: &str) {
         return;
     };
     while let Ok(Some(message)) = input.receive::<ToPlayer>() {
-        if let ToPlayer::Open(target) = message {
-            if out.send(&ToEditor::BrowserClosed { target }).is_err() {
-                return;
-            }
+        if let ToPlayer::Open(target) = message
+            && out.send(&ToEditor::BrowserClosed { target }).is_err()
+        {
+            return;
         }
     }
 }

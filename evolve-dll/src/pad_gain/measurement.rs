@@ -1,8 +1,14 @@
 //! Set a gain ceiling from the unamplified output since the latest onset.
 
 const ATTACK_SECONDS: f64 = 0.04;
+/// A peak that rises by less than this is level: 0.5 dB. With 1 dB, the last seconds of a
+/// 5 s attack already count as level.
+const GROWTH: f64 = 1.059253725177289;
+const LEVEL_LIMIT_SECONDS: f64 = 0.3;
 const TAIL_WINDOW_SECONDS: f64 = 0.1;
-const TAIL_LIMIT_SECONDS: f64 = 2.0;
+/// The peak under a tail counts once this many windows are level. While it falls, a slow
+/// attack may still be hidden under the tail.
+const TAIL_WINDOWS: usize = 6;
 const MIN_SIGNAL: f64 = 0.0001; // -80 dBFS
 const MAX_BACKGROUND: f64 = 0.001; // -60 dBFS
 const SIGNAL_TO_BACKGROUND: f64 = 10.0; // 20 dB
@@ -13,17 +19,36 @@ const MAX_GAIN: f64 = 7.943282347242816; // +18 dB
 struct Onset {
     peak: f64,
     frames: usize,
+    /// The peak when it last changed by more than [`GROWTH`], and `frames` at that time.
+    level: f64,
+    level_since: usize,
     keys: u32,
-    /// Output just before this onset, when a larger chord preceded it.
+    /// Output just before this onset, when a larger chord preceded it. 0 once the peak is
+    /// this note's own.
     tail: f64,
     window_peak: f64,
     window_frames: usize,
+    /// The peaks of the latest windows under the tail, the newest last.
+    windows: [f64; TAIL_WINDOWS],
+}
+
+impl Onset {
+    fn change_level(&mut self) {
+        self.level = self.peak;
+        self.level_since = self.frames;
+    }
+
+    /// The peak stayed level for as long as it took to get there, at most `limit`. A fixed
+    /// wait would never raise notes shorter than the wait, such as drums and fast repeats.
+    fn is_level(&self, limit: usize) -> bool {
+        self.frames - self.level_since >= self.level_since.min(limit)
+    }
 }
 
 pub(super) struct Measurement {
     attack_frames: usize,
+    level_limit: usize,
     tail_window: usize,
-    tail_limit: usize,
     last_peak: f64,
     held: [u128; 16 * 16], // one bit per key, indexed by UMP group and channel
     held_count: u32,
@@ -35,8 +60,8 @@ impl Measurement {
     pub(super) fn new(rate: f64) -> Self {
         Self {
             attack_frames: (rate * ATTACK_SECONDS).ceil() as usize,
+            level_limit: (rate * LEVEL_LIMIT_SECONDS).ceil() as usize,
             tail_window: (rate * TAIL_WINDOW_SECONDS).ceil() as usize,
-            tail_limit: (rate * TAIL_LIMIT_SECONDS).ceil() as usize,
             last_peak: 0.0,
             held: [0; 16 * 16],
             held_count: 0,
@@ -84,6 +109,7 @@ impl Measurement {
                     self.onset = Some(Onset {
                         keys,
                         tail,
+                        windows: [f64::INFINITY; TAIL_WINDOWS],
                         ..Onset::default()
                     });
                 }
@@ -120,23 +146,38 @@ impl Measurement {
         };
         onset.peak = onset.peak.max(peak);
         onset.frames = onset.frames.saturating_add(frames);
-        // Under a larger chord's tail the peak is not this note's own. Follow it
-        // down for a limited time; a plain repeated note never qualifies.
-        if self.held_count > 0 && onset.tail > onset.peak * 0.5 && onset.frames <= self.tail_limit {
+        if onset.peak > onset.level * GROWTH {
+            onset.change_level();
+        }
+        // Under a larger chord's tail the peak is not this note's own. Measure it
+        // again once; a plain repeated note never qualifies.
+        if self.held_count > 0 && onset.tail > onset.peak * 0.5 {
             onset.window_peak = onset.window_peak.max(peak);
             onset.window_frames += frames;
             if onset.window_frames >= self.tail_window {
                 if onset.window_peak >= self.signal_floor {
-                    onset.peak = onset.window_peak;
+                    onset.windows.rotate_left(1);
+                    onset.windows[TAIL_WINDOWS - 1] = onset.window_peak;
+                    let highest = onset.windows.iter().copied().fold(0.0, f64::max);
+                    let lowest = onset.windows.iter().copied().fold(f64::INFINITY, f64::min);
+                    if highest <= lowest * GROWTH {
+                        onset.peak = highest;
+                        onset.level = onset.level.min(highest);
+                        onset.tail = 0.0;
+                    }
                 }
                 onset.window_peak = 0.0;
                 onset.window_frames = 0;
             }
         }
         let ceiling = gain_for(onset.peak);
-        // Only a fresh attack can loosen the ceiling. A fading held note keeps
+        // Only a held note that stopped growing can loosen the ceiling. A fading one keeps
         // its peak, and even an unfinished glide stops growing at note-off.
-        if self.held_count > 0 && onset.frames >= self.attack_frames && peak >= self.signal_floor {
+        if self.held_count > 0
+            && onset.frames >= self.attack_frames
+            && onset.is_level(self.level_limit)
+            && peak >= self.signal_floor
+        {
             ceiling
         } else {
             applied_gain.min(ceiling)

@@ -5,6 +5,9 @@ import re
 import tomllib
 from pathlib import Path
 
+# Projects of these tests keep no patch names.
+PATCHES = {'project.patchReferences.save': None, 'project.patchReferences.load': {}}
+
 
 def register(dll, language='en'):
     catalog = tomllib.loads((Path(__file__).resolve().parents[1] / 'locales' / f'{language}.toml').read_text(encoding='utf-8'))
@@ -15,6 +18,9 @@ def register(dll, language='en'):
         nonlocal reply
         try:
             value = json.loads(request)
+            if value['api'] in PATCHES:
+                reply = ctypes.create_string_buffer(json.dumps({'ok': True, 'value': PATCHES[value['api']]}).encode())
+                return ctypes.addressof(reply)
             assert value['api'] == 'text', value
             message = catalog[value['key']]
             if 'values' in value:

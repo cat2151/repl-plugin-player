@@ -7,7 +7,7 @@ use super::keys::press;
 use super::playing::numbers;
 use super::{INSTANCE, NAME};
 use crate::e2e_script::Script;
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use eframe::egui::{self, PointerButton};
 use std::time::{Duration, Instant};
 

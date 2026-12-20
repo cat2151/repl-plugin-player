@@ -8,7 +8,7 @@ mod pins;
 
 #[test]
 fn preview_and_cancel_restore_the_input_and_confirm_writes_it_with_the_layout() {
-    use crate::gui::{dock::harness::Harness, pane_inputs::Place, Editor};
+    use crate::gui::{Editor, dock::harness::Harness, pane_inputs::Place};
     use serde_json::json;
     let directory = directory("inputs");
     let view = "builtin/note-flow";

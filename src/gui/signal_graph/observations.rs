@@ -1,4 +1,4 @@
-use super::super::{clip_panes, Editor};
+use super::super::{Editor, clip_panes};
 use crate::{
     control::Control,
     graph_scopes::{Input, Pair},
@@ -92,18 +92,18 @@ impl Editor {
                         .push(observation);
                 }
             }
-            if let Some(PreviewInput::Audio(input)) = &panes.signal_graph_preview {
-                if let Some(feed) = scopes.spectrum_feed(input) {
-                    graph.audio_preview = Some((
-                        input.endpoint.clone(),
-                        [
-                            AudioObservation::Spectrum(feed),
-                            AudioObservation::Spectrogram(scopes.spectrogram(input)),
-                            AudioObservation::Oscilloscope(scopes.display(input)),
-                            AudioObservation::Lissajous(scopes.lissajous(input)),
-                        ],
-                    ));
-                }
+            if let Some(PreviewInput::Audio(input)) = &panes.signal_graph_preview
+                && let Some(feed) = scopes.spectrum_feed(input)
+            {
+                graph.audio_preview = Some((
+                    input.endpoint.clone(),
+                    [
+                        AudioObservation::Spectrum(feed),
+                        AudioObservation::Spectrogram(scopes.spectrogram(input)),
+                        AudioObservation::Oscilloscope(scopes.display(input)),
+                        AudioObservation::Lissajous(scopes.lissajous(input)),
+                    ],
+                ));
             }
             if let Some(PreviewInput::EffectComparison(instance, pair)) =
                 &panes.signal_graph_preview
@@ -118,18 +118,18 @@ impl Editor {
                     .filter(|track| !track.audio_only())
                     .map(|track| track.id.clone()),
             );
-            if let Some(PreviewInput::Notes(id)) = &panes.signal_graph_preview {
-                if graph.note_tracks.contains(id) {
-                    graph.note_preview = Some((
-                        id.clone(),
-                        NoteFlow {
-                            notes: clip_panes::notes(view, id),
-                            playhead: view.playhead_after(self.timeline_at.elapsed().as_secs_f64()),
-                            playing: view.playing,
-                            repeat: view.loop_start.zip(view.loop_end),
-                        },
-                    ));
-                }
+            if let Some(PreviewInput::Notes(id)) = &panes.signal_graph_preview
+                && graph.note_tracks.contains(id)
+            {
+                graph.note_preview = Some((
+                    id.clone(),
+                    NoteFlow {
+                        notes: clip_panes::notes(view, id),
+                        playhead: view.playhead_after(self.timeline_at.elapsed().as_secs_f64()),
+                        playing: view.playing,
+                        repeat: view.loop_start.zip(view.loop_end),
+                    },
+                ));
             }
         }
     }

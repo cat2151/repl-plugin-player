@@ -4,7 +4,7 @@ mod paint;
 pub(crate) mod regression;
 
 use eframe::egui;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use timeline_view::projection;
 
 const RECORDING_COLOR: egui::Color32 = egui::Color32::from_rgb(242, 73, 85);

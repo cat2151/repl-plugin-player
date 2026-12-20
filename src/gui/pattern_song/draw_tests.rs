@@ -2,11 +2,11 @@
 //! playhead's line in the sounding pattern and in the Song's playing measure.
 use crate::extension::tests::{context, frame};
 use crate::extension::{Extensions, PATTERN_LIST, SONG};
-use eframe::egui::{self, epaint::Shape, Color32, Pos2, Rect, Stroke};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, epaint::Shape};
 use repl_extension_api::{
+    Frame,
     clips::Track,
     pattern_song::{LaneEntry, PatternEntry, PatternNote, PatternSongPane, PlacementEntry},
-    Frame,
 };
 use std::cell::Cell;
 
@@ -94,6 +94,7 @@ fn draw(name: &str, at: Option<f32>, auditioning: Option<u64>) -> Vec<Shape> {
                 tracks: None,
                 signal_graph: None,
                 voicevox: None,
+                buffers: None,
             };
             extensions.show(name, ui, &data);
         });

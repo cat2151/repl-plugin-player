@@ -2,7 +2,7 @@
 //! the layout or drawn. A pane is named `<dll>/<pane>`.
 use eframe::egui;
 use libloading::Library;
-use repl_extension_api::{Extension, Frame, List, Update, EGUI_TYPE_ID, LIST};
+use repl_extension_api::{EGUI_TYPE_ID, Extension, Frame, LIST, List, Update};
 use std::any::TypeId;
 use std::collections::BTreeMap;
 
@@ -15,6 +15,7 @@ pub const PATTERN_LIST: &str = "builtin/pattern-list";
 pub const SONG: &str = "builtin/song";
 pub const MASCOT: &str = "builtin/mascot";
 pub const VOICEVOX: &str = "builtin/voicevox";
+pub const BREAKBEAT: &str = "builtin/breakbeat";
 pub const EFFECT_COMPARISONS: [&str; 4] = [
     "builtin/spectrum-overlay",
     "builtin/spectrum-delta",
@@ -65,6 +66,7 @@ pub fn title(name: &str) -> &str {
         "builtin/lissajous" => crate::i18n::t("pane_lissajous"),
         "builtin/spectrogram" => crate::i18n::t("pane_spectrogram"),
         VOICEVOX => "VOICEVOX",
+        BREAKBEAT => "Breakbeat",
         _ => split(name).map_or(name, |(_, pane)| pane),
     }
 }
@@ -84,7 +86,8 @@ pub fn settings_label(name: &str) -> &str {
         | "builtin/gain-delta"
         | "builtin/lissajous"
         | "builtin/spectrogram"
-        | VOICEVOX => title(name),
+        | VOICEVOX
+        | BREAKBEAT => title(name),
         _ => name,
     }
 }
@@ -123,14 +126,16 @@ fn load(dll: &str) -> Result<&'static [Extension], String> {
 /// # Safety
 /// `T` must be the Rust signature the DLL exports `symbol` with.
 pub unsafe fn probe<T: Copy>(dll: &str, symbol: &[u8]) -> Result<T, String> {
-    let path = crate::resources::extension(dll)?;
-    let library = Library::new(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let function = *library
-        .get::<T>(symbol)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    // Kept loaded like `load`, so the statics stay while `function` is used.
-    std::mem::forget(library);
-    Ok(function)
+    unsafe {
+        let path = crate::resources::extension(dll)?;
+        let library = Library::new(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let function = *library
+            .get::<T>(symbol)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        // Kept loaded like `load`, so the statics stay while `function` is used.
+        std::mem::forget(library);
+        Ok(function)
+    }
 }
 
 impl Extensions {

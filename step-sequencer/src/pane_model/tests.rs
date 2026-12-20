@@ -48,6 +48,37 @@ fn run(pane: &mut Pane, context: &Context, action: Value) -> Value {
     action::apply(pane, context, Action::parse(&action).unwrap())
 }
 
+/// The actions that write the clip or undo a write say so, and only those.
+#[test]
+fn adr0076_the_actions_that_edit_the_clip() {
+    let edits = |action: Value| Action::parse(&action).unwrap().edits();
+    let cell = json!({"pitch":60, "step":1});
+    for action in [
+        json!("toggle"),
+        json!("extend"),
+        json!("shorten"),
+        json!("undo"),
+        json!({"click":cell}),
+        json!({"draw":[cell]}),
+        json!({"resize":{"pitch":60, "step":0, "toStep":2}}),
+    ] {
+        assert!(edits(action.clone()), "{action}");
+    }
+    for action in [
+        json!("row-next"),
+        json!("page-next"),
+        json!("filter"),
+        json!("loop"),
+        json!("play"),
+        json!("stop"),
+        json!("cancel"),
+        json!({"listen":60}),
+        json!({"zoom":2.0}),
+    ] {
+        assert!(!edits(action.clone()), "{action}");
+    }
+}
+
 #[test]
 fn s01_s81_state_shows_the_measure_of_the_clip() {
     let context = context(json!([on(0, 60), off(240, 60), noop(7680)]));
@@ -71,6 +102,62 @@ fn s01_s81_state_shows_the_measure_of_the_clip() {
     );
     // S42: the cursor starts on the clip's notes, at step 1.
     assert_eq!(state["cursor"], json!({"pitch":60, "step":0}));
+}
+
+#[test]
+fn listed_rows_take_the_place_of_the_row_set_until_another_track_is_shown() {
+    let context = context(json!([
+        on(0, 42),
+        off(120, 42),
+        on(1920, 50),
+        off(2040, 50),
+        noop(7680)
+    ]));
+    let mut pane = Pane::default();
+    pane.follow("t1");
+    let select = |pane: &mut Pane, target: Value| {
+        action::select(pane, &context, &target).unwrap();
+        reply::state(pane, &context)
+    };
+    let sets = select(&mut pane, json!({}))["rows"].clone();
+    let listed = json!({"notes":[[36, "kick"], [42, "hat"], [44, null]]});
+    let state = select(&mut pane, listed.clone());
+    // D3 (50) is in the clip's second measure.
+    assert_eq!(state["rows"], json!([50, 44, 42, 36]));
+    assert_eq!(state["labels"], json!(["D3", "G#2", "42 hat", "36 kick"]));
+    assert_eq!(state["tonic"], Value::Null);
+
+    for action in [json!("filter"), json!({"rows":"chromatic"})] {
+        run(&mut pane, &context, action);
+        let after = reply::state(&mut pane, &context);
+        assert_eq!(
+            (&after["rows"], &after["rowSet"]),
+            (&state["rows"], &json!("chord"))
+        );
+    }
+    // A target without `notes` keeps them.
+    assert_eq!(
+        select(&mut pane, json!({"measure":2}))["rows"],
+        state["rows"]
+    );
+    assert_eq!(
+        select(&mut pane, json!({"notes":null}))["rows"],
+        state["rows"]
+    );
+    let bad = select(&mut pane, json!({"notes":[[128, "x"]]}));
+    assert!(
+        bad["error"].as_str().unwrap().starts_with("notes: "),
+        "{bad}"
+    );
+    assert_eq!(bad["rows"], state["rows"]);
+
+    assert_eq!(
+        select(&mut pane, json!({"measure":1, "notes":[]}))["rows"],
+        sets
+    );
+    select(&mut pane, listed);
+    pane.follow("t2");
+    assert_eq!(reply::state(&mut pane, &context)["rows"], sets);
 }
 
 #[test]

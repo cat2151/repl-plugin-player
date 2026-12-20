@@ -1,7 +1,7 @@
 //! `--e2e keys`: pressing the key `[scripts]` gives `builtin/play-loop.js` starts the
 //! loop, with the focus in the editor and outside it. The app's `init.js` binds the
-//! key; the test-owned cells are `tests/e2e/keys.js`.
-use super::harness::{Harness, DEFAULT};
+//! key; the test-owned cells are `tests/e2e/keys.js`. Then the keys of a script surface.
+use super::harness::{DEFAULT, Harness};
 use crate::{control::Control, e2e_script::Script};
 use eframe::egui;
 
@@ -69,5 +69,6 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     control(harness)?.log.event(
         "keys_acceptance",
         serde_json::json!({"key": key, "runs": results}),
-    )
+    )?;
+    super::surface_keys_regression::check(harness, script)
 }

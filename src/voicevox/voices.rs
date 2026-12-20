@@ -1,5 +1,5 @@
 //! The engine's singers and the names a phrase picks one by.
-use voicevox_voices::{Unresolved, Voice, DEFAULT_STYLE};
+use voicevox_voices::{DEFAULT_STYLE, Unresolved, Voice};
 
 /// The engine's singers.
 pub(super) fn fetch(agent: &ureq::Agent, engine: &str) -> Result<Vec<Voice>, String> {

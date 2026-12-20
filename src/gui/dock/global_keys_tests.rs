@@ -4,11 +4,11 @@
 //! still gets its own keys first.
 use super::{
     file,
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use crate::gui::clip_panes::step_sequencer_focus;
 use crate::keybinds::{self, Command};
-use eframe::egui::{self, epaint::Shape, Color32, Event, PointerButton, Rect};
+use eframe::egui::{self, Color32, Event, PointerButton, Rect, epaint::Shape};
 use serde_json::json;
 
 const STEPS: &str = crate::extension::STEP_SEQUENCER;

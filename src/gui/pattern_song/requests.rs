@@ -2,7 +2,7 @@
 //! `replace` and `restore` build a whole set of patterns and Song placements (ADR 0062) here,
 //! so a bad request fails in its cell; the GUI takes the requests at its next frame.
 use pattern_song::Collection;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::cell::RefCell;
 
 #[derive(Default)]

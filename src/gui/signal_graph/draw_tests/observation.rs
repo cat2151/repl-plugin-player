@@ -1,13 +1,13 @@
-use super::{context, frame, Extensions};
-use eframe::egui::{self, epaint::ColorMode, Color32, Event, Pos2, Shape, TextureId};
+use super::{Extensions, context, frame};
+use eframe::egui::{self, Color32, Event, Pos2, Shape, TextureId, epaint::ColorMode};
 use repl_extension_api::{
+    Frame,
     audio::{
         Direction, Endpoint, LissajousFrame, SpectrogramFrame, SpectrumFeed, SpectrumFrame,
         WaveformFrame,
     },
     clips::{Note, NoteFlow},
     signal_graph::{AudioObservation, Graph, PreviewTarget},
-    Frame,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -49,6 +49,7 @@ fn spectrum_observation_follows_the_audio_port_and_draws_latest_bins_on_hover() 
             tracks: None,
             signal_graph: Some(graph),
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
         };
         frame(&ctx, time, events, |ui| {
@@ -100,9 +101,11 @@ fn spectrum_observation_follows_the_audio_port_and_draws_latest_bins_on_hover() 
     assert!(graph.preview_request.take().is_none());
     draw(&graph, 0.3, vec![]);
     let empty_preview = draw(&graph, 0.4, vec![]);
-    assert!(empty_preview
-        .iter()
-        .any(|shape| matches!(shape, Shape::Text(text) if text.galley.text() == "Spectrum")));
+    assert!(
+        empty_preview
+            .iter()
+            .any(|shape| matches!(shape, Shape::Text(text) if text.galley.text() == "Spectrum"))
+    );
     assert!(peak(&empty_preview).is_none());
     assert!(
         matches!(graph.preview_request.take(), Some(PreviewTarget::Audio(port)) if port == input)
@@ -214,6 +217,7 @@ fn audio_previews_share_a_marker_and_note_flow_uses_the_input_event_port() {
             tracks: None,
             signal_graph: Some(&graph),
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
         };
         frame(&ctx, time, events, |ui| {
@@ -261,9 +265,11 @@ fn audio_previews_share_a_marker_and_note_flow_uses_the_input_event_port() {
     draw(0.2, vec![]);
     let hover = draw(0.3, vec![]);
     for name in ["Spectrum", "Spectrogram", "Oscilloscope", "Lissajous"] {
-        assert!(hover
-            .iter()
-            .any(|shape| matches!(shape, Shape::Text(text) if text.galley.text() == name)));
+        assert!(
+            hover
+                .iter()
+                .any(|shape| matches!(shape, Shape::Text(text) if text.galley.text() == name))
+        );
     }
     for len in [3, 4] {
         assert!(hover.iter().any(|shape| matches!(
@@ -286,7 +292,9 @@ fn audio_previews_share_a_marker_and_note_flow_uses_the_input_event_port() {
         shape, Shape::Rect(rect) if rect.fill == Color32::from_rgb(0x66, 0xd9, 0xef).gamma_multiply(0.9)
             && rect.corner_radius == egui::CornerRadius::same(2)
     )));
-    assert!(!hover
-        .iter()
-        .any(|shape| matches!(shape, Shape::Text(text) if text.galley.text() == "Spectrum")));
+    assert!(
+        !hover
+            .iter()
+            .any(|shape| matches!(shape, Shape::Text(text) if text.galley.text() == "Spectrum"))
+    );
 }

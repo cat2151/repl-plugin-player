@@ -21,7 +21,7 @@ type EnsureStarted<'a> = dyn FnMut(&mut dyn FnMut() -> bool, &mut dyn FnMut() ->
 /// # Safety
 /// `T` must be the signature the DLL exports `symbol` with.
 unsafe fn builtin<T: Copy>(symbol: &[u8]) -> T {
-    probe("builtin", symbol).unwrap()
+    unsafe { probe("builtin", symbol).unwrap() }
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn the_started_server_ends_with_its_owner() {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::{
         Foundation::WAIT_OBJECT_0,
-        System::Threading::{OpenProcess, WaitForSingleObject, SYNCHRONIZATION_SYNCHRONIZE},
+        System::Threading::{OpenProcess, SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject},
     };
     // SAFETY: The signature of the DLL's export.
     let server =
@@ -191,10 +191,11 @@ fn portrait_matches_the_displayed_psd_and_crops_the_top_thirty_percent() {
         .collect();
     assert_eq!(meshes.len(), 1);
     let mesh = meshes[0];
-    assert!(mesh
-        .vertices
-        .iter()
-        .all(|vertex| (0.0..=0.30).contains(&vertex.uv.y)));
+    assert!(
+        mesh.vertices
+            .iter()
+            .all(|vertex| (0.0..=0.30).contains(&vertex.uv.y))
+    );
     assert!(mesh.vertices.iter().any(|vertex| vertex.uv.y == 0.30));
     let rect = mesh.calc_bounds();
     assert!(bounds.contains_rect(rect));

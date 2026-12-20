@@ -1,7 +1,7 @@
 use super::{Pane, Panes};
 use crate::{
     i18n::{render, t},
-    keybinds::{consume, Command},
+    keybinds::{Command, consume},
     snippets_ui::filter::Filter,
 };
 use eframe::egui;
@@ -107,12 +107,15 @@ impl Panes<'_> {
         self.apply_widget_focus(ui, Some(tile));
     }
 
-    /// The editor, a step sequencer pane, an event list pane, the Song pane and the Pattern
-    /// list pane take the focus with their tile.
+    /// The editor, a step sequencer pane, an event list pane, the Song pane, the Pattern
+    /// list pane and a script surface take the focus with their tile.
     fn apply_widget_focus(&self, ui: &egui::Ui, tile: Option<TileId>) {
         let group = tile.and_then(|tile| self.collapse.group(tile));
         let widget = group.and_then(|group| match group.active_pane.extension() {
             _ if group.active_is_editor => Some(editor_id()),
+            _ if let Pane::Surface(id) = &group.active_pane => {
+                Some(crate::script_ui::surface::focus_id(id))
+            }
             Some((view, id)) if view == crate::extension::STEP_SEQUENCER => {
                 let key = (view.to_owned(), id.map(str::to_owned));
                 Some(crate::gui::clip_panes::step_sequencer_focus(&key))

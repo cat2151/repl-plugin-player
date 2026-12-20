@@ -1,7 +1,7 @@
 //! `uapmd_host.dll`: the C++ DLL that hosts UAPMD (audio device, plugins,
 //! timeline, JS engine) and takes JSON requests on the control thread.
 use libloading::Library;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString},
     path::Path,

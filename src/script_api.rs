@@ -1,8 +1,8 @@
 //! Synchronous bindings to existing Rust APIs. Composition belongs to JavaScript.
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     cell::RefCell,
-    ffi::{c_char, CStr, CString},
+    ffi::{CStr, CString, c_char},
     io::Read,
     sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
@@ -74,7 +74,6 @@ fn named(input: &Value) -> Result<crate::patch_reference::PatchReference, String
     match input["patch"].as_str() {
         Some(patch) => crate::patch_state::patch_reference(format, plugin_id, patch),
         None => crate::patch_state::effect_reference(
-            &crate::patch_browser::player()?,
             format,
             plugin_id,
             argument(input, "preset")?,
@@ -90,7 +89,7 @@ fn patch_state(input: &Value) -> Result<Value, String> {
     Ok(json!(match input["instance"].as_i64() {
         Some(instance) =>
             crate::patch_state::into_instance(reference, instance as i32, input["created"] == true)?,
-        None => Some(crate::patch_state::state_file(&reference)?),
+        None => Some(crate::patch_state::state_file(reference)?),
     }))
 }
 
@@ -105,7 +104,23 @@ fn dispatch(input: &Value) -> Result<Value, String> {
         api if api.starts_with("recording.") => crate::recording::dispatch(api),
         api if api.starts_with("voicevox.") => crate::voicevox::dispatch(api, input),
         "timeline.measureTiming" => crate::timeline::measure_timing(input),
+        api if api.starts_with("buffers.")
+            || api == "audio.slice"
+            || api == "render.take"
+            || api == "render.heard" =>
+        {
+            crate::buffers::dispatch(api, input)
+        }
+        "sfzState" => {
+            let sfz = crate::buffers::with(|store| {
+                store.get(argument(input, "sfz")?)?;
+                store.path(argument(input, "sfz")?)
+            })?;
+            crate::patch_state::sforzando::state_file(argument(input, "state")?, &sfz)
+                .map(|path| json!(path))
+        }
         api if api.starts_with("patchJob.") => crate::patch_jobs::dispatch(api, input),
+        api if api.starts_with("patchTiming.") => crate::patch_timing::dispatch(api, input),
         "patchCatalog" => {
             crate::patch_catalog::list(argument(input, "role")?, argument(input, "kind")?)
         }
@@ -113,7 +128,12 @@ fn dispatch(input: &Value) -> Result<Value, String> {
             crate::patch_catalog::reload();
             Ok(Value::Null)
         }
-        "patchCatalog.instruments" => crate::patch_catalog::instruments(),
+        "patchCatalog.instruments" => crate::patch_catalog::instruments(input["plugin"].as_str()),
+        "patchCatalog.drumKits" => crate::patch_catalog::drum_kits(),
+        "effectCatalog" => crate::effect_catalog::list(),
+        "catalogs.ready" => Ok(json!(
+            crate::patch_catalog::idle() && crate::effect_catalog::idle()
+        )),
         "audio.setPadAutoGain" => {
             let instances: Vec<i32> =
                 serde_json::from_value(input["instances"].clone()).map_err(|e| e.to_string())?;
@@ -151,6 +171,11 @@ fn dispatch(input: &Value) -> Result<Value, String> {
             || api.starts_with("patternSong.") =>
         {
             crate::script_ui::dispatch(api, input)
+        }
+        "editor.replace" => {
+            let olds = input["old"].as_array().into_iter().flatten();
+            let olds: Vec<&str> = olds.filter_map(Value::as_str).collect();
+            crate::script_editor::scripted::replace(&olds, argument(input, "new")?)
         }
         api if api.starts_with("keys.") => crate::keybinds::dispatch(api, input),
         api if api.starts_with("stepSequencer.") => {
@@ -244,8 +269,10 @@ fn dispatch(input: &Value) -> Result<Value, String> {
             std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
             Ok(json!(directory))
         }
-        "patchCheck" => crate::patch_state::check(&named(input)?).map(|()| Value::Null),
-        "patchState" | "effectState" => patch_state(input),
+        "patchCheck" => crate::patch_timing::part("check", || {
+            crate::patch_state::check(&named(input)?).map(|()| Value::Null)
+        }),
+        "patchState" | "effectState" => crate::patch_timing::part("state", || patch_state(input)),
         "project.patchReferences.load" => Ok(crate::project_patches::load(input)),
         "project.patchReferences.save" => Ok(crate::project_patches::save(input)),
         "project.catSmfEditorSource" => crate::project_source::status(input),
@@ -284,10 +311,12 @@ fn list_directory(directory: &str) -> Result<Value, String> {
         })
         .collect::<Result<Vec<_>, String>>()?;
     entries.sort();
-    Ok(json!(entries
-        .into_iter()
-        .map(|(name, directory)| json!({"name":name,"directory":directory}))
-        .collect::<Vec<_>>()))
+    Ok(json!(
+        entries
+            .into_iter()
+            .map(|(name, directory)| json!({"name":name,"directory":directory}))
+            .collect::<Vec<_>>()
+    ))
 }
 
 fn generated_midi_path() -> Result<String, String> {

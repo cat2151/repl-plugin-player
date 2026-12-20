@@ -4,11 +4,11 @@
 //! measure 4 with the cursor. A click on it plays E4 from measure 4; after `Ctrl+/` the same
 //! click plays no E4. With the editor focused, `l f Delete` leave the Song alone; back on the
 //! cell, `Delete` takes the placement out.
-use super::{cell, control, hear, lane_name, song_cell, wheel, E4};
+use super::{E4, cell, control, hear, lane_name, song_cell, wheel};
 use crate::e2e_script::Script;
 use crate::gui::clip_panes::event_list_regression::keys::press;
-use crate::gui::dock::harness::{Harness, DEFAULT};
-use eframe::egui::{self, epaint::Shape, Color32, PointerButton, Pos2, Rect};
+use crate::gui::dock::harness::{DEFAULT, Harness};
+use eframe::egui::{self, Color32, PointerButton, Pos2, Rect, epaint::Shape};
 use serde_json::json;
 
 /// Where the Song's columns are, taken before any scroll: measure 1's offset from the left of

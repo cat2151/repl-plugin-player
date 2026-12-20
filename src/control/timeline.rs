@@ -7,10 +7,10 @@
 //! time: UAPMD can suppress the graph-changed event.
 use super::Control;
 use crate::resources::Source;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::sync::Arc;
-use timeline_view::snapshot::{midi_clip_ids, Heavy, Snapshot};
+use timeline_view::snapshot::{Heavy, Snapshot, midi_clip_ids};
 
 #[path = "signal_graph.rs"]
 mod signal_graph;
@@ -87,10 +87,9 @@ impl Control {
                     .filter(|id| shown.contains(*id))
                     .cloned()
                     .collect();
-                let (view, midi) = match shown.is_empty() {
-                    true => (kept.heavy.tempo_map.clone(), Map::new()),
-                    false => self.read_heavy(Some(&shown))?,
-                };
+                // With no clip to read too: the tempo map is, as a removed clip may have had
+                // a part in it.
+                let (view, midi) = self.read_heavy(Some(&shown))?;
                 Some(kept.heavy.replaced(view, midi, &changed, keep))
             } else {
                 None

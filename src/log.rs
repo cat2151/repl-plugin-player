@@ -1,13 +1,13 @@
 //! The session log. [`Log::event`] stamps the line and hands it to a writer thread, so
 //! the UI/control thread does not wait for the JSON text or the file.
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     fs::File,
     io::{BufWriter, Write},
     path::PathBuf,
     sync::{
-        mpsc::{self, Receiver, Sender},
         Arc, Mutex,
+        mpsc::{self, Receiver, Sender},
     },
     thread::JoinHandle,
     time::Instant,

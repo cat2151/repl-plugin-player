@@ -1,6 +1,6 @@
 //! Headless frames that draw through `builtin.dll`, so a missing DLL fails them.
 use super::Extensions;
-use eframe::egui::{self, epaint::Shape, Color32, Event, Pos2, Rect};
+use eframe::egui::{self, Color32, Event, Pos2, Rect, epaint::Shape};
 use repl_extension_api::Frame;
 
 const WHITE_ACTIVE: Color32 = Color32::from_rgb(60, 190, 150);
@@ -68,7 +68,7 @@ fn keyboard<'a>(
     active: &[u8],
     range: Option<(u8, u8)>,
     language: &str,
-) -> impl FnMut(&mut egui::Ui) + 'a {
+) -> impl FnMut(&mut egui::Ui) + 'a + use<'a> {
     let active = active.to_vec();
     let language = language.to_owned();
     move |ui| {
@@ -82,6 +82,7 @@ fn keyboard<'a>(
             tracks: None,
             signal_graph: None,
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
             clips: None,
         };
@@ -114,7 +115,8 @@ fn builtin_dll_lists_its_panes() {
             "step-sequencer",
             "voicevox",
             "pattern-list",
-            "song"
+            "song",
+            "breakbeat"
         ]
     );
 }
@@ -284,6 +286,7 @@ fn every_extension_in_the_workspace_loads_and_draws() {
                 tracks: None,
                 signal_graph: None,
                 voicevox: None,
+                buffers: None,
                 audio_comparison: None,
                 clips: None,
             };
@@ -311,6 +314,7 @@ fn missing_pane_names_the_panes_the_dll_has() {
         tracks: None,
         signal_graph: None,
         voicevox: None,
+        buffers: None,
         audio_comparison: None,
         clips: None,
     };

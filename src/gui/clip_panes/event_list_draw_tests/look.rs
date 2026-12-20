@@ -1,10 +1,10 @@
 //! The look of `builtin/event-list`, with the values cat-smf-editor draws its event list
 //! with (its `view/row.rs`, `view/track_pane/event_list.rs` and `view/pitch_keyboard.rs`).
 use super::{
-    click_first, context, event, four_rows, frame, outlined, press, texts, with_clips, with_pane,
-    Event, Shape, Transport,
+    Event, Shape, Transport, click_first, context, event, four_rows, frame, outlined, press, texts,
+    with_clips, with_pane,
 };
-use eframe::egui::{self, epaint::TextShape, Color32, FontFamily, Modifiers, Rect};
+use eframe::egui::{self, Color32, FontFamily, Modifiers, Rect, epaint::TextShape};
 use std::cell::Cell;
 
 const BEAT_1: Color32 = Color32::from_rgb(0x66, 0xd9, 0xef);
@@ -288,9 +288,10 @@ fn note_rows_have_a_keyboard_behind_them() {
         let e4 = one(&shapes, "E4");
         let on_e4 = |rect: &&Rect| rect.y_range().contains(e4.pos.y + 4.0);
         assert_eq!(lit.iter().filter(on_e4).count(), 2);
-        assert!(lit
-            .iter()
-            .all(|rect| rect.left() >= 0.0 && rect.right() <= 520.0));
+        assert!(
+            lit.iter()
+                .all(|rect| rect.left() >= 0.0 && rect.right() <= 520.0)
+        );
         let cursor_key = (shapes.iter()).filter(|shape| {
             matches!(shape, Shape::Rect(rect) if rect.stroke.color == outline && rect.stroke.width == 2.0)
         });

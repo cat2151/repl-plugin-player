@@ -1,6 +1,6 @@
 use super::*;
 use crate::script_ui;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[test]
 fn enabling_an_extension_turns_it_on_at_once_and_saves_it_for_the_next_startup() {
@@ -69,9 +69,11 @@ fn restart_uses_the_dialog_close_path_and_survives_ui_teardown() {
         editor.run_exit_handlers_on_close(ui.ctx());
         editor.dialogs.show(ui.ctx());
     });
-    assert!(frame.viewport_output[&egui::ViewportId::ROOT]
-        .commands
-        .contains(&egui::ViewportCommand::Close));
+    assert!(
+        frame.viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .contains(&egui::ViewportCommand::Close)
+    );
     frame.drop_without_applying_deltas();
     script_ui::enable(false);
     assert!(script_ui::take_restart_request());

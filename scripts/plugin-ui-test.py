@@ -5,30 +5,9 @@ diagnostics live in a temporary directory outside the repository.
 """
 import ctypes as c
 from ctypes import wintypes as w
-import json
-import os
-from pathlib import Path
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
-import traceback
 
-ROOT = Path(__file__).resolve().parents[1]
-user32 = c.WinDLL('user32', use_last_error=True)
-user32.FindWindowExW.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
-user32.FindWindowExW.restype = w.HWND
-user32.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
-user32.IsWindowVisible.argtypes = [w.HWND]
-user32.IsWindow.argtypes = [w.HWND]
-user32.GetClientRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
-user32.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
-user32.PeekMessageW.argtypes = [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT, w.UINT]
-user32.TranslateMessage.argtypes = [c.POINTER(w.MSG)]
-user32.DispatchMessageW.argtypes = [c.POINTER(w.MSG)]
-user32.DispatchMessageW.restype = c.c_ssize_t
-user32.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+from plugin_ui_host import Host, report, run, user32, windows
+
 # Test-owned scripts; built-in snippets may change freely.
 CREATE_SURGE = ("globalThis.uiInstrumentId = uapmd.instancing.create('CLAP', 'org.surge-synth-team.surge-xt', "
                 "uapmd.sequencer.getTrackInfos()[0].trackId)")
@@ -39,63 +18,11 @@ EFFECT = ("globalThis.uiEffectId = uapmd.instancing.create('CLAP', 'michaelwilli
 SHOW_EFFECT = 'uapmd.instance(uiEffectId).showUI()'
 
 
-def windows():
-    result, previous = [], None
-    while True:
-        hwnd = user32.FindWindowExW(None, previous, 'RemidyContainerWindow', None)
-        if not hwnd:
-            return result
-        owner = w.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, c.byref(owner))
-        if owner.value == os.getpid():
-            result.append(hwnd)
-        previous = hwnd
-
-
-def main():
-    # Preserve Python's console handles: the UAPMD host DLL redirects CRT stdout/stderr.
-    report = os.dup(1)
-    temporary = sys.argv[1]
-    data = Path(temporary)
-    cache = Path(os.environ['LOCALAPPDATA']) / 'repl-plugin-player/uapmd/plugin-list-cache.json'
-    if cache.is_file():
-        shutil.copy2(cache, data / cache.name)
-    dll = c.CDLL(str(ROOT / 'build/out/uapmd_host.dll'))
-    import native_text
-    text_callback = native_text.register(dll)
-    dll.repl_request.argtypes = [c.c_char_p]
-    dll.repl_request.restype = c.c_char_p
-
-    def call(command, **arguments):
-        reply = json.loads(dll.repl_request(json.dumps(dict(command=command, **arguments)).encode()))
-        if not reply['ok']:
-            raise RuntimeError(reply.get('error'))
-        return reply
-
-    def evaluate(code):
-        result = call('eval', code=code)['result']
-        return None if result == 'undefined' else json.loads(result)
-
-    def pump(seconds=.2):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            call('poll')
-            # No winit in this harness: supply its normal message loop here.
-            message = w.MSG()
-            for _ in range(64):
-                if not user32.PeekMessageW(c.byref(message), None, 0, 0, 1):
-                    break
-                user32.TranslateMessage(c.byref(message))
-                user32.DispatchMessageW(c.byref(message))
-            time.sleep(.01)
-
+def main(data):
+    host = Host(data)
+    call, evaluate, pump = host.call, host.evaluate, host.pump
     try:
-        call('open', data=str(data), diagnostics=str(data / 'native'))
-        evaluate((ROOT / 'src/script-api.js').read_text(encoding='utf-8'))
-        deadline = time.monotonic() + 120
-        while not call('poll')['scanned']:
-            assert time.monotonic() < deadline, 'Scan timed out'
-            pump()
+        host.open()
         instance_id = evaluate(CREATE_SURGE)
         assert instance_id >= 0, 'Creation failed'
         parameters = evaluate(f'uapmd.instance({instance_id}).getParameters()')
@@ -168,22 +95,8 @@ def main():
     finally:
         call('close')
     assert not windows(), 'Session shutdown retained its container'
-    os.write(report, b'PASS plugin UI: embedded size, repeated show, hide, close, reopen, dispose, shutdown; audio inactive\n')
-    os.close(report)
+    report('PASS plugin UI: embedded size, repeated show, hide, close, reopen, dispose, shutdown; audio inactive')
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 1:
-        # Native CRT diagnostic streams stay open until process exit.
-        # The parent owns cleanup so even a failing child leaves no temp logs.
-        with tempfile.TemporaryDirectory(prefix='repl-plugin-ui-') as temporary:
-            outcome = subprocess.run([sys.executable, __file__, temporary], timeout=180)
-        raise SystemExit(outcome.returncode)
-    error_report = os.dup(2)
-    try:
-        main()
-    except Exception:
-        os.write(error_report, traceback.format_exc().encode('utf-8'))
-        raise SystemExit(1)
-    finally:
-        os.close(error_report)
+    raise SystemExit(run(__file__, main))

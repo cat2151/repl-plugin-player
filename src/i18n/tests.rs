@@ -11,11 +11,13 @@ fn language_override_is_common_and_validated() {
         vec!["--lang", "fr"],
         vec!["--lang", "ja", "--lang", "en"],
     ] {
-        assert!(arguments(
-            &args.into_iter().map(String::from).collect::<Vec<_>>(),
-            "en"
-        )
-        .is_err());
+        assert!(
+            arguments(
+                &args.into_iter().map(String::from).collect::<Vec<_>>(),
+                "en"
+            )
+            .is_err()
+        );
     }
     assert!(is_japanese(0x0411));
     assert!(!is_japanese(0x0409));
@@ -103,9 +105,11 @@ fn catalogs_and_resource_layouts_fail_closed() {
         toml::to_string(&changed).unwrap(),
     )
     .unwrap();
-    assert!(Catalog::load(&root.join("locales"), "ja")
-        .unwrap_err_string()
-        .contains("placeholder"));
+    assert!(
+        Catalog::load(&root.join("locales"), "ja")
+            .unwrap_err_string()
+            .contains("placeholder")
+    );
     let reference = root.join("locales/ja.default.toml");
     crate::resources::write_replacing(&reference, b"full").unwrap();
     std::fs::write(&reference, "edited").unwrap();

@@ -1,5 +1,6 @@
 use crate::{catalog_refresh::Refresh, log::Log, resources::Source, uapmd_host::UapmdHost};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
+pub mod plugin_ui;
 mod refresh;
 mod tasks;
 mod timeline;
@@ -12,6 +13,7 @@ pub use timeline::{TIMELINE_MIDI, TIMELINE_READ};
 
 static INSTRUMENT: Source = Source::new("src/instrument.js", include_str!("instrument.js"));
 static SCRIPT_API: Source = Source::new("src/script-api.js", include_str!("script-api.js"));
+static BUFFERS: Source = Source::new("src/buffers.js", include_str!("buffers.js"));
 /// The startup cell: prepares the first instrument before Ready.
 pub const INIT: &str = "include('builtin/init.js')";
 
@@ -40,6 +42,7 @@ pub struct Control {
     readiness_draining: bool,
     refresh: Refresh,
     kept_timeline: RefCell<timeline::Kept>,
+    plugin_uis: Option<Vec<plugin_ui::PluginUi>>,
 }
 impl Control {
     pub fn enable_gui(&mut self) {
@@ -93,6 +96,7 @@ impl Control {
         }
         host.call(json!({"command":"eval","code":INSTRUMENT.text()?}))?;
         host.call(json!({"command":"eval","code":SCRIPT_API.text()?}))?;
+        host.call(json!({"command":"eval","code":BUFFERS.text()?}))?;
         let refresh = if opened["catalogFromCache"] == true {
             Refresh::pending()
         } else {
@@ -115,11 +119,12 @@ impl Control {
             readiness_draining: false,
             refresh,
             kept_timeline: RefCell::default(),
+            plugin_uis: None,
         })
     }
     pub fn eval(&mut self, code: &str, reason: &str) -> Result<String, String> {
-        self.finish_refresh()?;
         let result = self.host.call(json!({"command":"eval","code":code}));
+        self.log_patch_selections()?;
         self.log.event(
             "evaluation",
             json!({"code":code,"reason":reason,"result":reply_value(&result)}),
@@ -170,6 +175,7 @@ impl Control {
     pub fn poll(&mut self) -> Result<(), String> {
         let state = self.host.call(json!({"command":"poll"}))?;
         self.observe_refresh(&state)?;
+        self.read_plugin_uis(&state)?;
         if self.ready && !self.stopping {
             self.poll_tasks()?;
         }

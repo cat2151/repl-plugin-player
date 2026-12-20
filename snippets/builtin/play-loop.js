@@ -1,5 +1,7 @@
 // %% @text name_play_loop
-{
+// While the buffers are made again their renders stop the transport and would fail in a
+// loop started meanwhile, so the key does nothing then.
+if (!repl.buffers.making()) {
     include('builtin/lib/evolve-mode.js').end();
     const endSamples = include('builtin/lib/song.js').end();
     const emptyTimelineSamples = Math.round(
@@ -9,14 +11,9 @@
     if (uapmd.timeline.getState().isPlaying) {
         // A note starting right after the flush is silenced (ADR 0033), so the restart waits
         // for one audio block after the stop.
-        const blocks = () => __remidy_audio_worker_diagnostics().timingCounters.realtimeBlocks;
         uapmd.sequencer.stopPlayback();
-        const stopped = blocks();
-        const deadline = Date.now() + 1000;
-        while (blocks() === stopped) {
-            if (Date.now() > deadline) throw new Error('play-loop: no audio block for 1 s after stop');
-            repl.processEvents();
-        }
+        include('builtin/lib/transport.js').nextBlock();
     }
+    repl.buffers.stopPreview();
     uapmd.sequencer.startPlayback();
 }

@@ -1,19 +1,20 @@
 //! `builtin/step-sequencer` drawn headless through the app's loader: what the grid shows of
 //! the app's values, and the actions the mouse gives. The S numbers are the rows of the step
 //! sequencer spec; the constants are cat-smf-editor's melody grid.
-use crate::extension::tests::context;
 use crate::extension::Extensions;
+use crate::extension::tests::context;
 use eframe::egui::{
-    self, epaint::Shape, vec2, Color32, Event, Modifiers, PointerButton, Pos2, Rect, Stroke,
+    self, Color32, Event, Modifiers, PointerButton, Pos2, Rect, Stroke, epaint::Shape, vec2,
 };
 use repl_extension_api::{
+    Frame,
     clips::Track,
     step_sequencer::{Action, Cell as Kind, Gesture, Grid, Keys, Row, RowSet, StepSequencerPane},
-    Frame,
 };
 use std::cell::Cell;
 
 mod input;
+mod names;
 mod toolbar;
 
 const NAME: &str = "builtin/step-sequencer";
@@ -79,7 +80,7 @@ fn grid() -> Grid {
             row(60, &[], &[], &[]),
         ],
         steps: 16,
-        tonic: 0,
+        tonic: Some(0),
         cursor: (62, 3),
         playing: Some(9),
         spread: Some((2, 3)),
@@ -94,6 +95,7 @@ struct Pane {
     pages: bool,
     looping: bool,
     zoom: f32,
+    rows: Option<RowSet>,
     focus: egui::Id,
     tracks: Vec<Track>,
     selected: Cell<Option<usize>>,
@@ -115,6 +117,7 @@ impl Pane {
             pages: true,
             looping: false,
             zoom: 1.0,
+            rows: Some(RowSet::Chord),
             focus: egui::Id::unique("step-sequencer-test"),
             tracks: vec![Track {
                 track_id: "t".into(),
@@ -172,7 +175,7 @@ impl Pane {
                             last: 3,
                             looping: self.looping,
                             solo: true,
-                            rows: RowSet::Chord,
+                            rows: self.rows,
                             zoom: self.zoom,
                             error: self.error,
                             focus: self.focus,
@@ -190,6 +193,7 @@ impl Pane {
                         tracks: None,
                         signal_graph: None,
                         voicevox: None,
+                        buffers: None,
                     };
                     self.extensions.show(NAME, ui, &data);
                 });
@@ -282,9 +286,10 @@ fn s45_s46_s15_s17_bands_colors_and_darkened_cells() {
     assert!(near(band[2].right(), at.x + x(2) + CELL.x - 1.0));
     let head = lines(&shapes, Stroke::new(2.0, Color32::from_gray(16)));
     assert_eq!(head.len(), 2, "{head:?}");
-    assert!(head
-        .iter()
-        .any(|[a, b]| near(a.x, band[0].left()) && a.x == b.x));
+    assert!(
+        head.iter()
+            .any(|[a, b]| near(a.x, band[0].left()) && a.x == b.x)
+    );
     // S46: G4 is off the grid.
     assert_eq!(fills(&shapes, OFF_GRID).len(), 2);
     // S15: an empty cell outside its step's harmony is darker.

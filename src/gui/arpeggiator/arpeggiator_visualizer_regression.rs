@@ -4,15 +4,15 @@
 //! output is not silent. The test-owned cells are `tests/e2e/arpeggiator-visualizers.js`.
 use super::arpeggiator_regression::select;
 use crate::gui::dock::{
+    Pane,
     e2e_engine::{call, control, listen},
     file,
-    harness::{Harness, DEFAULT},
-    Pane,
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script, graph_scopes::Input};
-use eframe::egui::{self, epaint::ColorMode, Color32, Rect, Shape};
+use eframe::egui::{self, Color32, Rect, Shape, epaint::ColorMode};
 use repl_extension_api::audio::{Direction, Endpoint};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
     time::{Duration, Instant},

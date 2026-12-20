@@ -1,4 +1,4 @@
-use super::{float::WindowAction, Editor, Panes};
+use super::{Editor, Panes, float::WindowAction};
 use eframe::egui;
 
 impl Editor {
@@ -20,7 +20,8 @@ impl Editor {
         let windows = crate::script_ui::snapshot();
         self.script_ui.retain(&windows);
         let mut layout = std::mem::take(&mut self.layout);
-        layout.sync(&windows);
+        self.place_plugin_uis(&mut layout);
+        layout.sync(&windows, &self.plugin_uis);
         // The snippets list is drawn in the editor, so the keys that reveal it open it
         // again once it was closed.
         if self.pane_collapse.revealing_editor() && !layout.has_pane(&super::Pane::Editor) {
@@ -39,7 +40,7 @@ impl Editor {
             labels,
             touched: None,
             float: None,
-            in_window: false,
+            window: egui::ViewportId::ROOT,
             folded_tabs: &mut folded_tabs,
             collapse: super::collapse::Frame::default(),
         };
@@ -78,6 +79,7 @@ impl Editor {
                 WindowAction::CloseEffectDiff(id) => layout.close_effect_diff_window(id, &ctx),
             }
         }
+        layout.remember_surfaces();
         crate::script_ui::surface::finish_frame();
         let mut polled = None;
         if !previewing {
@@ -91,6 +93,7 @@ impl Editor {
             if !closing {
                 if crate::script_ui::take_close_all_panes() {
                     layout.close_all_panes();
+                    self.plugin_uis.close_all();
                 }
                 self.replace_requested_layout(&mut layout);
                 // The audition clip is there before a step sequencer opened with it selects.
@@ -102,6 +105,7 @@ impl Editor {
                 self.open_effect_comparisons(&mut layout);
             }
         }
+        self.hide_closed_plugin_uis();
         self.sync_extension_inputs(&layout);
         self.stop_due_audition();
         self.stop_due_playback();

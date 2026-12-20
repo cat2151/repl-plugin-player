@@ -11,7 +11,7 @@ use crate::{
     patch_browser::Link,
     resident_ipc::{self, Open, Selected, ToEditor, ToPlayer},
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::{
     collections::VecDeque,
     path::Path,
@@ -83,7 +83,6 @@ fn stand_in(name: &str) {
 }
 
 fn offer((name, id): (&str, &str), patch: &str) -> Result<Offer, String> {
-    let file = crate::patch_state::file("CLAP", id, patch)?;
     let plugin = PluginKey {
         format: "CLAP".into(),
         id: id.into(),
@@ -91,6 +90,7 @@ fn offer((name, id): (&str, &str), patch: &str) -> Result<Offer, String> {
         vendor: String::new(),
         bundle_path: String::new(),
     };
+    let file = crate::e2e::patch_state_file(id, patch)?;
     let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
     Ok((plugin, patch.to_owned(), bytes))
 }

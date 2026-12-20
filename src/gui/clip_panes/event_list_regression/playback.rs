@@ -2,11 +2,11 @@
 //! `Ctrl+ArrowDown` play the landing measure to its end, `Space` plays from the cursor, again from there while playing, `Shift+Space` stops and clears the
 //! loop, `s` selects rows, `a` loops their measures and `Shift+A` clears the loop; the focused
 //! editor takes `Space` as text.
-use super::keys::{cursor, press, At};
+use super::keys::{At, cursor, press};
 use super::playing::{marks, numbers, painted};
 use super::{INSTANCE, NAME, ROWS};
 use crate::e2e_script::Script;
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use eframe::egui::{self, Color32, PointerButton};
 use serde_json::Value;
 use std::time::{Duration, Instant};

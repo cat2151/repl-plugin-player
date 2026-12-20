@@ -88,11 +88,11 @@ fn three_empty_track_headers_fit_in_a_short_timeline() {
         });
         headers.clear();
         for clipped in &output.shapes {
-            if let egui::Shape::Text(text) = &clipped.shape {
-                if text.galley.text().starts_with("Track ") && clipped.clip_rect.contains(text.pos)
-                {
-                    headers.push(text.galley.text().to_owned());
-                }
+            if let egui::Shape::Text(text) = &clipped.shape
+                && text.galley.text().starts_with("Track ")
+                && clipped.clip_rect.contains(text.pos)
+            {
+                headers.push(text.galley.text().to_owned());
             }
         }
         output.drop_without_applying_deltas();
@@ -312,9 +312,11 @@ fn timeline_overlays_wav_pitch_at_the_trimmed_clip_tempo() {
             .find(|point| (point.x - x).abs() < 1.0)
             .map(|point| point.y)
     };
-    assert!(lines
-        .iter()
-        .all(|line| !(line[0].x < gap && line.last().unwrap().x > gap)));
+    assert!(
+        lines
+            .iter()
+            .all(|line| !(line[0].x < gap && line.last().unwrap().x > gap))
+    );
     assert!(y_at(gap).is_none());
     let low = y_at(first).expect("440 Hz section should have a pitch line");
     let high = y_at(second).expect("660 Hz section should have a pitch line");

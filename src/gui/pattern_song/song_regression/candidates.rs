@@ -2,9 +2,9 @@
 //! to its track 0. `l l` and `Escape` hand the focus to the Pattern list, whose `j` auditions
 //! the next pattern, `second`, and whose `f` hands the focus back to the Song's cursor, where
 //! `f` places `second`; `Delete` takes it out again.
-use super::{cell, control, hear, song_cell, C4, E4};
+use super::{C4, E4, cell, control, hear, song_cell};
 use crate::gui::clip_panes::event_list_regression::keys::press;
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use crate::{
     e2e_script::Script,
     extension::{PATTERN_LIST, SONG},

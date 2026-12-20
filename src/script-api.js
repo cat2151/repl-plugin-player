@@ -71,12 +71,44 @@ function __replFinishSignalPreset(instanceId) {
     if (preset?.name) __replSignalPatches.set(instanceId, {selection:{label:preset.name}});
     else __replSignalPatches.delete(instanceId);
 }
+// __replPatchSelect(operation, fields, run): runs `run` as the selection of a patch, which
+// writes one `patch_select` line to the session log with its time by part
+// (src/patch_timing.rs). `fields` ({plugin, patch}) name the patch. A selection within
+// another is a part of the outer one, whose line gets its fields. note(fields) adds fields.
+globalThis.__replPatchSelect = (() => {
+    let current;
+    function select(operation, fields, run) {
+        if (current) {
+            Object.assign(current, fields);
+            return run();
+        }
+        const startMs = Date.now();
+        current = {operation, ...fields, startMs, parts:{}};
+        __replCall('patchTiming.begin', {});
+        try { return run(); }
+        catch (error) { current.error = String(error); throw error; }
+        finally {
+            const selection = {...current, ms:Date.now() - startMs};
+            current = undefined;
+            __replCall('patchTiming.end', {selection});
+        }
+    }
+    select.note = fields => { if (current) Object.assign(current, fields); };
+    select.part = (name, run) => {
+        const parts = current?.parts, start = Date.now();
+        try { return run(); }
+        finally { if (parts) parts[name] = (parts[name] || 0) + Date.now() - start; }
+    };
+    return select;
+})();
 (() => {
+    const create = uapmd.instancing.create;
+    uapmd.instancing.create = (...args) => __replPatchSelect.part('create', () => create.apply(uapmd.instancing, args));
     const prototype = Object.getPrototypeOf(uapmd.instance(-1));
     for (const method of ['loadState', 'dispose']) {
         const original = prototype[method];
         prototype[method] = function(...args) {
-            const result = original.apply(this, args);
+            const result = __replPatchSelect.part(method, () => original.apply(this, args));
             if (result?.success !== false) {
                 __replCancelSignalPreset(this.instanceId);
                 __replSignalPatches.delete(this.instanceId);
@@ -113,6 +145,7 @@ repl.processEvents = function() {
         },
         cancel(id) { tasks.delete(id); }
     };
+    globalThis.__replEndTasks = () => tasks.clear();
     globalThis.__replTick = () => {
         if (ticking) return [];
         ticking = true;
@@ -131,7 +164,8 @@ repl.processEvents = function() {
 })();
 repl.audio = {
     isProcessing: function() { return __replCall('audio.isProcessing', {}); },
-    // Auto gain for these live pad instances. An empty list turns it off.
+    // Auto gain for these live pad instances. One that was on already keeps its gain, and an
+    // empty list turns it off.
     setPadAutoGain: function(instances) { return __replCall('audio.setPadAutoGain', {instances}); }
 };
 (() => {
@@ -334,9 +368,12 @@ repl.power = {setMinProcessorState: function(percent) {
     allowMultipleInstances: function(allow) {
         return __replCall('app.allowMultipleInstances', {allow});
     }};
-    // The host calls this when the app is ending; a second call finds nothing to run.
+    // The host calls this when the app is ending; a second call finds nothing to run. A track
+    // render goes first: it fails when a handler removes a track before its own, and UAPMD's
+    // cleanup does not return while it runs. The tasks go with it, as one could start another.
     globalThis.__replRunExitHandlers = function() {
-        const pending = [...handlers.values()];
+        __replEndTasks();
+        const pending = [() => repl.render?.cancel(), ...handlers.values()];
         handlers.clear();
         const errors = [];
         for (const fn of pending) {
@@ -412,7 +449,9 @@ repl.test = {
 // The player's catalog patch `patch` (its display path) for `pluginId`. Given `instance`
 // (a track instance of the plugin; `created:true` when it is new), the patch goes into
 // it: null when it went in directly (finishing after the call returns), else a state
-// file to load into the instance. Without `instance`, a state file made without one.
+// file to load into the instance. Without `instance`, a state file, for which a new
+// instance may be made and discarded; fails for Altitude, Apricot, Dexed, Floe and JC303,
+// whose patches take the live instance.
 repl.patchState = function(options) {
     return __replCall('patchState', {format:options.format, pluginId:options.pluginId, patch:options.patch,
         instance:options.instance, created:options.created === true});
@@ -429,7 +468,19 @@ repl.patchCatalog = function(options) {
 };
 // Reads the catalog again in the background; the next patchCatalog waits for it.
 repl.reloadPatchCatalog = function() { return __replCall('patchCatalog.reload', {}); };
-repl.catalogInstruments = function() { return __replCall('patchCatalog.instruments', {}); };
+// Every patch of each instrument plugin; given `plugin`, of the one with that name only,
+// without the tens of ms that the whole catalog takes to reach the script.
+repl.catalogInstruments = function(options) {
+    return __replCall('patchCatalog.instruments', {plugin:options?.plugin});
+};
+// Drum kits in catalog order: [{format, pluginId, plugin, patch, notes:[[pitch, name|null], ...]}].
+repl.catalogDrumKits = function() { return __replCall('patchCatalog.drumKits', {}); };
+// cat-plugin-player's effect presets: [{format, pluginId, plugin, preset, value, name, category, kind}],
+// each ready for effect.use({format, plugin, preset, value, track}).
+repl.catalogEffects = function() { return __replCall('effectCatalog', {}); };
+// False while the patch or effect catalog is read on another thread (at startup, after a
+// reload), when the catalog calls above would hold the UI until the read ends.
+repl.catalogsReady = function() { return __replCall('catalogs.ready', {}); };
 // note({instanceId, note, velocity, on, channel?, group?}) sends a Note On (or with `on`
 // false a Note Off) now; velocity is 0..127, channel and group default to 0.
 repl.midi = {
@@ -450,11 +501,11 @@ repl.effectState = function(options) {
         value:options.value, instance:options.instance, created:options.created === true});
 };
 
-// cat-plugin-player's patch or effect browser. poll() returns what arrived since the last call:
+// cat-plugin-player's patch, effect or drum kit browser. poll() returns what arrived since the last call:
 // {kind:'selected', format, pluginId, plugin, patch, stateFile} or {kind:'closed', error}.
 // answer(error) replies to the last selected; the player offers the next one after it.
 // open({track, kind, cell}) names the browsed track, which the cell of the chosen preset
-// sets; kind is 'patch' (the default) or 'effect'; cell:false writes no cell.
+// sets; kind is 'patch' (the default), 'effect' or 'kit'; cell:false writes no cell.
 repl.patchBrowser = {
     open: function(options) {
         return __replCall('patchBrowser.open', {track:options.track, kind:options.kind, cell:options.cell});
@@ -480,6 +531,13 @@ repl.patternSong = {
     },
     // The Song pane's ▶ at the GUI's next frame, after a replace in the same cell.
     play() { __replCall('patternSong.play', {}); }
+};
+
+repl.editor = {
+    // Puts `text` in the place of `old` in the script editor, as one undo step at the GUI's
+    // next frame. `old`, or one of them when it is an array, has to be exactly once in the
+    // code run last, or else in the whole editor. The focus and the caret stay.
+    replace(old, text) { __replCall('editor.replace', {old:[old].flat(), new:text}); }
 };
 
 repl.ui = {
@@ -528,14 +586,23 @@ repl.ui = {
         poll: function() { return __replCall('ui.choices.poll', {}); },
         close: function() { return __replCall('ui.choices.close', {}); }
     },
-    // A viewport of colored hit regions and an optional {title, checkbox, checked} header.
+    // A viewport of colored hit regions and an optional {title, checkbox, checked, button} header.
     // Poll returns {open, events} and, with a header, checked;
+    // `button` is the text of a button whose click emits {kind:'button'}.
     // Primary capture emits down/move/up; right presses and vertical mouse wheel events
     // emit secondary and wheel for the hovered region.
+    // While the pane has the focus, keys without modifiers emit {kind:'keydown'|'keyup', key}, with
+    // the names of keybinds.toml. Losing the focus emits the keyup of the held ones.
     // Coordinates are normalized to the event's region.
     surface: {
         show: function(definition) { return __replCall('ui.surface.show', {definition}); },
         poll: function(id) { return __replCall('ui.surface.poll', {id}); },
+        // Changes the look of shown regions, {<region number>: {enabled, label, image, pulse}};
+        // what is left out stays. A region that is not enabled is dark; its events still arrive.
+        // `label` is a list of lines for its top left; where they don't all fit, the first and the
+        // last stay. `image` is {format, pluginId}: cat-plugin-player's image of that plugin, if it has
+        // one, is drawn pale behind the label. `pulse:true` lights the region once, and it fades.
+        update: function(id, regions) { return __replCall('ui.surface.update', {id, regions}); },
         setTitle: function(id, title, padGainInstance) {
             return __replCall('ui.surface.setTitle', {id, title, padGainInstance});
         }
@@ -552,18 +619,27 @@ repl.timeline = {
             throw new Error('Invalid loop range');
         return __replCall('timeline.setLoop', {startSamples:startSamples, endSamples:endSamples});
     },
-    clearLoop: function() { return __replCall('timeline.clearLoop', {}); }
+    clearLoop: function() { return __replCall('timeline.clearLoop', {}); },
+    // The WAV file `filepath` as an audio clip on the track at `positionSamples`; with
+    // `history:false` outside the undo history, for a clip that no undo is to take away.
+    addAudioClip: function(trackId, filepath, positionSamples, {history = true} = {}) {
+        return __replCall('timeline.addAudioClip', {trackId, filepath, positionSamples, history});
+    }
 };
 
 // Experimental session-only native source. Owns the selected track's MIDI input.
-// set({track, steps:[[MIDI pitches]], bpm, beats, gate:(0,1], velocity:1..65535})
+// set({track, steps:[[MIDI pitches]], bpm, beats, gate:(0,1], velocity:1..65535}); `[]` rests.
 // `tracks:[...]` sends the pattern to up to eight distinct tracks instead of `track`.
-// replaces the complete pattern at the next step; initial set starts at step 0.
+// replaces the complete pattern at the next step; initial set starts at step 0. With another
+// `track` it ends the notes it holds there, and goes on in time on the new one.
 // Rust evolve.dll uses the audio sample clock; gate:1 ties common notes.
 // C++ only adapts UAPMD callbacks and UMP JR timestamps.
+// It plays with the transport; with `free:true` also while that stands.
 // Stop stops playback; clear also removes the pattern. Not part of project save.
 repl.sequence = {
     pending: function() { return __replCall('sequence.pending', {}); },
+    // How many steps have begun since clear(); those of an evolving loop don't count.
+    steps: function() { return __replCall('sequence.steps', {}); },
     set: function(plan) {
         const result = __replCall('sequence.set', plan);
         repl.sequence.view = JSON.parse(JSON.stringify(plan));
@@ -596,17 +672,20 @@ repl.pianoRoll = {
 };
 
 // Step sequencer panes by instance name (the openExtension instance; headless needs no pane).
-// select(instance, {trackId?, measure?}), do(instance, action) and state(instance) return
-// {trackId, clipId, measure, steps, rows:[pitch, highest first], rowSet,
+// select(instance, {trackId?, measure?, notes?}), do(instance, action) and state(instance) return
+// {trackId, clipId, measure, steps, rows:[pitch, highest first], labels:[by row], rowSet,
 //  cells:[row][step] {kind:'empty'|'head'|'continuation', aligned}, outside:[row][step],
 //  cursor:{pitch, step}, playing:step|null, tonic, a, b, loop, solo, zoom, error}.
+// `notes`:[[pitch, name|null], ...] lists the rows in place of the row set's, beside the pitches
+// the clip holds; it stays until the pane shows another track or `notes:[]`.
 // action: 'row-next'|'row-prev'|'step-next'|'step-prev'|'octave-up'|'octave-down'|'toggle'|
 //  'extend'|'shorten'|'page-next'|'page-prev'|'filter'|'a-prev'|'a-next'|'b-prev'|'b-next'|
 //  'loop'|'solo'|'stop'|'undo'|'cancel', or {click:{pitch, step}}, {listen:pitch},
 //  {rows:'chromatic'|'scale'|'penta'|'chord'}, {draw:[{pitch, step}, ...]},
 //  {resize:{pitch, step, toStep}}, {zoom:number},
 //  {harmony:{key:'C'|'F#'|'Bb'|0..11, scale:'major'|'minor', chords:[{measure, beat?, chord}]}}.
-// Steps count from 0. An edit is one undo step of uapmd's history.
+// Steps count from 0. An edit is one undo step of uapmd's history. An edit or 'undo' while
+// repl.render runs cancels the render, whose open history step would refuse it (ADR 0076).
 (() => {
     const auditionTask = 'stepSequencer.audition';
     let sounding = null;
@@ -634,7 +713,8 @@ repl.pianoRoll = {
         let job = uapmd.mutations.getJob(jobId);
         while (job.state === 'pending' || job.state === 'running') {
             if (Date.now() >= deadline) throw new Error('stepSequencer: the edit took over 1 s');
-            repl.processEvents();
+            // Without the tasks: one of them may open a history step, as a render does.
+            __replCall('control.processEvents', {});
             job = uapmd.mutations.getJob(jobId);
         }
         if (job.state !== 'completed') throw new Error(`stepSequencer: ${JSON.stringify(job)}`);
@@ -696,6 +776,9 @@ repl.pianoRoll = {
     }
     const state = instance => __replCall('stepSequencer.state', {instance, context: read(instance)});
     function call(api, instance, args, trackId) {
+        // Before the clip is read: taking back the render's track puts the timeline back too.
+        if (args.action !== undefined && __replCall('stepSequencer.edits', {instance, action:args.action}))
+            repl.render.cancel();
         const context = read(instance, trackId);
         perform(context, __replCall(api, {instance, context, ...args}));
         return state(instance);

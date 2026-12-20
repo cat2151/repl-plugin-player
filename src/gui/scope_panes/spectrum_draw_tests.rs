@@ -1,10 +1,10 @@
 //! `builtin/spectrum` drawn headless through the app's loader.
-use crate::extension::tests::{context, frame};
 use crate::extension::Extensions;
-use eframe::egui::{epaint::ColorMode, Color32, Shape};
+use crate::extension::tests::{context, frame};
+use eframe::egui::{Color32, Shape, epaint::ColorMode};
 use repl_extension_api::{
-    audio::{AudioPane, Direction, Endpoint, Source, Spectrum},
     Frame,
+    audio::{AudioPane, Direction, Endpoint, Source, Spectrum},
 };
 use std::cell::Cell;
 
@@ -48,6 +48,7 @@ fn draw(peak_hz: usize) -> Vec<Shape> {
             tracks: None,
             signal_graph: None,
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
             clips: None,
         };

@@ -1,4 +1,4 @@
-use super::{edit_widget, string, Window};
+use super::{Window, edit_widget, string};
 use eframe::egui;
 use serde_json::Value;
 use std::collections::BTreeMap;

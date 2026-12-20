@@ -6,7 +6,7 @@ use repl_extension_api::clips::Event;
 /// # Safety
 /// `T` must be the signature the DLL exports `symbol` with.
 unsafe fn builtin<T: Copy>(symbol: &[u8]) -> T {
-    crate::extension::probe("builtin", symbol).unwrap()
+    unsafe { crate::extension::probe("builtin", symbol).unwrap() }
 }
 
 fn text(words: &[u32]) -> String {

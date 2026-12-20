@@ -9,13 +9,13 @@
 //! The test-owned cells are `tests/e2e/pattern-list.js`.
 use super::song_regression::wheel;
 use crate::gui::dock::{
-    e2e_engine::{call, control, listen},
-    harness::{Harness, DEFAULT},
     Pane,
+    e2e_engine::{call, control, listen},
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
 use eframe::egui::{PointerButton, Rect};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 const NAME: &str = crate::extension::PATTERN_LIST;

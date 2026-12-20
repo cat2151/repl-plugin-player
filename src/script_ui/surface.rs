@@ -1,11 +1,18 @@
 //! Script canvases. Rust draws regions and captures the pointer;
 //! scripts decide what the input means.
 use eframe::egui::{self, Color32, Event, Pos2, Rect, Vec2};
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use std::{cell::RefCell, collections::BTreeMap};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{cell::RefCell, collections::BTreeMap, time::Instant};
 
 mod gain_meter;
+mod header;
+mod keys;
+mod label;
+mod plugin_image;
+mod pulse;
+
+pub(crate) use keys::focus_id;
 
 #[derive(Deserialize)]
 struct Definition {
@@ -13,19 +20,7 @@ struct Definition {
     width: f32,
     height: f32,
     regions: Vec<Region>,
-    header: Option<Header>,
-}
-
-#[derive(Deserialize)]
-struct Header {
-    checkbox: String,
-    checked: bool,
-    #[serde(default)]
-    title: String,
-    #[serde(default, rename = "padGainMeter")]
-    pad_gain_meter: bool,
-    #[serde(skip)]
-    pad_gain_instance: Option<i32>,
+    header: Option<header::Header>,
 }
 
 #[derive(Deserialize)]
@@ -34,21 +29,36 @@ struct Region {
     color: [u8; 3],
     #[serde(default)]
     cursor: bool,
+    #[serde(skip)]
+    disabled: bool,
+    #[serde(skip)]
+    label: Vec<String>,
+    #[serde(skip)]
+    image: Option<plugin_image::PluginImage>,
+    #[serde(skip)]
+    pulsed: Option<Instant>,
 }
 
-#[derive(Serialize)]
-struct Change {
-    kind: &'static str,
-    region: usize,
-    x: f32,
-    y: f32,
+/// What `repl.ui.surface.update` changes in a shown region; what it leaves out stays.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Update {
+    enabled: Option<bool>,
+    label: Option<Vec<String>>,
+    image: Option<plugin_image::PluginImage>,
+    #[serde(default)]
+    pulse: bool,
 }
+
+/// A disabled region keeps its hue at this share of its brightness.
+const DISABLED_BRIGHTNESS: f32 = 0.25;
 
 struct Surface {
     definition: Definition,
     held: Option<Held>,
+    keys: keys::Held,
     hover: Option<Pos2>,
-    events: Vec<Change>,
+    events: Vec<Value>,
     drawn: bool,
 }
 
@@ -92,6 +102,7 @@ pub(super) fn register(input: &Value) -> Result<Value, String> {
             Surface {
                 definition,
                 held: None,
+                keys: keys::Held::default(),
                 hover: None,
                 events: Vec::new(),
                 drawn: false,
@@ -136,6 +147,36 @@ pub(super) fn set_title(id: &str, title: String, pad_gain_instance: Option<i32>)
     });
 }
 
+pub(super) fn update(id: &str, regions: &Value) -> Result<(), String> {
+    let updates: BTreeMap<usize, Update> =
+        serde_json::from_value(regions.clone()).map_err(|e| e.to_string())?;
+    SURFACES.with_borrow_mut(|surfaces| {
+        let Some(surface) = surfaces.get_mut(id) else {
+            return Ok(());
+        };
+        let regions = &mut surface.definition.regions;
+        if updates.keys().any(|&index| index >= regions.len()) {
+            return Err("Script surface has no such region".into());
+        }
+        for (index, update) in updates {
+            if let Some(enabled) = update.enabled {
+                regions[index].disabled = !enabled;
+            }
+            if let Some(label) = update.label {
+                let mask = |line: &String| crate::screen_text::mask(line).into_owned();
+                regions[index].label = label.iter().map(mask).collect();
+            }
+            if update.image.is_some() {
+                regions[index].image = update.image;
+            }
+            if update.pulse {
+                regions[index].pulsed = Some(Instant::now());
+            }
+        }
+        Ok(())
+    })
+}
+
 pub(crate) fn ids() -> Vec<String> {
     SURFACES.with_borrow(|surfaces| surfaces.keys().cloned().collect())
 }
@@ -162,6 +203,7 @@ pub(crate) fn finish_frame() {
         for surface in surfaces.values_mut() {
             if !std::mem::take(&mut surface.drawn) {
                 surface.release();
+                surface.release_keys();
                 surface.hover = None;
             }
         }
@@ -171,30 +213,20 @@ pub(crate) fn finish_frame() {
 impl Surface {
     fn draw(&mut self, ui: &mut egui::Ui, accepts_input: bool) {
         self.drawn = true;
-        if let Some(header) = &mut self.definition.header {
-            ui.horizontal(|ui| {
-                ui.add_space(8.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(8.0);
-                    ui.add_enabled(
-                        accepts_input,
-                        egui::Checkbox::new(&mut header.checked, &header.checkbox),
-                    );
-                    if header.pad_gain_meter {
-                        gain_meter::draw(ui, header.checked, header.pad_gain_instance);
-                    }
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        let title = crate::screen_text::mask(&header.title);
-                        ui.add(egui::Label::new(&*title).truncate());
-                    });
-                });
-            });
+        let focus = focus_id(&self.definition.id);
+        let pane = ui.available_rect_before_wrap();
+        keys::offer_focus(ui, focus, pane);
+        if let Some(header) = &mut self.definition.header
+            && header.draw(ui, accepts_input)
+        {
+            self.events.push(json!({"kind":"button"}));
         }
         let available = ui.available_rect_before_wrap();
         let size = egui::vec2(self.definition.width, self.definition.height);
         let scale = (available.width() / size.x).min(available.height() / size.y);
         if scale <= 0.0 {
             self.release();
+            self.release_keys();
             return;
         }
         let canvas = Rect::from_center_size(available.center(), size * scale);
@@ -218,6 +250,7 @@ impl Surface {
                 input.events.clone(),
             )
         });
+        let mut typing = false;
         if accepts_input && focused {
             let can_press = |pos| {
                 ui.clip_rect().contains(pos)
@@ -227,6 +260,13 @@ impl Surface {
                         .is_none_or(|layer| layer == ui.layer_id())
             };
             self.capture(&regions, &events, self.hover.or(hover), can_press);
+            typing = keys::has_focus(ui, focus, |pos| pane.contains(pos) && can_press(pos));
+        }
+        if typing {
+            let emit = |kind: &str, key: &str| self.events.push(json!({"kind":kind, "key":key}));
+            self.keys.take(&events, emit);
+        } else {
+            self.release_keys();
         }
         self.hover = hover;
         if !accepts_input || !focused || !down {
@@ -237,8 +277,18 @@ impl Surface {
         painter.rect_filled(available, 0, Color32::from_rgb(17, 20, 27));
         for (index, (region, rect)) in self.definition.regions.iter().zip(regions).enumerate() {
             let [r, g, b] = region.color;
-            painter.rect_filled(rect, 0, Color32::from_rgb(r, g, b));
-            if let Some(held) = self.held.as_ref().filter(|held| held.region == index) {
+            let mut color = Color32::from_rgb(r, g, b);
+            if region.disabled {
+                color = Color32::BLACK.lerp_to_gamma(color, DISABLED_BRIGHTNESS);
+            }
+            painter.rect_filled(rect, 0, color);
+            // Over a darkened color the image would be as bright as ever.
+            let image = region.image.as_ref().filter(|_| !region.disabled);
+            let over_image = image.is_some_and(|image| plugin_image::draw(ui, rect, image));
+            let lit = pulse::draw(ui, rect, region.pulsed);
+            label::draw(ui, rect, color, over_image || lit, &region.label);
+            let held = self.held.as_ref().filter(|held| held.region == index);
+            if let Some(held) = held.filter(|_| !region.disabled) {
                 painter.rect_stroke(
                     rect,
                     0,
@@ -296,10 +346,10 @@ impl Surface {
                     source: egui::MouseWheelSource::Wheel | egui::MouseWheelSource::Unknown,
                     ..
                 } if delta.y != 0.0 => {
-                    if let Some(pos) = hover.filter(|&pos| can_press(pos)) {
-                        if let Some(index) = regions.iter().position(|rect| rect.contains(pos)) {
-                            self.change(regions, "wheel", index, pos);
-                        }
+                    if let Some(pos) = hover.filter(|&pos| can_press(pos))
+                        && let Some(index) = regions.iter().position(|rect| rect.contains(pos))
+                    {
+                        self.change(regions, "wheel", index, pos);
                     }
                 }
                 Event::PointerMoved(pos) => {
@@ -326,24 +376,24 @@ impl Surface {
 
     fn release(&mut self) {
         if let Some(held) = self.held.take() {
-            self.events.push(Change {
-                kind: "up",
-                region: held.region,
-                x: held.relative.x,
-                y: held.relative.y,
-            });
+            self.emit("up", held.region, held.relative);
         }
+    }
+
+    fn release_keys(&mut self) {
+        let emit = |kind: &str, key: &str| self.events.push(json!({"kind":kind, "key":key}));
+        self.keys.release(emit);
+    }
+
+    fn emit(&mut self, kind: &str, region: usize, at: Vec2) {
+        self.events
+            .push(json!({"kind":kind, "region":region, "x":at.x, "y":at.y}));
     }
 
     fn change(&mut self, regions: &[Rect], kind: &'static str, region: usize, pos: Pos2) {
         let rect = regions[region];
         let relative = (pos.clamp(rect.min, rect.max) - rect.min) / rect.size();
-        self.events.push(Change {
-            kind,
-            region,
-            x: relative.x,
-            y: relative.y,
-        });
+        self.emit(kind, region, relative);
         match kind {
             "down" | "move" => {
                 self.held = Some(Held {

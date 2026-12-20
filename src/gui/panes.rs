@@ -1,5 +1,5 @@
 //! The contents of each tile of the main window, drawn into the `Ui` the tile gives.
-use super::{logs, Editor};
+use super::{Editor, logs};
 use crate::{
     control::{Control, TIMELINE_MIDI, TIMELINE_READ},
     timeline,
@@ -26,12 +26,10 @@ impl Editor {
                     egui::Button::new(crate::i18n::t("m000")),
                 )
                 .clicked()
+                && let Some(control) = &mut self.control
+                && let Err(error) = control.stop("GUI Stop")
             {
-                if let Some(control) = &mut self.control {
-                    if let Err(error) = control.stop("GUI Stop") {
-                        self.error(crate::i18n::t("m000"), error);
-                    }
-                }
+                self.error(crate::i18n::t("m000"), error);
             }
             if ready {
                 ui.label(crate::i18n::t("m044"));
@@ -43,8 +41,13 @@ impl Editor {
         }
     }
 
-    /// Results, errors, the installer and the run count.
-    pub(super) fn main_pane(&mut self, ui: &mut egui::Ui, preparing: bool) {
+    /// Results, errors, the installer, the run count and the load of each track.
+    pub(super) fn main_pane(
+        &mut self,
+        ui: &mut egui::Ui,
+        preparing: bool,
+        projected: Option<&View>,
+    ) {
         if preparing {
             ui.disable();
         }
@@ -58,24 +61,26 @@ impl Editor {
         let missing = self.control.as_ref().is_some_and(|c| c.missing_surge);
         if self.installer.show(ui, missing) {
             self.error.clear();
-            if let Some(control) = &mut self.control {
-                if let Err(error) = control.retry_surge() {
-                    self.error = error;
-                }
+            if let Some(control) = &mut self.control
+                && let Err(error) = control.retry_surge()
+            {
+                self.error = error;
             }
         }
         if !self.error.is_empty() {
             ui.colored_label(egui::Color32::LIGHT_RED, &*mask(&self.error));
         }
-        egui::ScrollArea::horizontal()
+        // The default minimum height would push the last rows out of a low pane.
+        egui::ScrollArea::both()
             .id_salt("execution_meters")
+            .auto_shrink(false)
+            .min_scrolled_height(0.0)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    self.performance.show(
-                        ui,
-                        self.control.as_ref().map(|control| control.log.execution),
-                    );
-                });
+                self.performance.show(
+                    ui,
+                    self.control.as_ref().map(|control| control.log.execution),
+                    projected.filter(|_| self.settings.track_load),
+                );
             });
     }
 
@@ -122,22 +127,20 @@ impl Editor {
                     cycle = Some(command);
                 }
             }
-            if let Some(snapshot) = &self.timeline {
-                if let Some(target) = snapshot.light["scopeTarget"].as_i64().filter(|id| *id >= 0) {
-                    if let Some(track) = snapshot.light["tracks"].as_array().and_then(|tracks| {
-                        tracks.iter().find(|track| {
-                            track["nodes"].as_array().is_some_and(|nodes| {
-                                nodes
-                                    .iter()
-                                    .any(|node| node["instanceId"].as_i64() == Some(target))
-                            })
+            if let Some(snapshot) = &self.timeline
+                && let Some(target) = snapshot.light["scopeTarget"].as_i64().filter(|id| *id >= 0)
+                && let Some(track) = snapshot.light["tracks"].as_array().and_then(|tracks| {
+                    tracks.iter().find(|track| {
+                        track["nodes"].as_array().is_some_and(|nodes| {
+                            nodes
+                                .iter()
+                                .any(|node| node["instanceId"].as_i64() == Some(target))
                         })
-                    }) {
-                        if let Some(id) = track["trackId"].as_str() {
-                            ui.monospace(id);
-                        }
-                    }
-                }
+                    })
+                })
+                && let Some(id) = track["trackId"].as_str()
+            {
+                ui.monospace(id);
             }
         });
         if let (Some(command), Some(control)) = (cycle, &mut self.control) {
@@ -168,10 +171,15 @@ impl Editor {
             tracks: None,
             signal_graph: None,
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
         };
         if name == crate::extension::VOICEVOX {
             self.voicevox_pane(ui, name, id, frame);
+            return;
+        }
+        if name == crate::extension::BREAKBEAT {
+            self.breakbeat_pane(ui, name, id, frame);
             return;
         }
         if name == crate::extension::SIGNAL_GRAPH {

@@ -1,17 +1,19 @@
-//! `repl.ui` windows as panes: the registry decides which exist, the layout where.
-use super::{Float, Layout, Pane, Panes, Window};
+//! Panes listed outside the layout, `repl.ui` windows and plug-in editors: the list
+//! decides which exist, the layout where.
+use super::{Float, Layout, Pane, Panes, Window, plugin_ui::PluginUis};
 use crate::script_ui::surface;
 use eframe::egui;
 use egui_tiles::{Tile, Tree};
 
 impl Layout {
-    /// Drops the script panes whose window is gone and puts a newly shown window in its
-    /// own OS window. A window shown again keeps its place.
-    pub(super) fn sync(&mut self, windows: &[Window]) {
+    /// Drops the panes whose window or editor is gone and puts a newly shown one in its
+    /// own OS window, a surface where it last was. One shown again keeps its place.
+    pub(super) fn sync(&mut self, windows: &[Window], plugin_uis: &PluginUis) {
         let surfaces = surface::ids();
         let shown = |pane: &Pane| match pane {
             Pane::Script(id) => windows.iter().any(|window| &window.id == id),
             Pane::Surface(id) => surfaces.contains(id),
+            Pane::PluginUi(instance) => plugin_uis.contains(*instance),
             _ => true,
         };
         let drop = |tree: &mut Tree<Pane>| {
@@ -32,12 +34,14 @@ impl Layout {
         let panes = windows
             .iter()
             .map(|window| Pane::Script(window.id.clone()))
-            .chain(surfaces.into_iter().map(Pane::Surface));
+            .chain(surfaces.into_iter().map(Pane::Surface))
+            .chain(plugin_uis.instances().map(Pane::PluginUi));
         for pane in panes {
             if !floating.contains(&pane) && self.tree.tiles.find_pane(&pane).is_none() {
-                let float = Float::single(pane);
-                self.fresh.push(float.id);
-                self.floating.push(float);
+                match pane {
+                    Pane::Surface(id) => self.open_surface(id),
+                    pane => self.open_window(Float::single(pane)),
+                }
             }
         }
     }
@@ -48,7 +52,7 @@ impl Panes<'_> {
         let close = |input: &mut egui::InputState| {
             input.focused && crate::keybinds::consume(input, crate::keybinds::Command::CloseWindow)
         };
-        if self.in_window && ui.input_mut(close) {
+        if self.in_float() && ui.input_mut(close) {
             surface::close(id);
             return;
         }
@@ -78,11 +82,11 @@ impl Panes<'_> {
         }
     }
 
-    /// Removes a script pane's window from the registry; the next frame's `sync` drops
-    /// the pane.
-    pub(super) fn close(&self, pane: &Pane) {
+    /// Removes a transient pane from its list; the next frame's `sync` drops the pane.
+    pub(super) fn close(&mut self, pane: &Pane) {
         match pane {
             Pane::Surface(id) => surface::close(id),
+            Pane::PluginUi(instance) => self.editor.plugin_uis.close(*instance),
             Pane::Script(id) => {
                 if let Some(window) = self.windows.iter().find(|window| &window.id == id) {
                     crate::script_ui::close(window);

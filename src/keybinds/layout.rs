@@ -18,7 +18,7 @@ pub(crate) fn layout_character(key: Key) -> Option<char> {
     use std::ffi::c_void;
 
     #[link(name = "user32")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetKeyboardLayout(thread_id: u32) -> *mut c_void;
         fn MapVirtualKeyExW(code: u32, map_type: u32, layout: *mut c_void) -> u32;
     }

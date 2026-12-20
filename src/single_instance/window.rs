@@ -5,19 +5,19 @@ use std::{
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     path::Path,
 };
-use windows_sys::core::BOOL;
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM},
     Storage::FileSystem::{
-        FileIdInfo, GetFileInformationByHandleEx, FILE_ID_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
-        FILE_SHARE_WRITE,
+        FILE_ID_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FileIdInfo,
+        GetFileInformationByHandleEx,
     },
     UI::WindowsAndMessaging::{
-        EnumWindows, FlashWindowEx, GetForegroundWindow, GetPropW, IsIconic, IsWindowVisible,
-        RemovePropW, SetForegroundWindow, SetPropW, ShowWindowAsync, FLASHWINFO, FLASHW_TRAY,
-        SW_RESTORE,
+        EnumWindows, FLASHW_TRAY, FLASHWINFO, FlashWindowEx, GetForegroundWindow, GetPropW,
+        IsIconic, IsWindowVisible, RemovePropW, SW_RESTORE, SetForegroundWindow, SetPropW,
+        ShowWindowAsync,
     },
 };
+use windows_sys::core::BOOL;
 
 /// A window property tied to the actual lock file, including when it is opened via an alias.
 pub(super) struct Key(Vec<u16>);
@@ -83,16 +83,32 @@ impl Key {
 
 #[derive(Default)]
 pub struct MainWindow {
+    handle: isize,
     registration: Option<(HWND, Key)>,
     activation_attempted: bool,
 }
 
 impl MainWindow {
+    /// Of a window that is not eframe's, for a test that stands in for it.
+    pub fn of(handle: isize) -> Self {
+        Self {
+            handle,
+            ..Self::default()
+        }
+    }
+
+    /// `None` without a window: headless.
+    pub fn handle(&self) -> Option<isize> {
+        (self.handle != 0).then_some(self.handle)
+    }
+
     pub(super) fn new(cc: &eframe::CreationContext<'_>, key: Option<Key>) -> Self {
-        let registration = hwnd(cc)
+        let handle = hwnd(cc);
+        let registration = handle
             .zip(key)
             .filter(|(hwnd, key)| unsafe { SetPropW(*hwnd, key.0.as_ptr(), *hwnd) != 0 });
         Self {
+            handle: handle.map_or(0, |hwnd| hwnd as isize),
             registration,
             activation_attempted: false,
         }

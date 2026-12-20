@@ -39,13 +39,12 @@ impl Drift {
             self.shift = phase.zip(reference).map_or(0.0, |(p, r)| wrap(r - p));
             self.enabled = phase.is_some();
             self.reference = None;
-        } else if self.enabled {
-            if let Some((phase, target)) = phase.zip(self.target) {
-                let dt =
-                    record.available_serial.saturating_sub(self.serial) as f64 / f64::from(rate);
-                let alpha = -(-dt / FOLLOW_SECONDS).exp_m1();
-                self.shift += alpha * wrap(target - phase - self.shift);
-            }
+        } else if self.enabled
+            && let Some((phase, target)) = phase.zip(self.target)
+        {
+            let dt = record.available_serial.saturating_sub(self.serial) as f64 / f64::from(rate);
+            let alpha = -(-dt / FOLLOW_SECONDS).exp_m1();
+            self.shift += alpha * wrap(target - phase - self.shift);
         }
         if let Some(phase) = phase {
             self.reference = Some((phase + self.shift).rem_euclid(1.0));

@@ -10,13 +10,11 @@ use std::{
 };
 
 pub(crate) mod arpeggiator;
-mod console;
-pub(crate) mod dock;
-pub(crate) use dock::key_regression::run as keys_regression;
-pub(crate) use dock::regression::run as dock_regression;
-pub(crate) use dock::script_regression::run as dock_script_ui_regression;
+pub(crate) mod breakbeat;
 pub(crate) mod clip_panes;
+mod console;
 mod dialog;
+pub(crate) mod dock;
 mod extension_enables;
 mod global_keys;
 mod help;
@@ -30,7 +28,7 @@ mod pane_load_tests;
 mod panes;
 mod patch;
 pub(crate) mod pattern_song;
-mod performance;
+pub(crate) mod performance;
 mod player_download;
 mod recording_monitor;
 pub(crate) mod scope_panes;
@@ -130,6 +128,7 @@ struct Editor {
     /// The first cell of the startup code, run once the host is ready; only with the easy style.
     startup_run: Option<crate::execution::Request>,
     layout: dock::Layout,
+    plugin_uis: dock::plugin_ui::PluginUis,
     pane_collapse: dock::collapse::State,
     /// The layout's source, chosen in the settings; `None` keeps the layout in memory
     /// only.
@@ -187,6 +186,7 @@ impl Editor {
             snippet_execution: snippet_execution::Pending::default(),
             startup_run,
             layout,
+            plugin_uis: Default::default(),
             pane_collapse: dock::collapse::State::default(),
             layout_file,
             layout_picker: dock::picker::Picker::default(),
@@ -210,13 +210,13 @@ impl Editor {
         let result = Log::new().and_then(|log| {
             self.log_path = log.path.clone();
             self.frames = Some(crate::frame_monitor::start(&log.path));
-            Control::open(log, INIT, false)
+            let mut control = Control::open(log, INIT, false)?;
+            control.enable_gui();
+            control.dock_plugin_uis()?;
+            Ok(control)
         });
         match result {
-            Ok(mut control) => {
-                control.enable_gui();
-                self.control = Some(control);
-            }
+            Ok(control) => self.control = Some(control),
             Err(error) => self.error = crate::i18n::render("f000", &[("error", error.to_string())]),
         }
     }
@@ -269,6 +269,9 @@ impl Editor {
         let Some(control) = &mut self.control else {
             return Err(crate::i18n::t("m061").into());
         };
+        if request.scope != crate::keybinds::SCRIPT_SCOPE {
+            crate::script_editor::scripted::will_run(&self.code, &request);
+        }
         let result = control.run_request(&request);
         if let Err(error) = &result {
             self.error(crate::i18n::t("stage_script"), error.clone());
@@ -278,6 +281,12 @@ impl Editor {
         }
         self.refresh_timeline();
         result
+    }
+    /// Makes the changes scripts asked of the code.
+    fn take_scripted_edits(&mut self, ctx: &egui::Context) {
+        if let Err(error) = self.script_editor.take_scripted(ctx, &mut self.code) {
+            self.error(crate::i18n::t("stage_script"), error);
+        }
     }
     /// Runs the functions `repl.keys.bind` gave the keys pressed in this frame.
     fn run_key_scripts(&mut self, ctx: &egui::Context) {
@@ -309,6 +318,7 @@ impl eframe::App for Editor {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         crate::frame_monitor::beat();
         let ctx = ui.ctx().clone();
+        self.take_scripted_edits(&ctx);
         let closing = self.exit_handlers_ran
             || ctx.input(|input| input.viewport().close_requested())
             || crate::script_ui::restart_requested();
@@ -324,10 +334,9 @@ impl eframe::App for Editor {
             && !crate::script_ui::choices::active()
             && crate::script_ui::take_layout_history_request()
             && !self.layout_picker.active()
+            && let Err(error) = self.open_layout_preview()
         {
-            if let Err(error) = self.open_layout_preview() {
-                self.error(crate::i18n::t("layout_history_title"), error);
-            }
+            self.error(crate::i18n::t("layout_history_title"), error);
         }
         self.player_download.update();
         // Present the overlay before synchronous native initialization begins.
@@ -348,18 +357,17 @@ impl eframe::App for Editor {
         }
         let active = self.snippet_execution.is_pending()
             || ctx.input(|input| !input.events.is_empty() || input.pointer.any_down());
-        if let Some(control) = &mut self.control {
-            if let Err(error) = control.refresh_catalog_when_idle(active) {
-                self.error(crate::i18n::t("stage_prepare"), error);
-            }
+        if let Some(control) = &mut self.control
+            && let Err(error) = control.refresh_catalog_when_idle(active)
+        {
+            self.error(crate::i18n::t("stage_prepare"), error);
         }
         if self.last_observation.elapsed() >= Duration::from_millis(100) {
-            if let Some(control) = &mut self.control {
-                if control.ready {
-                    if let Ok(observation) = control.observe("GUI periodic; history snapshot") {
-                        self.performance.record(&observation, Instant::now());
-                    }
-                }
+            if let Some(control) = &mut self.control
+                && control.ready
+                && let Ok(observation) = control.observe("GUI periodic; history snapshot")
+            {
+                self.record_load(&observation);
             }
             if self.control.as_ref().is_some_and(|control| control.ready) {
                 self.refresh_timeline();
@@ -372,10 +380,11 @@ impl eframe::App for Editor {
                 .is_some_and(|c| c.ready && !c.stopping),
             !self.error.is_empty() || self.control.as_ref().is_some_and(|c| c.missing_surge),
         );
-        if !self.startup.is_preparing() && self.control.as_ref().is_some_and(|c| c.ready) {
-            if let Some(request) = self.startup_run.take() {
-                self.snippet_execution.queue(request);
-            }
+        if !self.startup.is_preparing()
+            && self.control.as_ref().is_some_and(|c| c.ready)
+            && let Some(request) = self.startup_run.take()
+        {
+            self.snippet_execution.queue(request);
         }
         let preparing = self.startup.is_preparing()
             || self.snippet_execution.is_pending()
@@ -400,11 +409,11 @@ impl eframe::App for Editor {
             self.show_layout_preview(&ctx);
         } else {
             self.settings.show(&ctx, &mut self.extensions);
-            if let Some(file) = self.layout_file.as_mut() {
-                if self.settings.take_layout_switch() {
-                    file.switch(&mut self.layout);
-                    self.load_layout_inputs();
-                }
+            if let Some(file) = self.layout_file.as_mut()
+                && self.settings.take_layout_switch()
+            {
+                file.switch(&mut self.layout);
+                self.load_layout_inputs();
             }
             self.help.show(&ctx);
         }
@@ -412,6 +421,7 @@ impl eframe::App for Editor {
         crate::script_ui::choices::show(&ctx);
         self.run_exit_handlers_on_close(&ctx);
         self.dialogs.show(&ctx);
+        self.place_plugin_containers(&ctx);
         ctx.request_repaint_after(Duration::from_millis(16));
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
@@ -421,15 +431,15 @@ impl eframe::App for Editor {
         if self.uses_auto_layout() {
             self.layout.inputs = Some(self.input_places(&self.layout));
         }
-        if let Some(file) = &mut self.layout_file {
-            if let Err(error) = file.finish(&self.layout) {
-                eprintln!("{error}");
-                if let Some(control) = &mut self.control {
-                    let _ = control.log.event(
-                        "layout_history_error",
-                        serde_json::json!({ "error": error }),
-                    );
-                }
+        if let Some(file) = &mut self.layout_file
+            && let Err(error) = file.finish(&self.layout)
+        {
+            eprintln!("{error}");
+            if let Some(control) = &mut self.control {
+                let _ = control.log.event(
+                    "layout_history_error",
+                    serde_json::json!({ "error": error }),
+                );
             }
         }
         if let Some(control) = &mut self.control {

@@ -19,9 +19,9 @@ pub(crate) mod source_regression;
 use super::Editor;
 use crate::resources::Source;
 use eframe::egui;
-use pattern_song::{State, MEASURE_TICKS, TICKS_PER_BEAT};
-use repl_extension_api::{pattern_song as api, Frame};
-use serde_json::{json, Value};
+use pattern_song::{MEASURE_TICKS, State, TICKS_PER_BEAT};
+use repl_extension_api::{Frame, pattern_song as api};
+use serde_json::{Value, json};
 use std::{cell::Cell, collections::HashMap};
 use timeline_view::projection::View;
 
@@ -199,7 +199,7 @@ impl Editor {
             .cloned()
             .collect();
         for key in keys {
-            self.select_step_sequencer(key, track_id.clone(), Some(1));
+            self.select_step_sequencer(key, track_id.clone(), Some(1), serde_json::Value::Null);
         }
     }
 

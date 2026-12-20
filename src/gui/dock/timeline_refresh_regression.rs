@@ -1,18 +1,19 @@
 //! `--e2e timeline-refresh`: right after a note is added, the tempo changes, an edit is
-//! undone, a track with a clip is added and removed, and a saved project is opened again,
+//! undone, a file with a tempo of its own is imported and taken back, a track with a clip is
+//! added and removed, and a saved project is opened again,
 //! what the panes draw from (the editor's projection, which the timeline, the event list and
 //! Note Flow draw, and a step sequencer's grid, both kept between timeline reads) shows the
 //! change and equals what a fresh read projects.
 //! The test-owned cells are `tests/e2e/timeline-refresh.js`.
 use super::{
     e2e_engine::{call, control},
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
 use repl_extension_api::step_sequencer::Cell;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
-use timeline_view::{projection::View, Snapshot};
+use timeline_view::{Snapshot, projection::View};
 
 const CASE: &str = "timeline-refresh";
 
@@ -67,13 +68,24 @@ fn drawn(snapshot: &Snapshot, view: &View, instance: &str) -> Result<Drawn, Stri
 }
 
 /// What a frame drew after a timeline read, checked against a fresh read.
-fn settled(harness: &mut Harness) -> Result<Drawn, String> {
+fn settled(harness: &mut Harness, script: &Script) -> Result<Drawn, String> {
     harness.editor.refresh_timeline();
     if !harness.editor.timeline_error.is_empty() {
         return Err(harness.editor.timeline_error.clone());
     }
     harness.frame(DEFAULT, vec![]);
     let snapshot = harness.editor.timeline.clone().ok_or("No timeline")?;
+    // Asked of UAPMD, which the fresh read below does not do for what is kept.
+    let tempos = call(harness, script, "tempos", &json!({}))?;
+    let points = |tempos: &Value| -> Vec<(Option<f64>, Option<f64>)> {
+        (tempos.as_array().into_iter().flatten())
+            .map(|t| (t["seconds"].as_f64(), t["bpm"].as_f64()))
+            .collect()
+    };
+    let drawn_tempos = &snapshot.heavy.tempo_map["tempos"];
+    if points(drawn_tempos) != points(&tempos) {
+        return Err(format!("Drawn at {drawn_tempos}, UAPMD's tempos {tempos}"));
+    }
     let view = harness.editor.projected.take(&snapshot, None);
     let shown = drawn(&snapshot, &view, "drawn");
     harness.editor.projected.put(view);
@@ -94,6 +106,8 @@ fn check(harness: &mut Harness, script: &Script, project: &Path) -> Result<(), S
     // Each change, and whether the panes show something new after it.
     let steps = [
         ("prepare", json!({}), true),
+        ("import", json!({}), true),
+        ("undo", json!({}), true),
         ("add note", json!({"pitch": 64, "tick": 960}), true),
         ("tempo", json!({"bpm": 60}), true),
         ("save", path.clone(), false),
@@ -107,7 +121,7 @@ fn check(harness: &mut Harness, script: &Script, project: &Path) -> Result<(), S
     let mut seen = vec![];
     for (title, args, changes) in steps {
         call(harness, script, title, &args)?;
-        let now = settled(harness)?;
+        let now = settled(harness, script)?;
         if changes && last.as_ref() == Some(&now) {
             return Err(format!(
                 "After {title} the panes show what they showed: {now:?}"
@@ -125,11 +139,10 @@ fn check(harness: &mut Harness, script: &Script, project: &Path) -> Result<(), S
         last = Some(now);
     }
     let loaded = &seen[seen.len() - 1]["notes"];
-    if loaded != &seen[2]["notes"] {
-        return Err(format!(
-            "The loaded project shows {loaded}, saved {}",
-            seen[2]["notes"]
-        ));
+    let saved = seen.iter().find(|step| step["title"] == "save");
+    let saved = &saved.ok_or("Not saved")?["notes"];
+    if loaded != saved {
+        return Err(format!("The loaded project shows {loaded}, saved {saved}"));
     }
     control(harness)?
         .log

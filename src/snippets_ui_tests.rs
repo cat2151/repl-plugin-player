@@ -1,5 +1,5 @@
 use super::*;
-use egui::{epaint::Shape, Event, Pos2, RawInput, Rect};
+use egui::{Event, Pos2, RawInput, Rect, epaint::Shape};
 
 fn text_rect(shapes: &[egui::epaint::ClippedShape], needle: &str) -> (Rect, Rect) {
     fn find(shape: &Shape, needle: &str) -> Option<Rect> {

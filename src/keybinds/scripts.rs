@@ -1,8 +1,8 @@
 //! `[scripts]` of `keybinds.toml`, and the keys `repl.keys.bind` gives a script
 //! function. Rust only names the pressed key; the function stays in JavaScript.
-use super::{binding, binding_extra, drop_typed, get, Binding, Command, Keybinds};
+use super::{Binding, Command, Keybinds, binding, binding_extra, drop_typed, get};
 use eframe::egui::{self, Event, Modifiers};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::sync::Mutex;
 
 pub(super) const TABLE: &str = "scripts";

@@ -1,4 +1,4 @@
-//! `repl.patchBrowser`: the player's patch or effect browser as events for a
+//! `repl.patchBrowser`: the player's patch, effect or drum kit browser as events for a
 //! script, which applies the sounds itself. Unless the script opened it with
 //! `cell:false`, the last selection the script accepted becomes one cell,
 //! written by the GUI after the script returns.
@@ -8,7 +8,7 @@ use crate::{
     resident_ipc::{self, NodeBrowser, Selected},
     snippets::Snippet,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{cell::RefCell, path::PathBuf};
 
 struct Browser {
@@ -59,11 +59,12 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
             let kind = match input["kind"].as_str() {
                 None | Some("patch") => Kind::Patch,
                 Some("effect") => Kind::Effect,
+                Some("kit") => Kind::Kit,
                 Some(other) => {
                     return Err(crate::i18n::render(
                         "patch_browse_03",
                         &[("kind", other.to_string())],
-                    ))
+                    ));
                 }
             };
             let cell = input["cell"].as_bool().unwrap_or(true);
@@ -252,7 +253,7 @@ fn offer(
 ) -> Result<(Option<Snippet>, PathBuf), String> {
     let snippet = match (track, kind) {
         (None, _) => None,
-        (Some(track), Kind::Patch) => Some(crate::patch_cell::snippet(selected, track)),
+        (Some(track), Kind::Patch | Kind::Kit) => Some(crate::patch_cell::snippet(selected, track)),
         (Some(track), Kind::Effect) => Some(crate::patch_cell::effect(selected, track)?),
     };
     Ok((snippet, state_file(selected)?))

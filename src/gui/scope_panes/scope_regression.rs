@@ -1,7 +1,6 @@
 use crate::gui::dock::{
-    file,
-    harness::{Harness, DEFAULT},
-    Pane,
+    Pane, file,
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
 use eframe::egui::{self, Event, PointerButton, Shape};
@@ -32,11 +31,7 @@ pub(super) fn check_effect_spectrum(
             .into_iter()
             .max_by(|a, b| {
                 let order = a.center().x.total_cmp(&b.center().x);
-                if master {
-                    order
-                } else {
-                    order.reverse()
-                }
+                if master { order } else { order.reverse() }
             })
             .ok_or("No comparison button in Signal Flow")?;
         harness.frame(DEFAULT, vec![Event::PointerMoved(button.center())]);
@@ -400,7 +395,9 @@ fn wait_for_curves(harness: &mut Harness, left: Option<f64>) -> Result<[usize; 2
             return Ok(lengths);
         }
         if Instant::now() >= deadline {
-            return Err(format!("Unexpected scope curve lengths {lengths:?}, expected the left one {left:?} times the right one"));
+            return Err(format!(
+                "Unexpected scope curve lengths {lengths:?}, expected the left one {left:?} times the right one"
+            ));
         }
         crate::frame_monitor::beat();
         std::thread::sleep(Duration::from_millis(15));

@@ -4,10 +4,10 @@
 //! phrase where phrases overlap, one that names none is an error, and a click in the pane
 //! sings the caret's cell again in the clicked voice.
 use crate::gui::dock::{
+    Pane,
     e2e_engine::{call, control, listen},
     file,
-    harness::{Harness, DEFAULT},
-    Pane,
+    harness::{DEFAULT, Harness},
 };
 use crate::{
     control::Control,
@@ -16,11 +16,11 @@ use crate::{
     snippets::Library,
 };
 use eframe::egui;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener},
-    sync::{mpsc, Arc},
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 use voicevox_voices::Voice;

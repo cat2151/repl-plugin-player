@@ -1,7 +1,7 @@
 //! Fold only the layout: the TextEdit buffer, character offsets and undo history
 //! always contain the complete script.
 use crate::execution;
-use eframe::egui::{self, text::CCursor, text::CCursorRange, text::Galley, Event, Key};
+use eframe::egui::{self, Event, Key, text::CCursor, text::CCursorRange, text::Galley};
 use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
 #[derive(Default)]

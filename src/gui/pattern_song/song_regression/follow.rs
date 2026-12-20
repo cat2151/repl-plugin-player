@@ -3,7 +3,7 @@
 use super::{control, show::texts_in};
 use crate::e2e_script::Script;
 use crate::gui::clip_panes::event_list_regression::playing::marked_rows;
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use std::{
     ops::Range,
     time::{Duration, Instant},

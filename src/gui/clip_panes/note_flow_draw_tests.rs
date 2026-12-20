@@ -1,10 +1,10 @@
 //! `builtin/note-flow` drawn headless through the app's loader.
-use crate::extension::tests::{context, frame};
 use crate::extension::Extensions;
-use eframe::egui::{epaint::Shape, Color32, Rect};
+use crate::extension::tests::{context, frame};
+use eframe::egui::{Color32, Rect, epaint::Shape};
 use repl_extension_api::{
-    clips::{ClipPane, Note, Track},
     Frame,
+    clips::{ClipPane, Note, Track},
 };
 use std::cell::Cell;
 
@@ -56,6 +56,7 @@ fn draw_pitch(pitch: u8, playhead: f64) -> (Vec<Shape>, f32) {
             tracks: None,
             signal_graph: None,
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
             clips: Some(ClipPane {
                 tracks: &tracks,
@@ -115,8 +116,10 @@ fn the_sounding_note_is_lit() {
 fn colors_follow_the_fifth_circle_from_c_major() {
     let (shapes, _) = draw_pitch(67, 3.5);
     let green_side = Color32::from_rgb(0x2e, 0xe5, 0xd2).gamma_multiply(0.9);
-    assert!(shapes
-        .iter()
-        .any(|shape| matches!(shape, Shape::Rect(rect) if rect.fill == green_side)));
+    assert!(
+        shapes
+            .iter()
+            .any(|shape| matches!(shape, Shape::Rect(rect) if rect.fill == green_side))
+    );
     assert!(notes(&shapes, 0.9).is_empty());
 }

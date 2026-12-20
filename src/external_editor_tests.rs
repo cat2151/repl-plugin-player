@@ -122,10 +122,10 @@ fn editor_receives_the_config_path() {
         let _ = std::fs::remove_file(&received);
         open_config(Some(&editor), config).unwrap();
         for _ in 0..100 {
-            if let Ok(text) = std::fs::read_to_string(&received) {
-                if text.ends_with('\n') {
-                    return text.trim().to_string();
-                }
+            if let Ok(text) = std::fs::read_to_string(&received)
+                && text.ends_with('\n')
+            {
+                return text.trim().to_string();
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
         }

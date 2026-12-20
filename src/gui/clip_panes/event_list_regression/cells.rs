@@ -2,11 +2,11 @@
 //! `Ctrl+Z` undoes it, `.` sets it again on another note, `p`, `g` and `m` set its pitch,
 //! duration and position; a text that reads as nothing gets a red frame and changes nothing.
 //! The project's stored events follow the pane. The focused editor takes `Ctrl+Z`.
-use super::edit::{key_of, stored, wait, Stored, NOTE_OFF, NOTE_ON};
+use super::edit::{NOTE_OFF, NOTE_ON, Stored, key_of, stored, wait};
 use super::keys::press;
 use crate::e2e_script::Script;
-use crate::gui::dock::harness::{Harness, DEFAULT};
-use eframe::egui::{self, epaint::Shape, Color32, Event, PointerButton, Rect};
+use crate::gui::dock::harness::{DEFAULT, Harness};
+use eframe::egui::{self, Color32, Event, PointerButton, Rect, epaint::Shape};
 use std::time::{Duration, Instant};
 
 /// The frame `extensions/builtin/src/event_list/field.rs` draws around a text that reads as

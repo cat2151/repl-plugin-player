@@ -1,10 +1,10 @@
 //! The event list's track switched with `Ctrl+→`/`Ctrl+←` while the pane has focus, through
 //! every track the pane can follow, from the last on to the first and back; the cursor keeps
 //! its timeline tick.
-use super::keys::{cursor, press, At};
+use super::keys::{At, cursor, press};
 use super::playing::numbers;
 use super::{INSTANCE, NAME, NOTES, ROWS};
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use eframe::egui::{self, PointerButton};
 
 /// `long` is the track the pane shows now and `listed` the imported track; both have a row at
@@ -74,7 +74,7 @@ pub(super) fn check(harness: &mut Harness, long: &str, listed: &str) -> Result<u
                     found => {
                         return Err(format!(
                             "After {key} to {expected}: the cursor is {found:?}, not on row 0"
-                        ))
+                        ));
                     }
                 }
             }

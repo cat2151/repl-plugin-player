@@ -2,6 +2,7 @@
 use super::context::{Clip, Context};
 use crate as seq;
 use serde_json::Value;
+use std::{collections::BTreeMap, rc::Rc};
 
 pub struct Pane {
     pub track_id: Option<String>,
@@ -11,6 +12,8 @@ pub struct Pane {
     pub pitch: Option<u8>,
     pub step: usize,
     pub set: seq::Set,
+    /// The rows a script listed for the track in place of `set`'s.
+    pub names: Option<Rc<Names>>,
     pub zoom: f64,
     /// The loop's first and last measures.
     pub a: u32,
@@ -34,6 +37,7 @@ impl Default for Pane {
             pitch: None,
             step: 0,
             set: seq::Set::default(),
+            names: None,
             zoom: 1.0,
             a: 1,
             b: 1,
@@ -46,6 +50,24 @@ impl Default for Pane {
             harmony: Harmony::default(),
         }
     }
+}
+
+/// Listed pitches with the name of each, empty when it has none.
+pub type Names = BTreeMap<u8, String>;
+
+/// `[[pitch, name|null], ...]`; an empty list is none.
+pub fn names(value: &Value) -> Result<Option<Rc<Names>>, String> {
+    let entry = |entry: &Value| {
+        let pitch = entry[0].as_u64().filter(|p| *p <= 127)? as u8;
+        match &entry[1] {
+            Value::Null => Some((pitch, String::new())),
+            name => Some((pitch, name.as_str()?.trim().to_owned())),
+        }
+    };
+    let names: Names = (value.as_array())
+        .and_then(|list| list.iter().map(entry).collect())
+        .ok_or("notes: [[pitch 0..127, name], ...]")?;
+    Ok((!names.is_empty()).then(|| Rc::new(names)))
 }
 
 /// The key and the chords JS handed in, chords placed by measure and beat.
@@ -136,6 +158,17 @@ pub struct Shown<'a> {
     pub measure: seq::Measure,
     pub notes: Vec<seq::Note>,
     pub layout: seq::Layout,
+    pub names: Option<Rc<Names>>,
+}
+
+impl Shown<'_> {
+    /// `42 name` for a listed pitch with a name, or its note name.
+    pub fn label(&self, pitch: u8) -> String {
+        match self.names.as_ref().and_then(|names| names.get(&pitch)) {
+            Some(name) if !name.is_empty() => format!("{pitch} {name}"),
+            _ => seq::name(pitch),
+        }
+    }
 }
 
 impl Pane {
@@ -144,7 +177,10 @@ impl Pane {
     pub fn shown<'a>(&mut self, context: &'a Context) -> Result<Shown<'a>, String> {
         let (clip, measure) = context.target(self.measure)?;
         let notes = seq::notes(&clip.events);
-        let layout = seq::layout(&measure, &notes, &self.harmony.on(&clip.grid), self.set);
+        let layout = match &self.names {
+            Some(names) => seq::listed(&measure, &notes, |pitch| names.contains_key(&pitch)),
+            None => seq::layout(&measure, &notes, &self.harmony.on(&clip.grid), self.set),
+        };
         self.pitch = match self.pitch {
             None => seq::initial_pitch(&layout.rows, &notes),
             Some(pitch) => seq::nearest(&layout.rows, pitch).or(Some(pitch)),
@@ -155,7 +191,16 @@ impl Pane {
             measure,
             notes,
             layout,
+            names: self.names.clone(),
         })
+    }
+
+    /// Listed rows are of the sounds on one track, so another track drops them.
+    pub fn follow(&mut self, track_id: &str) {
+        if self.track_id.as_deref() != Some(track_id) {
+            self.track_id = Some(track_id.to_owned());
+            self.names = None;
+        }
     }
 
     pub fn cursor(&self) -> u8 {

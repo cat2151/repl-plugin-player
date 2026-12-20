@@ -2,7 +2,7 @@ use super::{Plan, Producer, SerialEvent};
 use repl_extension_api::signal_graph::{Edge, Endpoint, EventActivity, Port, TrackActivity};
 use std::{
     collections::{BTreeMap, HashMap},
-    ffi::{c_char, c_void, CStr},
+    ffi::{CStr, c_char, c_void},
     sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed},
     time::Instant,
 };
@@ -214,17 +214,17 @@ pub(in crate::graph_scopes) unsafe extern "C" fn events(
         2 => &capture.serial_outputs,
         _ => return,
     };
-    if let Some(&index) = indexes.get(&id) {
-        if has_event(
+    if let Some(&index) = indexes.get(&id)
+        && has_event(
             unsafe { crate::scope_capture::event_words(words, count) },
             frames,
             group,
-        ) {
-            publish_event(
-                &capture.events[index].1,
-                event_clock(capture.origin, Instant::now()),
-            );
-        }
+        )
+    {
+        publish_event(
+            &capture.events[index].1,
+            event_clock(capture.origin, Instant::now()),
+        );
     }
 }
 

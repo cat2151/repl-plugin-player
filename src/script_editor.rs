@@ -2,11 +2,12 @@ use crate::{
     execution::{self, Request, Scope},
     keybinds::{self, Command},
 };
-use eframe::egui::{self, text::CCursor, Color32, Key};
+use eframe::egui::{self, Color32, Key, text::CCursor};
 use std::time::{Duration, Instant};
 
 mod cell_navigation;
 mod folding;
+pub(crate) mod scripted;
 mod tab_focus;
 
 #[derive(Default)]
@@ -271,22 +272,22 @@ impl ScriptEditor {
                 if output.response.changed() {
                     self.flash = None;
                 }
-                if let Some((request, started)) = &self.flash {
-                    if started.elapsed() < Duration::from_millis(250) {
-                        let start = output
-                            .galley
-                            .pos_from_cursor(CCursor::new(request.chars.start));
-                        let end = output
-                            .galley
-                            .pos_from_cursor(CCursor::new(request.chars.end.saturating_sub(1)));
-                        let rect = egui::Rect::from_min_max(
-                            output.galley_pos + egui::vec2(0.0, start.top()),
-                            output.galley_pos + egui::vec2(3.0, end.bottom()),
-                        );
-                        ui.painter()
-                            .with_clip_rect(output.text_clip_rect)
-                            .rect_filled(rect, 0.0, Color32::from_rgb(70, 220, 150));
-                    }
+                if let Some((request, started)) = &self.flash
+                    && started.elapsed() < Duration::from_millis(250)
+                {
+                    let start = output
+                        .galley
+                        .pos_from_cursor(CCursor::new(request.chars.start));
+                    let end = output
+                        .galley
+                        .pos_from_cursor(CCursor::new(request.chars.end.saturating_sub(1)));
+                    let rect = egui::Rect::from_min_max(
+                        output.galley_pos + egui::vec2(0.0, start.top()),
+                        output.galley_pos + egui::vec2(3.0, end.bottom()),
+                    );
+                    ui.painter()
+                        .with_clip_rect(output.text_clip_rect)
+                        .rect_filled(rect, 0.0, Color32::from_rgb(70, 220, 150));
                 }
             });
         if snippet_request.is_some() {

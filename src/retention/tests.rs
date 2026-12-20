@@ -19,7 +19,10 @@ fn expires_only_old_owned_files_outside_the_active_log_session() {
         "native.stdout.log",
         "native.stderr.log",
     ];
-    let mut remove = vec![midi.join("100-1-1.mid")];
+    let mut remove = vec![
+        midi.join("100-1-1.mid"),
+        midi.join("100-1-6-outside-song.mid"),
+    ];
     let mut keep = vec![
         logs.join("saved.log"),
         midi.join("saved.mid"),

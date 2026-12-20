@@ -66,10 +66,10 @@ impl Editor {
     }
 
     fn stop_audition(&mut self) {
-        if let Some(sounding) = self.clip_panes.sounding.take() {
-            if let Err(error) = self.send(sounding.track, &sounding.notes, false) {
-                self.error(crate::i18n::t("pane_event_list"), error);
-            }
+        if let Some(sounding) = self.clip_panes.sounding.take()
+            && let Err(error) = self.send(sounding.track, &sounding.notes, false)
+        {
+            self.error(crate::i18n::t("pane_event_list"), error);
         }
     }
 

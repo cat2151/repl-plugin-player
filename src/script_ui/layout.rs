@@ -1,4 +1,4 @@
-use super::{extension_input, string, ExtensionRequest};
+use super::{ExtensionRequest, extension_input, string};
 use crate::i18n::{render, t};
 use serde_json::Value;
 
@@ -22,11 +22,12 @@ fn take_inputs(
     enabled: &[String],
     inputs: &mut Vec<ExtensionRequest>,
 ) -> Result<(), String> {
-    if let Some(view) = node["view"].as_str() {
-        if crate::extension::split(view).is_some() && !enabled.iter().any(|name| name == view) {
-            let label = crate::extension::settings_label(view);
-            return Err(render("ui_extension_disabled", &[("view", label.into())]));
-        }
+    if let Some(view) = node["view"].as_str()
+        && crate::extension::split(view).is_some()
+        && !enabled.iter().any(|name| name == view)
+    {
+        let label = crate::extension::settings_label(view);
+        return Err(render("ui_extension_disabled", &[("view", label.into())]));
     }
     let object = node.as_object_mut().ok_or_else(|| t("layout_node"))?;
     if let Some(input) = object.remove("input") {

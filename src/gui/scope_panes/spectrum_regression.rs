@@ -1,8 +1,7 @@
 //! Two `builtin/spectrum` panes, each showing the spectrum of the input its selector chose.
 use crate::gui::dock::{
-    file,
-    harness::{Harness, DEFAULT},
-    Pane,
+    Pane, file,
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
 use eframe::egui::{self, Color32, Event, PointerButton, Shape};
@@ -147,26 +146,23 @@ fn check_temporary_preview(harness: &mut Harness) -> Result<(), String> {
     let input = loop {
         harness.frame(DEFAULT, vec![]);
         let graph = harness.editor.signal_graph.as_ref().unwrap();
-        if let Some((endpoint, [AudioObservation::Spectrum(feed), ..])) = &graph.audio_preview {
-            if let Some(frame) = feed.latest() {
-                let track = &graph.tracks[0];
-                if endpoint.track_id != track.id
-                    || endpoint.node_id.is_some()
-                    || endpoint.direction != Direction::Output
-                    || endpoint.bus != 0
-                    || !frame.bins.iter().any(|bin| bin[0] > -45.0)
-                {
-                    return Err(
-                        "Signal Flow preview did not contain the track output signal".into(),
-                    );
-                }
-                let Some(PreviewInput::Audio(input)) =
-                    &harness.editor.scope_panes.signal_graph_preview
-                else {
-                    return Err("Missing the temporary audio observation".into());
-                };
-                break input.clone();
+        if let Some((endpoint, [AudioObservation::Spectrum(feed), ..])) = &graph.audio_preview
+            && let Some(frame) = feed.latest()
+        {
+            let track = &graph.tracks[0];
+            if endpoint.track_id != track.id
+                || endpoint.node_id.is_some()
+                || endpoint.direction != Direction::Output
+                || endpoint.bus != 0
+                || !frame.bins.iter().any(|bin| bin[0] > -45.0)
+            {
+                return Err("Signal Flow preview did not contain the track output signal".into());
             }
+            let Some(PreviewInput::Audio(input)) = &harness.editor.scope_panes.signal_graph_preview
+            else {
+                return Err("Missing the temporary audio observation".into());
+            };
+            break input.clone();
         }
         if Instant::now() >= deadline {
             return Err("Signal Flow tooltip did not get live audio".into());

@@ -83,6 +83,7 @@ mod tests {
 
     #[test]
     fn a_miss_offers_once_and_a_failed_download_offers_again() {
+        let _turn = crate::player_download::MISSES.lock();
         let mut offer = Offer::default();
         crate::player_download::missed();
         offer.update();

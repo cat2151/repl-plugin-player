@@ -1,6 +1,6 @@
-use super::{context, frame, Extensions};
+use super::{Extensions, context, frame};
 use eframe::egui::{Color32, Shape};
-use repl_extension_api::{signal_graph::Graph, Frame};
+use repl_extension_api::{Frame, signal_graph::Graph};
 use serde_json::json;
 
 #[test]
@@ -43,6 +43,7 @@ fn signal_graph_animates_only_measured_wires() {
             tracks: None,
             signal_graph: Some(graph),
             voicevox: None,
+            buffers: None,
             audio_comparison: None,
         };
         frame(&ctx, time, vec![], |ui| {

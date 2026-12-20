@@ -3,10 +3,10 @@
 //! loudest on that line.
 use crate::gui::dock::{
     file,
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
-use eframe::egui::{self, epaint::ImageData, Color32, Rect, Shape};
+use eframe::egui::{self, Color32, Rect, Shape, epaint::ImageData};
 use std::time::{Duration, Instant};
 
 const NAME: &str = "builtin/spectrogram";

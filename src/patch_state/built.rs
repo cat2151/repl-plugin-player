@@ -1,9 +1,12 @@
 //! Patch and effect preset states built on the state a new instance of the
 //! plugin saved (its template), kept once per plugin for the process.
 use crate::patch_reference::Source;
-use cmrt_core::sforzando::{sforzando_ariax_state_blob, sforzando_state_blob, SfzStreaming};
-use cmrt_server_config::{resolve_sforzando_preset, resolve_sforzando_program};
-use std::{path::Path, sync::Mutex};
+use cmrt_core::sforzando::{SfzStreaming, sforzando_ariax_state_blob, sforzando_state_blob};
+use cmrt_server_config::{resolve_sforzando_preset, resolve_sforzando_program, sfz_sample_files};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 pub(super) use cmrt_server_config::SFORZANDO_PLUGIN_ID;
 
@@ -65,16 +68,33 @@ pub(super) fn build(template: &[u8], plugin_id: &str, source: &Source) -> Result
     .map_err(|e| format!("{}: {e:#}", path.display()))
 }
 
+/// The samples the plugin opens while it loads the state for `source`; none when they
+/// cannot be told.
+pub(super) fn samples(source: &Source) -> Vec<PathBuf> {
+    let Source::Catalog { path, .. } = source else {
+        return Vec::new();
+    };
+    let sfz = if is_ariax(path) {
+        resolve_sforzando_preset(path).map(|preset| preset.program.sfz_path)
+    } else {
+        Ok(path.clone())
+    };
+    sfz.and_then(|sfz| sfz_sample_files(&sfz))
+        .unwrap_or_default()
+}
+
 enum Patch {
     Program(cmrt_server_config::SforzandoProgramRef),
     Preset(String),
 }
 
+fn is_ariax(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("ariax"))
+}
+
 fn patch(path: &Path) -> Result<Patch, String> {
-    let ariax = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("ariax"));
-    if ariax {
+    if is_ariax(path) {
         resolve_sforzando_preset(path).map(|preset| Patch::Preset(preset.xml))
     } else {
         resolve_sforzando_program(path).map(Patch::Program)

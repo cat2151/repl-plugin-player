@@ -5,6 +5,7 @@ use repl_extension_api::{Extension, List};
 
 mod audio_comparison;
 mod audio_input;
+mod breakbeat;
 mod cat_smf_editor;
 mod event_list;
 mod gain_delta;
@@ -26,10 +27,10 @@ mod step_sequencer;
 mod track_scales;
 mod voicevox;
 
-const _: List = repl_extensions_v28;
+const _: List = repl_extensions_v29;
 
 #[no_mangle]
-pub fn repl_extensions_v28() -> &'static [Extension] {
+pub fn repl_extensions_v29() -> &'static [Extension] {
     &[
         Extension {
             name: "keyboard",
@@ -227,6 +228,17 @@ pub fn repl_extensions_v28() -> &'static [Extension] {
             tracks: false,
             step_sequencer: false,
             pattern_song: true,
+            update: None,
+            exit: None,
+        },
+        Extension {
+            name: "breakbeat",
+            show: breakbeat::show,
+            audio: false,
+            clips: false,
+            tracks: false,
+            step_sequencer: false,
+            pattern_song: false,
             update: None,
             exit: None,
         },

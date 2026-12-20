@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定者: user（配布 zip に同梱しないこと・取得元を cat-plugin-player の README が指す release zip にすること・起動時に調べず、exe を呼ぶ瞬間に無ければ専用 overlay を出し、download ボタンで exe の隣へ置くこと）。Windows 同梱の `curl.exe`・`tar.exe` で取ることは AI の提案
-- 関連: [0001](0001-patch-browse-by-plugin-state.md)（patch browser と `--restore-state`）
+- 関連: [0001](0001-patch-browse-by-plugin-state.md)（patch browser）、[0077](0077-patch-folders-from-cmrt-config.md)（exe を使うのは browser だけ）
 
 ## 決定
 

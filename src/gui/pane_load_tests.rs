@@ -1,7 +1,7 @@
 //! Loading a project, as after a restart: the panes take the inputs at their saved places,
 //! although the loaded tracks and plugins reuse the IDs the tracks before the load had.
 use super::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// A track as the timeline read gives it: the instrument `plugin:0` takes the track's MIDI
 /// and, through an effect `effect:0` when there is one, feeds the track output.

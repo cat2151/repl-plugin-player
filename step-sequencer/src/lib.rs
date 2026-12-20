@@ -12,7 +12,7 @@ mod ump;
 
 pub use cursor::{black, initial_pitch, move_row, name, nearest, octave, MIDDLE_C};
 pub use edit::{draw, resize, resize_to, toggle, Edit, Length, Toggled};
-pub use harmony::{layout, Chord, Harmony, Key, Layout, PitchClasses, Set};
+pub use harmony::{layout, listed, Chord, Harmony, Key, Layout, PitchClasses, Set};
 pub use time::{Clip, Grid, Measure, Signature};
 pub use ump::{cells, notes, Cell, Event, Note, VELOCITY};
 

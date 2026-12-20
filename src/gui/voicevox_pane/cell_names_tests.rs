@@ -1,7 +1,7 @@
 //! The singer names of the caret's cell, as the app cuts the cell and the builtin DLL reads
 //! and rewrites it.
 use super::splice;
-use crate::execution::{request, Request, Scope};
+use crate::execution::{Request, Scope, request};
 use repl_extension_api::voicevox::Edit;
 
 const CODE: &str = "// %%\nplay('a', {character: '四国めたん', style: \"ノーマル\"});\n// %%\nplay('b', { style:'あまあま', character : `ずんだもん` });\n// %%\nplay('c');\n";
@@ -13,7 +13,7 @@ type Names = (Option<String>, Option<String>);
 /// # Safety
 /// `T` must be the signature the DLL exports `symbol` with.
 unsafe fn builtin<T: Copy>(symbol: &[u8]) -> T {
-    crate::extension::probe("builtin", symbol).unwrap()
+    unsafe { crate::extension::probe("builtin", symbol).unwrap() }
 }
 
 fn caret_in(code: &str, cell: &str) -> usize {

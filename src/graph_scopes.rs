@@ -1,6 +1,6 @@
 use crate::{
     scope,
-    scope_capture::{self, Capture, CAPACITY, GRAPH_OUTPUT},
+    scope_capture::{self, CAPACITY, Capture, GRAPH_OUTPUT},
 };
 use repl_extension_api::audio::{ComparisonFrame, Endpoint, SpectrumFeed};
 use std::{

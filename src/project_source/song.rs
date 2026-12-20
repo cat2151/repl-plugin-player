@@ -4,7 +4,7 @@
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use pattern_song::{MEASURE_TICKS, TICKS_PER_BEAT};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 const SCENES: &[u8] = b"\x7dcat-smf-editor\0scenes\0";

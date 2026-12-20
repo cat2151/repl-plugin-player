@@ -17,7 +17,7 @@ impl Pane {
 
     /// Inner size of the pane's own window; a script window gets a row for its button
     /// and one per widget.
-    fn window_size(&self, windows: &[Window]) -> egui::Vec2 {
+    fn window_size(&self, panes: &Panes<'_>, pixels_per_point: f32) -> egui::Vec2 {
         let height = match self {
             Pane::Editor => 760.0,
             Pane::Main => 150.0,
@@ -27,11 +27,19 @@ impl Pane {
             Pane::Scope => 170.0,
             Pane::Log => 200.0,
             Pane::Reference => 300.0,
+            Pane::PluginUi(instance) => {
+                return (panes
+                    .editor
+                    .plugin_uis
+                    .window_size(*instance, pixels_per_point))
+                .unwrap_or(egui::vec2(620.0, 600.0));
+            }
             Pane::Surface(id) => {
                 return crate::script_ui::surface::size(id).unwrap_or(egui::vec2(620.0, 600.0));
             }
             Pane::Script(id) => {
-                let widgets = windows
+                let widgets = panes
+                    .windows
                     .iter()
                     .find(|window| &window.id == id)
                     .map_or(0, |window| window.widgets.len());
@@ -58,9 +66,14 @@ impl Layout {
         if let Some(Tile::Pane(pane)) = self.tree.tiles.get(tile) {
             let float = Float::single(pane.clone());
             self.tree.remove_recursively(tile);
-            self.fresh.push(float.id);
-            self.floating.push(float);
+            self.open_window(float);
         }
+    }
+
+    /// Adds an OS window, which the next frame brings to the front.
+    pub(super) fn open_window(&mut self, float: Float) {
+        self.fresh.push(float.id);
+        self.floating.push(float);
     }
 
     /// Puts every pane of window `id` back in the tree; the window's last place is kept
@@ -138,9 +151,9 @@ impl Float {
     }
 
     /// Inner size of a new window: its pane's, or one that fits a few panes.
-    fn size(&self, windows: &[Window]) -> egui::Vec2 {
+    fn size(&self, panes: &Panes<'_>, pixels_per_point: f32) -> egui::Vec2 {
         match &self.panes()[..] {
-            [pane] => pane.window_size(windows),
+            [pane] => pane.window_size(panes, pixels_per_point),
             panes if panes.iter().all(Pane::is_effect_diff) => egui::Vec2::splat(620.0),
             _ => egui::vec2(620.0, 600.0),
         }
@@ -148,8 +161,8 @@ impl Float {
 }
 
 impl Panes<'_> {
-    /// Draws every OS window and returns its close or dock action. Script windows
-    /// receive close in the script registry. The `fresh` windows are brought to the front: a
+    /// Draws every OS window and returns its close or dock action. Transient
+    /// panes are closed where they are listed. The `fresh` windows are brought to the front: a
     /// window opened by a cell run from the keyboard otherwise opens behind the main
     /// window.
     pub(super) fn windows(
@@ -178,7 +191,8 @@ impl Panes<'_> {
             }
             let title = float.title(&self.windows, &self.labels);
             let placed = placed.get(&id);
-            let size = placed.map_or_else(|| float.size(&self.windows), |r| r.size());
+            let size =
+                placed.map_or_else(|| float.size(self, ctx.pixels_per_point()), |r| r.size());
             let mut builder = egui::ViewportBuilder::default()
                 .with_title(title.clone())
                 .with_inner_size(size);
@@ -200,7 +214,7 @@ impl Panes<'_> {
             let outer = resolved.get(&id).copied();
             let mut seen = None;
             let mut closed = false;
-            self.in_window = true;
+            self.window = id;
             let docked = ctx.show_viewport_immediate(id, builder, |ui, class| {
                 let mut docked = false;
                 let mut contents = |ui: &mut egui::Ui| {
@@ -229,9 +243,10 @@ impl Panes<'_> {
                         seen = Some(egui::Rect::from_min_size(outer.min, inner.size()));
                     }
                 }
+                self.editor.plugin_uis.finish_float(ui.ctx(), id, &title);
                 docked
             });
-            self.in_window = false;
+            self.window = egui::ViewportId::ROOT;
             titles.push(title);
             if let Some(rect) = seen {
                 seen_rects.insert(id, rect);
@@ -240,12 +255,12 @@ impl Panes<'_> {
             if closed {
                 panes
                     .iter()
-                    .filter(|pane| pane.is_script())
+                    .filter(|pane| pane.is_transient())
                     .for_each(|p| self.close(p));
             }
             if had_effect_diff && (closed || panes.is_empty()) {
                 actions.push(WindowAction::CloseEffectDiff(id));
-            } else if docked || (closed && !panes.iter().all(Pane::is_script)) {
+            } else if docked || (closed && !panes.iter().all(Pane::is_transient)) {
                 actions.push(WindowAction::Dock(id));
             }
         }

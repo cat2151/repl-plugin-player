@@ -1,8 +1,8 @@
 //! How `builtin/song` draws pattern 1, placed over two measures: one frame across both cells
 //! with a bar line between them and the name at its top left, on its track's color below the
 //! notes; fainter while commented out.
-use super::{cell, Song};
-use eframe::egui::{epaint::Shape, Color32, Pos2, Rect};
+use super::{Song, cell};
+use eframe::egui::{Color32, Pos2, Rect, epaint::Shape};
 
 /// The first track's color, as `builtin`'s `pattern_card::track_color`.
 const TRACK: Color32 = Color32::from_rgb(0xf9, 0x26, 0x72);

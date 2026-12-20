@@ -31,13 +31,15 @@ fn page_keys_move_ten_matching_rows_and_stop_at_edges() {
         (egui::Key::PageUp, 0),
         (egui::Key::PageUp, 0),
     ] {
-        assert!(show_frame(
-            &ctx,
-            &mut panel,
-            vec![key(key_code, egui::Modifiers::NONE)],
-            true,
-        )
-        .is_none());
+        assert!(
+            show_frame(
+                &ctx,
+                &mut panel,
+                vec![key(key_code, egui::Modifiers::NONE)],
+                true,
+            )
+            .is_none()
+        );
         assert_eq!(panel.preview, Some(expected));
         assert_eq!(panel.filter, "keep");
         assert!(ctx.memory(|memory| memory.has_focus(egui::Id::unique("snippet_filter"))));
@@ -113,13 +115,15 @@ fn enter_runs_first_result_on_open_and_after_typing_filter() {
         };
         assert_eq!(panel.preview, expected, "{query}");
         // Readiness still gates execution without losing the default selection.
-        assert!(show_frame(
-            &ctx,
-            &mut panel,
-            vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
-            false,
-        )
-        .is_none());
+        assert!(
+            show_frame(
+                &ctx,
+                &mut panel,
+                vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+                false,
+            )
+            .is_none()
+        );
         let chosen = show_frame(
             &ctx,
             &mut panel,

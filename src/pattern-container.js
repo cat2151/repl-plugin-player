@@ -2,7 +2,11 @@
 ({
     // Adds a track at the end, puts the instrument of `kind` on it, and returns the new
     // track's id.
-    create({kind}) {
+    create(options) {
+        return __replPatchSelect('container', {}, () => this.make(options));
+    },
+
+    make({kind}) {
         const sounds = {
             initSaw: {format: 'CLAP', plugin: 'Surge XT', patch: 'patches_factory/Templates/Init Saw.fxp'},
             drumKit: {format: 'CLAP', plugin: 'sforzando', patch: 'Free Sounds/Programs/DSF/Mind Game.sfz'},

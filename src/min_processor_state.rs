@@ -1,7 +1,6 @@
 //! The power setting "minimum processor state" (AC and DC) of the active
 //! scheme. What to write back, and when, belongs to the script.
 use windows_sys::{
-    core::GUID,
     Win32::{
         Foundation::LocalFree,
         System::{
@@ -12,6 +11,7 @@ use windows_sys::{
             SystemServices::{GUID_PROCESSOR_SETTINGS_SUBGROUP, GUID_PROCESSOR_THROTTLE_MINIMUM},
         },
     },
+    core::GUID,
 };
 
 /// `percent` must be at most 100.

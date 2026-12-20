@@ -1,6 +1,6 @@
 //! Patch display metadata associated with persistent project node addresses.
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
     fs::File,
@@ -73,10 +73,11 @@ pub(crate) fn save(input: &Value) -> Value {
     let mut references = BTreeMap::new();
     for slot in slots {
         let selection = &input["patches"][slot.instance_id.to_string()];
-        if let Ok(selection) = serde_json::from_value::<Selection>(selection.clone()) {
-            if !slot.address.track_id.is_empty() && !selection.label.trim().is_empty() {
-                references.insert(slot.address, selection);
-            }
+        if let Ok(selection) = serde_json::from_value::<Selection>(selection.clone())
+            && !slot.address.track_id.is_empty()
+            && !selection.label.trim().is_empty()
+        {
+            references.insert(slot.address, selection);
         }
     }
     if references.is_empty() {

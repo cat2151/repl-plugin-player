@@ -4,14 +4,13 @@
 //! by name. An extension a cell turns on opens in the same cell. `closeAllPanes` closes
 //! the panes of both trees and the script windows, and a pane shown in the same cell stays.
 use super::super::{
-    file,
-    harness::{keyboard, with_keyboard, Harness, DEFAULT},
-    Pane,
+    Pane, file,
+    harness::{DEFAULT, Harness, keyboard, with_keyboard},
 };
-use crate::gui::voicevox_pane::voicevox_regression::{drawn, Drawn, HIDDEN_TIMELINE};
+use crate::gui::voicevox_pane::voicevox_regression::{Drawn, HIDDEN_TIMELINE, drawn};
 use crate::{extension::VOICEVOX, script_ui};
 use eframe::egui;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 /// The timeline's zoom-to-fit button, drawn only where the timeline is.
@@ -220,12 +219,14 @@ fn an_extension_enabled_by_a_cell_opens_in_the_same_cell() {
     };
     assert!(harness.in_tree(&named));
     assert!(harness.in_tree(&Pane::Extension(scope.into())));
-    assert!(harness
-        .editor
-        .layout
-        .extensions
-        .iter()
-        .any(|name| name == scope));
+    assert!(
+        harness
+            .editor
+            .layout
+            .extensions
+            .iter()
+            .any(|name| name == scope)
+    );
     script_ui::enable(false);
 }
 

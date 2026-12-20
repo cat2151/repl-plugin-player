@@ -7,7 +7,7 @@ use super::event_list_keys;
 use crate::gui::dock::global_keys_tests::{
     click_event_list, event_cursor, harness, harness_with, notes_timeline, press_text,
 };
-use crate::gui::dock::harness::{Harness, DEFAULT};
+use crate::gui::dock::harness::{DEFAULT, Harness};
 use crate::keybinds;
 
 const EVENTS: &str = crate::extension::EVENT_LIST;

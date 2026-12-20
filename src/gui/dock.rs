@@ -1,6 +1,6 @@
 //! The main window as `egui_tiles`: every section is a tab that can be split and moved,
 //! or taken out of the tree into its own OS window (`float`).
-use super::{pane_inputs, Editor};
+use super::{Editor, pane_inputs};
 use crate::script_ui::Window;
 use eframe::egui;
 use egui_tiles::{Tile, TileId, Tiles, Tree, UiResponse};
@@ -23,11 +23,15 @@ mod monitor;
 mod owner;
 pub(super) mod persist;
 pub(super) mod picker;
+pub(super) mod plugin_ui;
+pub(crate) mod plugin_ui_regression;
 pub(crate) mod regression;
 mod script;
 mod script_layout;
 pub(crate) mod script_regression;
 mod show_pane;
+mod surface_keys_regression;
+mod surface_place;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -55,11 +59,14 @@ pub(super) enum Pane {
     Script(String),
     /// A `repl.ui.surface` canvas, by its id.
     Surface(String),
+    /// The editor of a plug-in instance, by its id; it lives while the host has it open.
+    PluginUi(i32),
 }
 
 impl Pane {
-    fn is_script(&self) -> bool {
-        matches!(self, Self::Script(_) | Self::Surface(_))
+    /// Whether something else than the layout decides if the pane exists; no file has it.
+    fn is_transient(&self) -> bool {
+        matches!(self, Self::Script(_) | Self::Surface(_) | Self::PluginUi(_))
     }
 }
 
@@ -98,6 +105,8 @@ pub(super) struct Layout {
     /// Legacy files have no field at all.
     pub inputs: Option<pane_inputs::Inputs>,
     folded_tabs: HashSet<Vec<Pane>>,
+    /// Where each surface is, or was when it closed.
+    surfaces: surface_place::Places,
     /// Where the main tree was last drawn; a pane docked into an empty tree takes it.
     pub area: Option<egui::Rect>,
 }
@@ -204,6 +213,7 @@ impl Default for Layout {
             extensions: vec![],
             inputs: None,
             folded_tabs: HashSet::new(),
+            surfaces: Default::default(),
             area: None,
         }
     }
@@ -234,9 +244,9 @@ pub(super) struct Panes<'a> {
     touched: Option<TileId>,
     /// The pane tile whose tab menu asked for its own window.
     float: Option<TileId>,
-    /// While an OS window's tree is drawn: its clicks and tab menus are not the main
-    /// tree's.
-    in_window: bool,
+    /// The window whose tree is drawn; clicks and tab menus in an OS window are not the
+    /// main tree's.
+    window: egui::ViewportId,
     folded_tabs: &'a mut HashSet<Vec<Pane>>,
     collapse: collapse::Frame,
 }
@@ -246,13 +256,13 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
         if self.collapsed_body(ui, tile, pane) {
             return UiResponse::None;
         }
-        if !self.in_window
+        if !self.in_float()
             && ui.input(|input| input.pointer.any_pressed())
             && ui.rect_contains_pointer(ui.max_rect())
         {
             self.touched = Some(tile);
         }
-        let frame = if matches!(pane, Pane::Surface(_)) {
+        let frame = if matches!(pane, Pane::Surface(_) | Pane::PluginUi(_)) {
             egui::Frame::NONE
         } else {
             egui::Frame::central_panel(ui.style())
@@ -287,11 +297,11 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
     ) -> egui::Response {
         if response.clicked() {
             self.collapse.clicked_tab(tile);
-            if !self.in_window {
+            if !self.in_float() {
                 self.touched = Some(tile);
             }
         }
-        if self.in_window {
+        if self.in_float() {
             return response;
         }
         response.context_menu(|ui| {
@@ -330,11 +340,19 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
 }
 
 impl Panes<'_> {
+    fn in_float(&self) -> bool {
+        self.window != egui::ViewportId::ROOT
+    }
+
     fn contents(&mut self, ui: &mut egui::Ui, pane: &Pane) {
         let preparing = self.preparing;
         match pane {
             Pane::Script(id) => self.script(ui, id),
             Pane::Surface(id) => self.surface(ui, id),
+            Pane::PluginUi(instance) => {
+                let window = self.window;
+                self.editor.plugin_uis.contents(ui, *instance, window);
+            }
             // Not disabled while a run is pending: results stay selectable.
             Pane::Console => super::console::show(
                 ui,
@@ -344,7 +362,9 @@ impl Panes<'_> {
                     .map_or(&[][..], |c| &c.results[..]),
             ),
             Pane::Editor => self.editor.editor_pane(ui, preparing),
-            Pane::Main => self.editor.main_pane(ui, preparing),
+            Pane::Main => self
+                .editor
+                .main_pane(ui, preparing, self.projected.as_ref()),
             Pane::Timeline => self
                 .editor
                 .timeline_pane(ui, preparing, self.projected.as_ref()),
@@ -374,7 +394,8 @@ impl Panes<'_> {
             | Pane::Timeline
             | Pane::Console
             | Pane::Script(_)
-            | Pane::Surface(_) => {}
+            | Pane::Surface(_)
+            | Pane::PluginUi(_) => {}
         }
     }
 }

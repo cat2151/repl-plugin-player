@@ -1,6 +1,6 @@
-use super::super::{harness::Harness, history, Pane};
+use super::super::{Pane, harness::Harness, history};
 use super::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const VIEWS: [&str; 5] = [
     "builtin/note-flow",
@@ -89,9 +89,11 @@ fn replacement_draws_and_binds_the_tree_and_archives_the_previous_layout() {
     let assert_reduced = |layout: &Layout| {
         let panes = layout.extension_instances();
         assert_eq!(panes.len(), 10);
-        assert!(panes
-            .iter()
-            .all(|(_, id)| tracks[..2].contains(&id.unwrap())));
+        assert!(
+            panes
+                .iter()
+                .all(|(_, id)| tracks[..2].contains(&id.unwrap()))
+        );
     };
     assert_reduced(&harness.editor.layout);
     assert_reduced(&reopened);

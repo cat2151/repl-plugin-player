@@ -4,7 +4,11 @@ use super::{gesture, push, zoom, ORANGE};
 use eframe::egui::{self, Color32, Rect, Stroke};
 use repl_extension_api::step_sequencer::{Action, Cell, Grid, RowSet, StepSequencerPane};
 
-pub const LABEL: f32 = 44.0;
+/// The label column's width for note names; names of sounds widen it up to `LABEL_MAX`.
+const LABEL: f32 = 44.0;
+const LABEL_MAX: f32 = 140.0;
+const LABEL_INSET: f32 = 4.0;
+const LABEL_FONT: f32 = 12.0;
 pub const HEADER: f32 = 24.0;
 pub const CELL: egui::Vec2 = egui::vec2(22.0, 18.0);
 const GAP: f32 = 3.0;
@@ -27,9 +31,10 @@ const BLACK_KEY: f32 = 0.35;
 /// Column headers need this width for their numbers.
 const HEADER_WIDTH: f32 = 16.0;
 
-/// Left edge of `step`'s cell from the grid's left; a gap opens every four steps.
-pub fn x(step: usize) -> f32 {
-    LABEL + step as f32 * CELL.x + (step / 4 + 1) as f32 * GAP
+/// Left edge of `step`'s cell from the grid's left past a `label` wide column; a gap opens
+/// every four steps.
+fn x(label: f32, step: usize) -> f32 {
+    label + step as f32 * CELL.x + (step / 4 + 1) as f32 * GAP
 }
 
 /// Where the grid is drawn this frame.
@@ -37,13 +42,27 @@ pub struct Geometry {
     pub rect: Rect,
     pub clip: Rect,
     pub row_h: f32,
+    /// The label column's width.
+    label: f32,
 }
 
 impl Geometry {
+    /// Left edge of `step`'s cell.
+    pub fn left(&self, step: usize) -> f32 {
+        self.rect.left() + x(self.label, step)
+    }
+
+    /// The label of `row`.
+    fn label(&self, row: usize) -> Rect {
+        let band = self.cell(row, 0);
+        let left = self.rect.left();
+        Rect::from_x_y_ranges(left..=left + self.label - GAP, band.y_range())
+    }
+
     /// The cell of `row` and `step`, inset by a pixel.
     pub fn cell(&self, row: usize, step: usize) -> Rect {
         let top = self.rect.top() + HEADER + row as f32 * self.row_h;
-        let left = self.rect.left() + x(step);
+        let left = self.left(step);
         Rect::from_min_max(
             egui::pos2(left + 1.0, top + 1.0),
             egui::pos2(left + CELL.x - 1.0, top + self.row_h - 1.0),
@@ -59,9 +78,25 @@ pub struct View {
     pub pending: Option<f32>,
     /// Where a drag on the zoom bar started, from the bar's top.
     pub drag: Option<f32>,
-    /// The row set the rows were last centered for.
-    centered: Option<RowSet>,
-    cursor: Option<(u8, usize)>,
+    /// The row set the rows were last centered for, listed rows being one of their own.
+    centered: Option<Option<RowSet>>,
+    /// The cursor's row among the rows, and its pitch and step, last frame.
+    cursor: Option<(usize, (u8, usize))>,
+}
+
+/// Wide enough for the longest label, within the column's limits.
+fn label_width(ui: &egui::Ui, grid: &Grid) -> f32 {
+    let font = egui::FontId::proportional(LABEL_FONT);
+    let width = |label: &str| {
+        let galley =
+            (ui.painter()).layout_no_wrap(label.to_owned(), font.clone(), Color32::PLACEHOLDER);
+        galley.size().x
+    };
+    let widest = grid.rows.iter().map(|row| width(&row.label));
+    // The label's fill ends a gap before the first cell.
+    (widest.fold(0.0, f32::max) + 2.0 * LABEL_INSET + GAP)
+        .ceil()
+        .clamp(LABEL, LABEL_MAX)
 }
 
 pub fn show(ui: &mut egui::Ui, pane: &StepSequencerPane, grid: &Grid, focused: bool) {
@@ -90,17 +125,23 @@ pub fn show(ui: &mut egui::Ui, pane: &StepSequencerPane, grid: &Grid, focused: b
             area = area.vertical_scroll_offset(y);
         }
         let scroll = area.show(ui, |ui| {
-            let size = egui::vec2(x(grid.steps), HEADER + grid.rows.len() as f32 * row_h);
+            let label = label_width(ui, grid);
+            let size = egui::vec2(
+                x(label, grid.steps),
+                HEADER + grid.rows.len() as f32 * row_h,
+            );
             let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
             let geometry = Geometry {
                 rect,
                 clip: ui.clip_rect(),
                 row_h,
+                label,
             };
             gesture::interact(ui, &response, pane, grid, &geometry);
             paint(ui, grid, &geometry, focused);
             reveal(ui, pane, grid, &geometry, &mut view);
             click(&response, pane, grid, &geometry);
+            name_hovered(ui, response, grid, &geometry);
         });
         view.scroll = scroll.state.clamped_offset().y;
     });
@@ -108,7 +149,7 @@ pub fn show(ui: &mut egui::Ui, pane: &StepSequencerPane, grid: &Grid, focused: b
 }
 
 /// Centers the rows of the clip's notes when the grid opens or its row set changes, and
-/// otherwise keeps the cursor's cell in view when it moves.
+/// otherwise keeps the cursor's cell in view when it moves, or its row does among other rows.
 fn reveal(ui: &egui::Ui, pane: &StepSequencerPane, grid: &Grid, at: &Geometry, view: &mut View) {
     let Some(row) = grid.rows.iter().position(|r| r.pitch == grid.cursor.0) else {
         return;
@@ -122,10 +163,10 @@ fn reveal(ui: &egui::Ui, pane: &StepSequencerPane, grid: &Grid, at: &Geometry, v
             target.max.y = at.cell(bottom, 0).bottom();
         }
         ui.scroll_to_rect(target.expand(2.0), Some(egui::Align::Center));
-    } else if view.cursor != Some(grid.cursor) {
+    } else if view.cursor != Some((row, grid.cursor)) {
         ui.scroll_to_rect(target.expand(2.0), None);
     }
-    view.cursor = Some(grid.cursor);
+    view.cursor = Some((row, grid.cursor));
 }
 
 /// A click on a cell toggles it there; on a row's label it sounds the row's pitch.
@@ -145,7 +186,7 @@ fn click(response: &egui::Response, pane: &StepSequencerPane, grid: &Grid, at: &
     else {
         return;
     };
-    if pos.x < at.rect.left() + LABEL - GAP {
+    if pos.x < at.label(row as usize).right() {
         push(pane, Action::Listen(pitch));
         return;
     }
@@ -155,6 +196,28 @@ fn click(response: &egui::Response, pane: &StepSequencerPane, grid: &Grid, at: &
     });
     if let Some(step) = step {
         push(pane, Action::Click { pitch, step });
+    }
+}
+
+/// The label of `row` on one line, cut to its place.
+fn label(ui: &egui::Ui, grid: &Grid, at: &Geometry, row: usize) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        grid.rows[row].label.clone(),
+        egui::FontId::proportional(LABEL_FONT * (at.row_h / CELL.y).min(1.0)),
+        ui.visuals().text_color(),
+    );
+    job.wrap = egui::text::TextWrapping::truncate_at_width(at.label(row).width() - LABEL_INSET);
+    ui.painter().layout_job(job)
+}
+
+/// The whole name of the row whose cut label the pointer is on.
+fn name_hovered(ui: &egui::Ui, response: egui::Response, grid: &Grid, at: &Geometry) {
+    let Some(pos) = response.hover_pos() else {
+        return;
+    };
+    let hovered = (0..grid.rows.len()).find(|&row| at.label(row).contains(pos));
+    if let Some(row) = hovered.filter(|&row| label(ui, grid, at, row).elided) {
+        response.on_hover_text_at_pointer(&grid.rows[row].label);
     }
 }
 
@@ -178,22 +241,15 @@ fn paint(ui: &egui::Ui, grid: &Grid, at: &Geometry, focused: bool) {
         if band.bottom() < at.clip.top() || band.top() > at.clip.bottom() {
             continue;
         }
-        let label = Rect::from_min_max(
-            egui::pos2(rect.left(), band.top()),
-            egui::pos2(rect.left() + LABEL - GAP, band.bottom()),
-        );
+        let place = at.label(row);
         let mut empty = ui.visuals().widgets.inactive.bg_fill;
         if lane.black {
             empty = empty.lerp_to_gamma(Color32::BLACK, BLACK_KEY);
         }
-        painter.rect_filled(label, 2.0, empty);
-        painter.text(
-            label.left_center() + egui::vec2(4.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            &lane.label,
-            egui::FontId::proportional(12.0 * (at.row_h / CELL.y).min(1.0)),
-            ui.visuals().text_color(),
-        );
+        painter.rect_filled(place, 2.0, empty);
+        let text = label(ui, grid, at, row);
+        let left = place.left_center() + egui::vec2(LABEL_INSET, -text.size().y / 2.0);
+        painter.galley(left, text, ui.visuals().text_color());
         for (step, &kind) in lane.cells.iter().enumerate() {
             let mut cell = at.cell(row, step);
             let fill = match kind {
@@ -222,7 +278,7 @@ fn paint(ui: &egui::Ui, grid: &Grid, at: &Geometry, focused: bool) {
                 }
             }
         }
-        if lane.pitch % 12 == grid.tonic {
+        if Some(lane.pitch % 12) == grid.tonic {
             // Each octave of rows starts at the tonic; the line is its floor.
             let y = band.bottom() + 0.5;
             let stroke = Stroke::new(1.5, ui.visuals().strong_text_color());
@@ -230,7 +286,7 @@ fn paint(ui: &egui::Ui, grid: &Grid, at: &Geometry, focused: bool) {
         }
     }
     for step in 0..grid.steps {
-        let left = rect.left() + x(step);
+        let left = at.left(step);
         if CELL.x >= HEADER_WIDTH {
             let header =
                 Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(CELL.x, HEADER));
@@ -248,7 +304,7 @@ fn paint(ui: &egui::Ui, grid: &Grid, at: &Geometry, focused: bool) {
     }
     if let Some(step) = grid.playing.filter(|&step| step < grid.steps) {
         // The playing column is one line through its middle, not a frame.
-        let x = rect.left() + x(step) + CELL.x / 2.0;
+        let x = at.left(step) + CELL.x / 2.0;
         let top = (rect.top() + HEADER).max(at.clip.top());
         let bottom = rect.bottom().min(at.clip.bottom());
         painter.vline(x, top..=bottom, Stroke::new(2.0, ORANGE));

@@ -33,7 +33,7 @@ fn s45_s47_cells_ends_labels_and_the_spread_of_the_notes() {
     let events = json!([on(0, 60), off(360, 60), on(480, 67), off(600, 67), [0]]);
     let shown = shown("view-cells", &snapshot(events), "t1", None, None);
     assert_eq!(shown.error, None);
-    assert_eq!(shown.rows, RowSet::Chord);
+    assert_eq!(shown.rows, Some(RowSet::Chord));
     let grid = shown.grid.unwrap();
     assert_eq!(grid.steps, 16);
     let c4 = &grid.rows[row(&grid, 60)];
@@ -51,7 +51,7 @@ fn s45_s47_cells_ends_labels_and_the_spread_of_the_notes() {
     // C4 ends inside its third step.
     assert_eq!(c4.ends[..4], [false, false, true, false]);
     assert_eq!(grid.spread, Some((row(&grid, 67), row(&grid, 60))));
-    assert_eq!(grid.tonic, 0);
+    assert_eq!(grid.tonic, Some(0));
     assert_eq!(grid.playing, None);
     // S42: the cursor starts on the row nearest D#4, between C4 and G4 (the lower on a tie),
     // on step 1.
@@ -135,6 +135,26 @@ fn the_pages_are_offered_only_where_a_clip_holds_the_measure() {
     // A one-measure clip, as a pattern's audition is.
     snapshot.light["tracks"][0]["clips"][0]["durationSamples"] = json!(96000);
     assert_eq!(pages(&snapshot), (false, false));
+}
+
+#[test]
+fn listed_rows_take_their_names_and_no_scale_is_drawn() {
+    let names = super::pane::names(&json!([[60, "kick"], [61, "a rim"], [62, null]])).unwrap();
+    super::PANES.with_borrow_mut(|panes| {
+        let pane = panes.entry("view-listed".to_owned()).or_default();
+        pane.names = names;
+    });
+    // E4 is not listed.
+    let snapshot = snapshot(json!([on(0, 64), off(120, 64)]));
+    let shown = shown("view-listed", &snapshot, "t1", None, None);
+    assert_eq!(shown.rows, None);
+    let grid = shown.grid.unwrap();
+    let labels: Vec<_> = grid.rows.iter().map(|row| row.label.as_str()).collect();
+    assert_eq!(labels, ["E4", "D4", "61 a rim", "60 kick"]);
+    assert_eq!(grid.tonic, None);
+    for row in &grid.rows {
+        assert!(!row.black && row.outside.iter().all(|outside| !outside));
+    }
 }
 
 #[test]

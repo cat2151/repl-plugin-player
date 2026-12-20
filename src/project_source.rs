@@ -1,7 +1,7 @@
 //! The editing SMF that cat-smf-editor bundles in its `.uapmdz` exports, and
 //! whether the timeline's MIDI clips still hold what that SMF was exported with.
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fmt::Write, fs::File, io::Read};
 

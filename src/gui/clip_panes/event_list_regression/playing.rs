@@ -2,8 +2,8 @@
 //! plays a track with more rows than the pane shows, and gone once playback stops.
 use super::{INSTANCE, NAME};
 use crate::e2e_script::Script;
-use crate::gui::dock::harness::{Harness, DEFAULT};
-use eframe::egui::{self, epaint::Shape, Color32, Rect};
+use crate::gui::dock::harness::{DEFAULT, Harness};
+use eframe::egui::{self, Color32, Rect, epaint::Shape};
 use std::time::{Duration, Instant};
 
 /// The line left of the playing row, as cat-smf-editor draws it.

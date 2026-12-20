@@ -12,7 +12,7 @@ mod win32 {
     const WINIT_CLASS: &str = "Window Class";
 
     #[link(name = "user32")]
-    extern "system" {
+    unsafe extern "system" {
         fn EnumThreadWindows(
             thread: u32,
             callback: unsafe extern "system" fn(Hwnd, isize) -> i32,
@@ -24,7 +24,7 @@ mod win32 {
         fn SetWindowLongPtrW(hwnd: Hwnd, index: i32, value: isize) -> isize;
     }
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetCurrentThreadId() -> u32;
     }
 
@@ -35,16 +35,16 @@ mod win32 {
     }
 
     unsafe extern "system" fn collect(hwnd: Hwnd, param: isize) -> i32 {
-        let found = &mut *(param as *mut Vec<(Hwnd, String)>);
-        if text(hwnd, GetClassNameW) == WINIT_CLASS {
-            found.push((hwnd, text(hwnd, GetWindowTextW)));
+        unsafe {
+            let found = &mut *(param as *mut Vec<(Hwnd, String)>);
+            if text(hwnd, GetClassNameW) == WINIT_CLASS {
+                found.push((hwnd, text(hwnd, GetWindowTextW)));
+            }
+            1
         }
-        1
     }
 
-    /// Owns the windows titled `titles` by the window titled `main`; all are winit
-    /// windows of the calling (UI) thread.
-    pub fn own(main: &str, titles: &[String]) {
+    fn windows() -> Vec<(Hwnd, String)> {
         let mut found: Vec<(Hwnd, String)> = vec![];
         unsafe {
             EnumThreadWindows(
@@ -53,6 +53,20 @@ mod win32 {
                 &mut found as *mut Vec<(Hwnd, String)> as isize,
             )
         };
+        found
+    }
+
+    /// The winit window of the calling (UI) thread titled `title`.
+    pub fn find(title: &str) -> Option<isize> {
+        let found = windows();
+        let (hwnd, _) = found.iter().find(|(_, text)| text == title)?;
+        Some(*hwnd as isize)
+    }
+
+    /// Owns the windows titled `titles` by the window titled `main`; all are winit
+    /// windows of the calling (UI) thread.
+    pub fn own(main: &str, titles: &[String]) {
+        let found = windows();
         let Some(&(owner, _)) = found.iter().find(|(_, title)| title == main) else {
             return;
         };
@@ -68,7 +82,12 @@ mod win32 {
 }
 
 #[cfg(windows)]
-pub(super) use win32::own;
+pub(super) use win32::{find, own};
 
 #[cfg(not(windows))]
 pub(super) fn own(_: &str, _: &[String]) {}
+
+#[cfg(not(windows))]
+pub(super) fn find(_: &str) -> Option<isize> {
+    None
+}

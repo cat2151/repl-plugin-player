@@ -9,7 +9,7 @@
 //! project to and open again after the phases. `RPP_TIMELINE_LOAD_PANE` adds one more pane
 //! for all the phases: `signal-graph` (Signal Flow) or `raw` (the reference pane with the
 //! raw timeline opened).
-use super::harness::{Harness, DEFAULT};
+use super::harness::{DEFAULT, Harness};
 use crate::{
     control::{Control, INIT},
     e2e_script::Script,
@@ -17,7 +17,7 @@ use crate::{
     log::Log,
 };
 use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LAYOUT: &str = r#"
@@ -103,10 +103,7 @@ fn frames(harness: &mut Harness, ms: u64, times: &mut Times) -> Result<(), Strin
         app.poll()?;
         if harness.editor.last_observation.elapsed() >= Duration::from_millis(100) {
             if let Ok(observation) = control(harness)?.observe("probe periodic") {
-                harness
-                    .editor
-                    .performance
-                    .record(&observation, Instant::now());
+                harness.editor.record_load(&observation);
             }
             let ms = ms_of(|| harness.editor.refresh_timeline());
             times.reads.push(ms);

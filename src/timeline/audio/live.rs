@@ -6,9 +6,9 @@ use eframe::egui;
 use std::{
     path::{Path, PathBuf},
     sync::{
+        Arc, Mutex,
         atomic::{AtomicU32, Ordering},
         mpsc::{self, Receiver, SyncSender},
-        Arc, Mutex,
     },
     time::Duration,
 };

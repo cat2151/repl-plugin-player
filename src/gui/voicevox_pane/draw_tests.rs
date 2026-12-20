@@ -1,6 +1,6 @@
 //! `builtin/voicevox` drawn headless through the DLL's drawing probe.
 use crate::extension::tests::{context, frame};
-use eframe::egui::{self, epaint::Shape, Event, Modifiers, PointerButton, Rect};
+use eframe::egui::{self, Event, Modifiers, PointerButton, Rect, epaint::Shape};
 use voicevox_voices::Voice;
 
 /// The engine's singers as the pane gets them: `None` while loading, else the list or

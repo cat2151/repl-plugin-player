@@ -7,19 +7,18 @@ fn wait_note(app: &mut Control, note: u8) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         app.poll()?;
-        if let Some(frame) = app.scope().and_then(|s| s.display()) {
-            if frame.note == note
-                && frame.samples.len() == scope_trigger::width(frame.sample_rate, note)
-                && frame.samples.iter().flatten().all(|v| v.is_finite())
-                && frame.samples.iter().flatten().any(|v| v.abs() > 0.001)
-            {
-                app.log.event(
-                    "scope_verified",
-                    serde_json::json!({"note":note,
+        if let Some(frame) = app.scope().and_then(|s| s.display())
+            && frame.note == note
+            && frame.samples.len() == scope_trigger::width(frame.sample_rate, note)
+            && frame.samples.iter().flatten().all(|v| v.is_finite())
+            && frame.samples.iter().flatten().any(|v| v.abs() > 0.001)
+        {
+            app.log.event(
+                "scope_verified",
+                serde_json::json!({"note":note,
                     "samples":frame.samples.len(), "sampleRate":frame.sample_rate}),
-                )?;
-                return Ok(());
-            }
+            )?;
+            return Ok(());
         }
         if Instant::now() >= deadline {
             let frame = app.scope().and_then(|s| s.display());

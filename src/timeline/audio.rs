@@ -7,7 +7,7 @@ use peaks::Waveform;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex},
+    sync::{Arc, Mutex, mpsc},
 };
 use timeline_view::projection::{Audio, Clip, View};
 
@@ -49,12 +49,12 @@ impl Cache {
                 .flat_map(|track| &track.clips)
                 .filter_map(|clip| clip.audio.as_ref())
             {
-                if audio.live_frames.is_some() && !cache.live.contains_key(&audio.path) {
-                    if let Some(preview) =
+                if audio.live_frames.is_some()
+                    && !cache.live.contains_key(&audio.path)
+                    && let Some(preview) =
                         live::Preview::start(audio.path.clone(), ui.ctx().clone())
-                    {
-                        cache.live.insert(audio.path.clone(), preview);
-                    }
+                {
+                    cache.live.insert(audio.path.clone(), preview);
                 }
                 if let Some(preview) = cache.live.get(&audio.path) {
                     preview.update(audio.live_frames);
@@ -132,10 +132,10 @@ pub(super) fn draw(
         if let Some(waveform) = preview.waveform.lock().unwrap().as_ref() {
             draw_preview(painter, block, tint, clip, audio, waveform);
         }
-    } else if audio.live_frames.is_none() {
-        if let Some(waveform) = cache.get(&audio.path, painter.ctx()) {
-            draw_preview(painter, block, tint, clip, audio, waveform);
-        }
+    } else if audio.live_frames.is_none()
+        && let Some(waveform) = cache.get(&audio.path, painter.ctx())
+    {
+        draw_preview(painter, block, tint, clip, audio, waveform);
     }
 }
 

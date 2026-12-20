@@ -5,11 +5,14 @@
         let job = mutations.getJob(jobId);
         while (job.state === 'pending' || job.state === 'running') {
             if (Date.now() >= deadline) throw new Error('Event List: the edit took over 1 s');
-            repl.processEvents();
+            // Without the tasks: one of them may open a history step, as a render does.
+            __replCall('control.processEvents', {});
             job = mutations.getJob(jobId);
         }
         return job;
     };
+    // The open history step of a render would refuse the edit (ADR 0076).
+    repl.render.cancel();
     if (undo) {
         if (!sequencer.getHistoryState().canUndo) return 0;
         const job = finished(sequencer.undo().jobId);

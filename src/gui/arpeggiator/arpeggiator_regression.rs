@@ -4,13 +4,13 @@
 //! changes the notes reaching that instrument on their grid, and the tab's × stops it.
 //! The test-owned cells are `tests/e2e/arpeggiator-pane.js`.
 use crate::gui::dock::{
-    e2e_engine::{call, control, listen},
-    harness::{Harness, DEFAULT},
     Pane,
+    e2e_engine::{call, control, listen},
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script, script_ui::Widget, snippets::Library};
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, Rect, Shape};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -279,6 +279,7 @@ fn check(harness: &mut Harness, script: &Script, project: &Path) -> Result<(), S
     if !harness.in_tree(&pane) {
         return Err("its button did not dock the arpeggiator pane".into());
     }
+    harness.heighten(&pane)?;
     let playing = call(
         harness,
         script,

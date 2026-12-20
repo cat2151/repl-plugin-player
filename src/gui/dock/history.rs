@@ -1,4 +1,4 @@
-use super::{file, Layout};
+use super::{Layout, file};
 use std::{
     fs,
     io::{self, ErrorKind},

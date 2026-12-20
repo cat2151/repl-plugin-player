@@ -1,11 +1,10 @@
 //! Two `builtin/note-flow` panes, each following the track a script or its selector chose.
 use crate::gui::dock::{
-    file,
-    harness::{Harness, DEFAULT},
-    Pane,
+    Pane, file,
+    harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
-use eframe::egui::{self, epaint::Shape, PointerButton, Rect};
+use eframe::egui::{self, PointerButton, Rect, epaint::Shape};
 use std::{
     ops::RangeInclusive,
     time::{Duration, Instant},

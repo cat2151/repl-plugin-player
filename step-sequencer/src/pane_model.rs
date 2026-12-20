@@ -21,13 +21,16 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
         .as_str()
         .ok_or("stepSequencer: instance must be a string")?
         .to_owned();
+    if api == "stepSequencer.edits" {
+        return Ok(json!(action::Action::parse(&input["action"])?.edits()));
+    }
     PANES.with_borrow_mut(|panes| {
         let pane = panes.entry(instance).or_default();
         if api == "stepSequencer.trackId" {
             return Ok(json!(pane.track_id));
         }
         let context = context::Context::read(&input["context"])?;
-        pane.track_id = Some(context.track_id.clone());
+        pane.follow(&context.track_id);
         match api {
             "stepSequencer.select" => action::select(pane, &context, &input["target"]),
             "stepSequencer.do" => Ok(action::apply(

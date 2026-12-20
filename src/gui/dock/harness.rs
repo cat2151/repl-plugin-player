@@ -2,7 +2,7 @@
 use super::{Layout, Pane};
 use crate::gui::Editor;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect, Shape, Vec2};
-use egui_tiles::{Container, Tile, TileId, Tiles, Tree};
+use egui_tiles::{Container, LinearDir, Tile, TileId, Tiles, Tree};
 
 pub(in crate::gui) const DEFAULT: Vec2 = egui::vec2(1250.0, 800.0);
 
@@ -117,13 +117,16 @@ impl Harness {
             |ui| {
                 // The parts of `App::ui` that run the editor's requests.
                 let ctx = ui.ctx().clone();
+                editor.take_scripted_edits(&ctx);
                 editor.take_global_keys(&ctx);
                 editor.run_key_scripts(&ctx);
                 editor.run_queued(&ctx);
                 editor.apply_extension_enables();
                 editor.dock(ui, editor.snippet_execution.is_pending(), false);
                 editor.snippet_execution.show_overlay(&ctx);
+                editor.settings.show(&ctx, &mut editor.extensions);
                 editor.help.show(&ctx);
+                editor.place_plugin_containers(&ctx);
             },
         );
         self.shapes = output.shapes.clone();
@@ -227,6 +230,26 @@ impl Harness {
     /// The button in the only floating window that puts its pane back.
     pub fn dock(&mut self) -> Result<(), String> {
         self.click_text(crate::i18n::t("pane_dock"), PointerButton::Primary)
+    }
+
+    /// Makes the pane's section of its column taller, as dragging its edge does. Beside
+    /// the fixed panes a docked pane can be too short to show the widgets a test clicks,
+    /// and a click on text below the edge lands in the next pane.
+    pub fn heighten(&mut self, pane: &Pane) -> Result<(), String> {
+        let tiles = &mut self.editor.layout.tree.tiles;
+        let mut child = tiles.find_pane(pane).ok_or("The pane is not docked")?;
+        while let Some(parent) = tiles.parent_of(child) {
+            if let Some(Tile::Container(Container::Linear(linear))) = tiles.get_mut(parent)
+                && linear.dir == LinearDir::Vertical
+            {
+                let share = linear.shares[child];
+                linear.shares.set_share(child, 4.0 * share);
+                self.settle(DEFAULT);
+                return Ok(());
+            }
+            child = parent;
+        }
+        Err("The pane is in no column".into())
     }
 
     pub fn in_tree(&self, pane: &Pane) -> bool {

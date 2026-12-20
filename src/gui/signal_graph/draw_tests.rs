@@ -1,7 +1,7 @@
-use crate::extension::tests::{context, frame};
 use crate::extension::Extensions;
-use eframe::egui::{self, epaint::ColorMode, Color32, Event, PointerButton, Rect, Shape};
-use repl_extension_api::{signal_graph::Graph, Frame};
+use crate::extension::tests::{context, frame};
+use eframe::egui::{self, Color32, Event, PointerButton, Rect, Shape, epaint::ColorMode};
+use repl_extension_api::{Frame, signal_graph::Graph};
 use serde_json::json;
 
 fn lane_bounds(shapes: &[Shape], header: Rect) -> Rect {
@@ -74,6 +74,7 @@ fn signal_graph_keeps_all_routes_visible_when_lane_headers_are_clicked() {
         tracks: None,
         signal_graph: Some(&graph),
         voicevox: None,
+        buffers: None,
         audio_comparison: None,
     };
     let ctx = context();
@@ -152,9 +153,11 @@ fn signal_graph_keeps_all_routes_visible_when_lane_headers_are_clicked() {
         4,
         "three mixer edges and one Master-to-device edge"
     );
-    assert!(initial
-        .iter()
-        .any(|shape| matches!(shape, Shape::Path(path) if path.points.len() == 6)));
+    assert!(
+        initial
+            .iter()
+            .any(|shape| matches!(shape, Shape::Path(path) if path.points.len() == 6))
+    );
     let midi = [
         Color32::from_rgb(246, 185, 92),
         Color32::from_rgb(147, 86, 11),
@@ -364,6 +367,7 @@ fn signal_graph_hover_shows_wire_endpoints_and_node_details() {
         tracks: None,
         signal_graph: Some(&graph),
         voicevox: None,
+        buffers: None,
         audio_comparison: None,
     };
     let ctx = context();

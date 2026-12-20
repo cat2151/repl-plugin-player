@@ -2,10 +2,10 @@
 //! then move its cursor.
 use crate::gui::dock::{
     file,
-    harness::{Harness, DEFAULT},
+    harness::{DEFAULT, Harness},
 };
 use crate::keybinds;
-use eframe::egui::{self, epaint::Shape, Color32, Rect};
+use eframe::egui::{self, Color32, Rect, epaint::Shape};
 
 const SONG: &str = crate::extension::SONG;
 const LAYOUT: &str = r#"

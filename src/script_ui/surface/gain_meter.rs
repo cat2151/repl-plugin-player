@@ -23,11 +23,7 @@ pub(super) fn draw(ui: &mut egui::Ui, checked: bool, instance: Option<i32>) {
     let boost = pad.map(db);
     let reduction = master.map(|gain| {
         let db = db(gain);
-        if db > -0.05 {
-            0.0
-        } else {
-            db
-        }
+        if db > -0.05 { 0.0 } else { db }
     });
     let top = Rect::from_min_size(rect.min, egui::vec2(width, HEIGHT));
     let bottom = top.translate(egui::vec2(0.0, HEIGHT + GAP));

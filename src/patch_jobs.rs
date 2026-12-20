@@ -1,9 +1,12 @@
 //! Background catalog-state preparation; plugin calls stay on the host thread.
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Mutex, OnceLock},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     thread::JoinHandle,
 };
 
@@ -13,7 +16,8 @@ struct Jobs {
     entries: HashMap<u64, Entry>,
 }
 enum Entry {
-    Preparing(JoinHandle<Result<PathBuf, String>>),
+    /// The worker, and what makes it give up reading samples.
+    Preparing(JoinHandle<Result<PathBuf, String>>, Arc<AtomicBool>),
     Prepared(PathBuf),
     Loading,
     Failed(String),
@@ -48,10 +52,12 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
             let patch = text("patch")?;
             jobs.next += 1;
             let id = jobs.next;
+            let cancelled = Arc::new(AtomicBool::new(false));
+            let seen = cancelled.clone();
             let worker = std::thread::spawn(move || {
-                crate::patch_state::prepared_file(&format, &plugin, &patch)
+                crate::patch_state::prepared_file(&format, &plugin, &patch, &seen)
             });
-            jobs.entries.insert(id, Entry::Preparing(worker));
+            jobs.entries.insert(id, Entry::Preparing(worker, cancelled));
             Ok(json!(id))
         }
         "patchJob.get" => {
@@ -59,8 +65,8 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 .entries
                 .get_mut(&id(input)?)
                 .ok_or("Unknown patch job")?;
-            if matches!(entry, Entry::Preparing(worker) if worker.is_finished()) {
-                let Entry::Preparing(worker) = std::mem::replace(entry, Entry::Loading) else {
+            if matches!(entry, Entry::Preparing(worker, _) if worker.is_finished()) {
+                let Entry::Preparing(worker, _) = std::mem::replace(entry, Entry::Loading) else {
                     unreachable!()
                 };
                 *entry = match worker
@@ -72,7 +78,7 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 };
             }
             Ok(match entry {
-                Entry::Preparing(_) | Entry::Loading => json!({"state":"pending"}),
+                Entry::Preparing(..) | Entry::Loading => json!({"state":"pending"}),
                 Entry::Prepared(file) => json!({"state":"completed","file":file}),
                 Entry::Failed(error) => json!({"state":"failed","error":error}),
             })
@@ -89,7 +95,10 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
 fn dispose(entry: Entry) {
     let file = match entry {
         Entry::Prepared(file) => Some(file),
-        Entry::Preparing(worker) => worker.join().ok().and_then(Result::ok),
+        Entry::Preparing(worker, cancelled) => {
+            cancelled.store(true, Ordering::Relaxed);
+            worker.join().ok().and_then(Result::ok)
+        }
         _ => None,
     };
     if let Some(file) = file {
@@ -123,7 +132,8 @@ mod tests {
             let mut jobs = jobs().lock().unwrap();
             jobs.next += 1;
             let id = jobs.next;
-            jobs.entries.insert(id, Entry::Preparing(worker));
+            let cancelled = Arc::new(AtomicBool::new(false));
+            jobs.entries.insert(id, Entry::Preparing(worker, cancelled));
             id
         };
         assert_eq!(

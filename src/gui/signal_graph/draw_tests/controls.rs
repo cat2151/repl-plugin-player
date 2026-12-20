@@ -1,4 +1,4 @@
-use super::{frame, Graph};
+use super::{Graph, frame};
 use eframe::egui::{self, Event, PointerButton, Pos2, Shape};
 use repl_extension_api::signal_graph::PreviewTarget;
 
@@ -56,10 +56,12 @@ pub(super) fn check(
     let shown = frame(ctx, 2.8, vec![Event::PointerMoved(effect_ui)], &mut *draw);
     assert!(graph.preview_request.take().is_none());
     let shown = shown.into_iter().chain(frame(ctx, 2.9, vec![], &mut *draw));
-    assert!(shown
-        .into_iter()
-        .any(|shape| matches!(shape, Shape::Text(text)
-        if text.galley.text() == "UI を表示")));
+    assert!(
+        shown
+            .into_iter()
+            .any(|shape| matches!(shape, Shape::Text(text)
+        if text.galley.text() == "UI を表示"))
+    );
 
     let mut time = 3.0;
     let mut click = |pos: Pos2| {

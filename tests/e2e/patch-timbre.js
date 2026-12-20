@@ -11,9 +11,10 @@ globalThis.patchTimbre = (() => {
     const note = 60;
 
     // The master output's rms every 25 ms while the note is held for `held` ms
-    // and for `released` ms after, once the output went silent from any earlier note.
+    // and for `released` ms after, once the output went silent from any earlier note;
+    // the reverb of an Apricot patch can take over 7 s.
     function profile(instanceId, held = 800, released = 0) {
-        const quiet = e2e.waitFor(() => repl.test.observe().peak <= 1e-5, 5000);
+        const quiet = e2e.waitFor(() => repl.test.observe().peak <= 1e-5, 20000);
         assert(quiet, `Output did not go silent before the note: ${JSON.stringify(repl.test.observe())}`);
         uapmd.sequencer.sendNoteOn(instanceId, note);
         const rms = [];
@@ -171,4 +172,24 @@ globalThis.patchTimbre = (() => {
     const newTrack = uapmd.sequencer.getTrackInfos().length - 1;
     patchTimbre.differ(newTrack, 'com.digital-suburban.dexed',
         'SynprezFM/SynprezFM_14.syx/00 THE  FIX', 'SynprezFM/SynprezFM_14.syx/01 Bill Bell');
+}
+
+// %% JC303, Apricot and Altitude on new tracks
+// JC303 gets a state whose choice numbers the instance tells; Apricot and Altitude
+// load through the CLAP preset-load extension.
+{
+    const onNewTrack = (pluginId, first, second) => {
+        const job = uapmd.sequencer.addTrack();
+        e2e.assert(job.state === 'completed', `addTrack did not add a track: ${JSON.stringify(job)}`);
+        const newTrack = uapmd.sequencer.getTrackInfos().length - 1;
+        return patchTimbre.differ(newTrack, pluginId, first, second);
+    };
+    [
+        onNewTrack('co.midilab.JC303', 'factory/dice_acid.json', 'factory/hoover.json'),
+        onNewTrack('nakst.Apricot', 'Apricot.clap/patches/Factory Basses/BA Full Up.synthpatch',
+            'Apricot.clap/patches/Factory Leads/LD Chapel Organ FD.synthpatch'),
+        // The first patch is held level: one that decays in the note varies from note to note.
+        onNewTrack('nakst.Altitude', 'Altitude.clap/patches/Factory Hard Leads/LD Bitcrushed Dreams.synthpatch:a',
+            'Altitude.clap/patches/Factory Basses/BA Lambda.synthpatch:a'),
+    ];
 }

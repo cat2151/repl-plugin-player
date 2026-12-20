@@ -12,7 +12,7 @@ use crate::{
     patch_browser::Link,
     resident_ipc::{self, Open, Selected, ToEditor, ToPlayer},
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{collections::VecDeque, path::Path, process::Child, sync::Mutex};
 
 const DEXED: (&str, &str) = ("Dexed", "com.digital-suburban.dexed");
@@ -86,8 +86,17 @@ fn unused() -> resident_ipc::StateRef {
 }
 
 fn patch(plugin: (&str, &str), patch: &str) -> Result<(), String> {
-    let bytes = std::fs::read(crate::patch_state::file("CLAP", plugin.1, patch)?)
-        .map_err(|e| e.to_string())?;
+    let file = crate::e2e::patch_state_file(plugin.1, patch)?;
+    offer(
+        plugin,
+        patch,
+        std::fs::read(file).map_err(|e| e.to_string())?,
+    );
+    Ok(())
+}
+
+/// The stand-in offers the patch, as its state, when its browser is opened next.
+pub(crate) fn offer(plugin: (&str, &str), patch: &str, state: Vec<u8>) {
     OFFERS.lock().unwrap().push_back(Selected {
         kit: None,
         reference: None,
@@ -96,19 +105,19 @@ fn patch(plugin: (&str, &str), patch: &str) -> Result<(), String> {
         preset_name: Some(patch.into()),
         state: unused(),
     });
-    STATES.lock().unwrap().push_back(bytes);
-    Ok(())
+    STATES.lock().unwrap().push_back(state);
+}
+
+/// Later browsers are the stand-in's.
+pub(crate) fn use_stand_in() {
+    crate::patch_browse::start_with(|| Link::start(Path::new("stand-in"), launch));
 }
 
 /// The effect as the player sends it: with its reference to the preset file.
 fn effect(plugin: (&str, &str), preset: &str) -> Result<(), String> {
-    let player = crate::patch_browser::player()?;
-    let reference =
-        crate::patch_state::effect_reference(&player, "CLAP", plugin.1, preset, preset)?;
-    let bytes = std::fs::read(crate::patch_state::effect_file(
-        "CLAP", plugin.1, preset, preset,
-    )?)
-    .map_err(|e| e.to_string())?;
+    let reference = crate::patch_state::effect_reference("CLAP", plugin.1, preset, preset)?;
+    let file = crate::patch_state::state_file(reference.clone())?;
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
     OFFERS.lock().unwrap().push_back(Selected {
         kit: None,
         target: Open::Effect {
@@ -162,7 +171,7 @@ fn change(
 }
 
 pub fn run(app: &mut Control, script: &Script) -> Result<(), String> {
-    crate::patch_browse::start_with(|| Link::start(Path::new("stand-in"), launch));
+    use_stand_in();
     app.eval(script.cell("loop")?, "loop")?;
 
     patch(DEXED, LAVITAR)?;
@@ -240,7 +249,7 @@ fn replace_signal_graph_node(app: &mut Control, script: &Script) -> Result<(), S
     let setup = read(app, "signal graph branch")?;
     check_signal_graph_bypass(app, &setup)?;
     let before = read(app, "signal graph state")?;
-    let file = crate::patch_state::file("CLAP", DEXED.1, LAVITAR)?;
+    let file = crate::e2e::patch_state_file(DEXED.1, LAVITAR)?;
     let mut arguments = json!({
         "instance": setup["left"], "trackId": setup["track"], "file": file,
         "patch": {"label":LAVITAR, "path":LAVITAR}, "replacement":key(DEXED, String::new()),
@@ -248,7 +257,7 @@ fn replace_signal_graph_node(app: &mut Control, script: &Script) -> Result<(), S
     let apply = crate::gui::signal_graph::eval_preset;
     let rejection = match apply(app, &arguments) {
         Ok(_) => {
-            return Err("Replacing an effect input with a synth audio output was accepted".into())
+            return Err("Replacing an effect input with a synth audio output was accepted".into());
         }
         Err(error) => error,
     };

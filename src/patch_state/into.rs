@@ -1,67 +1,113 @@
-//! Puts a patch into a live instance of its plugin. Floe and Dexed take the
-//! patch directly; for the rest the instance loads a state, built on the
+//! Puts a patch into a live instance of its plugin. Some plugins take the patch
+//! directly ([`Live`]); for the rest the instance loads a state, built on the
 //! state of a new instance when the plugin needs a template.
-use super::{built, clap, clap::Plugin, dexed, floe, state, templated};
-use crate::patch_reference::PatchReference;
+use super::{
+    built, clap, clap::Plugin, converted, dexed, floe, jc303, nakst, state, surge_fx, templated,
+};
+use crate::patch_reference::{PatchReference, Source};
+use cmrt_server_config::{
+    ALTITUDE_PLUGIN_ID, APRICOT_PLUGIN_ID, DEXED_PLUGIN_ID, FLOE_PLUGIN_ID, JC303_PLUGIN_ID,
+};
 use std::{
     ffi::{c_char, c_void},
     path::Path,
 };
 
-/// A patch that goes into the instance without a plugin state.
-pub(super) enum Direct<'a> {
+/// A patch that only the live instance can be given: cmrt would make its state
+/// with another plugin host, so [`prepare`] makes none.
+pub(super) enum Live<'a> {
+    Dexed(&'a Path),
     Floe(&'a Path),
-    Dexed(&'a str),
+    Jc303(&'a Path),
+    Nakst(&'a Path),
 }
 
-impl<'a> Direct<'a> {
+impl<'a> Live<'a> {
     pub(super) fn of(reference: &'a PatchReference) -> Option<Self> {
-        floe::preset(reference)
-            .map(Self::Floe)
-            .or_else(|| dexed::program(reference).map(Self::Dexed))
+        let Source::Catalog { path, .. } = &reference.source else {
+            return None;
+        };
+        if reference.plugin.format != "CLAP" {
+            return None;
+        }
+        match reference.plugin.id.as_str() {
+            DEXED_PLUGIN_ID => Some(Self::Dexed(path)),
+            FLOE_PLUGIN_ID => Some(Self::Floe(path)),
+            JC303_PLUGIN_ID => Some(Self::Jc303(path)),
+            APRICOT_PLUGIN_ID | ALTITUDE_PLUGIN_ID => Some(Self::Nakst(path)),
+            _ => None,
+        }
     }
 
-    /// Fails as [`Self::load`] would on a patch that cannot be read, without an instance.
+    /// Fails as [`Self::put`] would on a patch that cannot be read, without an instance.
     pub(super) fn check(&self) -> Result<(), String> {
         match self {
-            Self::Floe(path) => floe::check(path),
             Self::Dexed(path) => dexed::voice(path).map(|_| ()),
+            Self::Floe(path) => floe::check(path),
+            Self::Jc303(path) => jc303::check(path),
+            Self::Nakst(path) => nakst::check(path),
         }
     }
 
-    pub(super) fn load(&self, plugin: Plugin) -> Result<(), String> {
+    /// As [`into`].
+    fn put(&self, plugin: Plugin, fresh: bool) -> Result<Option<Vec<u8>>, String> {
         match self {
-            Self::Floe(path) => floe::load(plugin, path),
-            Self::Dexed(path) => plugin.send_sysex(&dexed::voice(path)?),
+            Self::Dexed(path) => plugin.send_sysex(&dexed::voice(path)?)?,
+            Self::Floe(path) => floe::load(plugin, path)?,
+            Self::Jc303(path) => {
+                let template = template(|| Ok(plugin), "CLAP", JC303_PLUGIN_ID, fresh)?;
+                return jc303::state(plugin, &template, path).map(Some);
+            }
+            Self::Nakst(path) => nakst::load(plugin, path)?,
         }
+        Ok(None)
     }
+}
+
+/// The plugin's template. Without a kept one, the state of the instance is kept
+/// when `fresh` tells it is new, else of another new instance made for it.
+fn template(
+    plugin: impl FnOnce() -> Result<Plugin, String>,
+    format: &str,
+    id: &str,
+    fresh: bool,
+) -> Result<Vec<u8>, String> {
+    if let Some(template) = built::kept(id) {
+        return Ok(template);
+    }
+    let template = crate::patch_timing::part("template", || match fresh {
+        true => plugin()?.save(),
+        false => clap::fresh_state(format, id),
+    })?;
+    built::keep(id, template.clone());
+    Ok(template)
 }
 
 /// Fails as [`into`] would on a patch it cannot read, before an instance exists.
 pub(super) fn check(reference: &PatchReference) -> Result<(), String> {
-    if let Some(direct) = Direct::of(reference) {
-        return direct.check();
+    if let Some(live) = Live::of(reference) {
+        return live.check();
     }
     if templated(reference) {
         return built::check(&reference.plugin.id, &reference.source);
     }
-    Ok(())
+    if let Some(preset) = surge_fx::preset(reference) {
+        return surge_fx::state(preset).map(|_| ());
+    }
+    converted(reference).map(|_| ())
 }
 
-/// A checked patch, with the state made ahead unless the patch goes into the
-/// instance directly or is built on a template not kept yet.
+/// A checked patch, with the state made ahead unless it takes the live instance
+/// ([`Live`]) or a template not kept yet.
 pub(super) struct Prepared {
     pub(super) reference: PatchReference,
     pub(super) state: Option<Vec<u8>>,
 }
 
-/// `restore` asks the player for a state only it makes. Runs on any thread.
-pub(super) fn prepare(
-    reference: PatchReference,
-    restore: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>,
-) -> Result<Prepared, String> {
-    let state = if let Some(direct) = Direct::of(&reference) {
-        direct.check().map(|()| None)?
+/// Runs on any thread.
+pub(super) fn prepare(reference: PatchReference) -> Result<Prepared, String> {
+    let state = if let Some(live) = Live::of(&reference) {
+        live.check().map(|()| None)?
     } else if templated(&reference) {
         match built::kept(&reference.plugin.id) {
             Some(template) => Some(built::build(
@@ -72,7 +118,7 @@ pub(super) fn prepare(
             None => built::check(&reference.plugin.id, &reference.source).map(|()| None)?,
         }
     } else {
-        Some(state(&reference, None, restore)?)
+        Some(state(&reference)?)
     };
     Ok(Prepared { reference, state })
 }
@@ -102,18 +148,16 @@ impl Prepared {
 }
 
 /// The patch put into `plugin`: `None` when it went in directly, else the state
-/// the caller loads into the instance. A plugin needing a template it lacks
-/// gets the state of the instance when `fresh` tells the instance is new, else
-/// of another new instance made for it. Runs on the control (CLAP main)
-/// thread; `plugin` is called only when needed.
+/// the caller loads into the instance. `fresh` tells the instance is new. Runs on
+/// the control (CLAP main) thread; `plugin` is called only when needed.
 pub(super) fn into(
     plugin: impl FnOnce() -> Result<Plugin, String>,
     prepared: Prepared,
     fresh: bool,
 ) -> Result<Option<Vec<u8>>, String> {
     let reference = &prepared.reference;
-    if let Some(direct) = Direct::of(reference) {
-        return direct.load(plugin()?).map(|()| None);
+    if let Some(live) = Live::of(reference) {
+        return live.put(plugin()?, fresh);
     }
     if let Some(state) = prepared.state {
         return Ok(Some(state));
@@ -122,14 +166,7 @@ pub(super) fn into(
         return Err("The patch was prepared without its state".into());
     }
     let id = reference.plugin.id.as_str();
-    if built::kept(id).is_none() {
-        let template = match fresh {
-            true => plugin()?.save()?,
-            false => clap::fresh_state(&reference.plugin.format, id)?,
-        };
-        built::keep(id, template);
-    }
-    let template = built::kept(id).expect("kept above");
+    let template = template(plugin, &reference.plugin.format, id, fresh)?;
     built::build(&template, id, &reference.source).map(Some)
 }
 

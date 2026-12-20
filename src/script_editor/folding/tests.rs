@@ -1,7 +1,7 @@
 use super::*;
 use crate::script_editor::{
-    tests::{cursor, frame, page_key},
     ScriptEditor,
+    tests::{cursor, frame, page_key},
 };
 use eframe::egui::Modifiers;
 

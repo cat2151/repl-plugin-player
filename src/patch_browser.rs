@@ -12,6 +12,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
+    time::Instant,
 };
 
 const EXECUTABLE: &str = "cat-plugin-player.exe";
@@ -21,6 +22,7 @@ const EXECUTABLE: &str = "cat-plugin-player.exe";
 pub enum Kind {
     Patch,
     Effect,
+    Kit,
 }
 
 impl Kind {
@@ -31,6 +33,12 @@ impl Kind {
             Kind::Effect => Open::Effect {
                 track: 0,
                 slot: None,
+            },
+            Kind::Kit => Open::Kit {
+                track: 0,
+                layer: None,
+                song: 0,
+                request: 0,
             },
         }
     }
@@ -53,6 +61,7 @@ pub enum Event {
 pub struct Link {
     name: String,
     incoming: mpsc::Receiver<Incoming>,
+    started: Instant,
     child: Option<Child>,
     /// `None` until the player has connected.
     sender: Option<Sender>,
@@ -158,6 +167,7 @@ impl Link {
         Ok(Self {
             name,
             incoming,
+            started: Instant::now(),
             child,
             sender: None,
             kind: Kind::Patch,
@@ -206,6 +216,8 @@ impl Link {
             match incoming {
                 Incoming::Connected(sender) => {
                     self.sender = Some(sender);
+                    crate::patch_timing::line(serde_json::json!({"operation":"player start",
+                        "ms":self.started.elapsed().as_millis()}));
                     if let Err(error) = self.show() {
                         events.push(Event::Closed(Some(error)));
                         return events;

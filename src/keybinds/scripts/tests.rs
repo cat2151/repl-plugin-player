@@ -1,4 +1,4 @@
-use super::super::{embedded, parse as parse_file, SOURCE};
+use super::super::{SOURCE, embedded, parse as parse_file};
 use super::*;
 use eframe::egui::Key;
 

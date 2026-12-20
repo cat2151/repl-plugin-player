@@ -1,10 +1,10 @@
 //! `builtin/spectrogram` drawn headless through the app's loader.
-use crate::extension::tests::context;
 use crate::extension::Extensions;
-use eframe::egui::{self, epaint::ImageData, Color32, Pos2, Rect, Shape};
+use crate::extension::tests::context;
+use eframe::egui::{self, Color32, Pos2, Rect, Shape, epaint::ImageData};
 use repl_extension_api::{
-    audio::{AudioPane, Direction, Endpoint, Source, Spectrogram},
     Frame,
+    audio::{AudioPane, Direction, Endpoint, Source, Spectrogram},
 };
 use std::cell::Cell;
 
@@ -67,6 +67,7 @@ fn draw(pitches: &[u8], clicks: &[&str]) -> Drawn {
                         tracks: None,
                         signal_graph: None,
                         voicevox: None,
+                        buffers: None,
                         audio_comparison: None,
                         clips: None,
                     };

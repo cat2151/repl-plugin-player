@@ -15,6 +15,7 @@
 #include "plugin_windows.hpp"
 #include "parameter_safety.hpp"
 #include "timeline_api.hpp"
+#include "track_render_api.hpp"
 #include "transcription_api.hpp"
 #include "timeline_view.hpp"
 #include "timeline_changes.hpp"
@@ -40,6 +41,12 @@ static std::atomic<double> pad_gain_rate{};
 extern "C" __declspec(dllexport) void repl_set_pad_gain_callback(PadGain callback) {
     pad_gain = callback;
 }
+// Adds the buffer the app previews to the master output (channels, frames, rate, doubles).
+using Preview = void (*)(void* const*, size_t, size_t, double, bool);
+static Preview preview{};
+extern "C" __declspec(dllexport) void repl_set_preview_callback(Preview callback) {
+    preview = callback;
+}
 extern "C" __declspec(dllexport) void repl_set_scope(ScopeCallback callback, void* context) {
     scope_callback = callback;
     scope_context = context;
@@ -47,21 +54,23 @@ extern "C" __declspec(dllexport) void repl_set_scope(ScopeCallback callback, voi
 void repl_capture_scope(int32_t instance, uapmd::AudioProcessContext& process) noexcept {
     const bool master = instance == -2;
     const bool capture = scope_callback && instance == repl_notes::target.load(std::memory_order_relaxed);
-    if ((!capture && !pad_gain) || process.frameCount() <= 0 ||
+    if ((!capture && !pad_gain && !(master && preview)) || process.frameCount() <= 0 ||
         process.audioOutBusCount() == 0 || process.outputChannelCount(0) == 0) return;
     const bool doubles = process.masterContext().audioDataType() == remidy::AudioContentType::Float64;
     const auto channels = process.outputChannelCount(0);
     const auto* events = master ? nullptr : static_cast<const uint32_t*>(process.eventIn().getMessages());
     const size_t words = master ? 0 : process.eventIn().position() / sizeof(uint32_t);
+    std::array<void*, 16> output;
+    const bool outputs = channels <= output.size();
+    for (size_t i = 0; outputs && i < channels; ++i)
+        output[i] = doubles ? static_cast<void*>(process.getDoubleOutBuffer(0, i))
+                            : process.getFloatOutBuffer(0, i);
+    const auto rate = pad_gain_rate.load(std::memory_order_relaxed);
     const auto gain = [&] {
-        std::array<void*, 16> output;
-        if (!pad_gain || channels > output.size()) return;
-        for (size_t i = 0; i < channels; ++i)
-            output[i] = doubles ? static_cast<void*>(process.getDoubleOutBuffer(0, i))
-                                : process.getFloatOutBuffer(0, i);
-        pad_gain(instance, output.data(), channels, process.frameCount(),
-            pad_gain_rate.load(std::memory_order_relaxed), doubles, events, words);
+        if (!pad_gain || !outputs) return;
+        pad_gain(instance, output.data(), channels, process.frameCount(), rate, doubles, events, words);
     };
+    if (master && preview && outputs) preview(output.data(), channels, process.frameCount(), rate, doubles);
     if (master) gain();
     if (capture) {
         const void* left = doubles ? static_cast<const void*>(process.getDoubleOutBuffer(0, 0)) : process.getFloatOutBuffer(0, 0);
@@ -151,6 +160,7 @@ extern "C" const char* repl_script_api(const char* request) {
     if (auto result = evolve_api(api, request)) return result;
     if (auto result = sequence_api(api, request)) return result;
     if (auto result = timeline_api(api, request, session_open())) return result;
+    if (auto result = track_render_api(api, request, session_open())) return result;
     if (auto result = transcription_api(api, request)) return result;
     if (auto result = control_api(api, request)) return result;
     if (auto result = piano_roll_api(api, request, session_open())) return result;
@@ -222,13 +232,15 @@ struct Session {
             if (graph_scope) graph_scope->tracksChanged();
         });
         windows.attach();
-        // Runs on the scan worker, before scanning_done lets scripts read the catalog.
+        // Runs on the scan worker while scripts use the model's host, whose CLAP format this
+        // thread must not load into: a host of its own finds the bundles the cache lacks.
         model.scanningCompleted.push_back([this](bool ok, std::string error) {
             if (ok) {
                 try {
-                    auto* host = uapmd_app::AppModel::instance().sequencer().engine()->pluginHost();
-                    if (repl_clap_catalog::complete(*host))
-                        host->reloadPluginCatalogFromCache();
+                    auto scanned = uapmd_plugin_hosting::AudioPluginHostingAPI::create();
+                    repl_catalog_cache::load(*scanned);
+                    if (repl_clap_catalog::complete(*scanned))
+                        uapmd_app::AppModel::instance().sequencer().engine()->pluginHost()->reloadPluginCatalogFromCache();
                 } catch (const std::exception& e) {
                     ok = false;
                     error = std::string("clap-catalog-complete: ") + e.what();
@@ -307,6 +319,7 @@ struct Session {
             evolve.reset();
             for (auto& sequence : sequences) sequence.reset();
             timeline_changes.detach();
+            repl_render_tempo::release();
             if (runtime) {
                 runtime->unregisterAllParameterListeners();
                 runtime->unregisterAllMetadataListeners();
@@ -419,17 +432,14 @@ static const char* evolve_api(const std::string& api, const char* request) {
 
 static const char* sequence_api(const std::string& api, const char* request) {
     static thread_local std::string result;
-    if (api != "sequence.set" && api != "sequence.clear" && api != "sequence.pending") return nullptr;
+    if (api != "sequence.set" && api != "sequence.clear" && api != "sequence.pending" &&
+        api != "sequence.steps") return nullptr;
     try {
         const auto args = choc::json::parse(request);
         if (!session) throw std::runtime_error("No session");
-        if (session->evolve) {
-            if (api == "sequence.set") session->evolve->set(args);
-            const auto value = api == "sequence.pending" ? choc::value::createBool(session->evolve->pending()) : choc::value::Value();
-            result = choc::json::toString(choc::value::createObject("", "ok",true,"value",value));
-            return result.c_str();
-        }
-        if (api == "sequence.set") {
+        // evolve takes the plans for its groups; a plan for one `track` plays beside it.
+        if (api == "sequence.set" && session->evolve && args["tracks"].isArray()) session->evolve->set(args);
+        else if (api == "sequence.set") {
             const auto tracks = args["tracks"];
             if (!tracks.isVoid() && (!tracks.isArray() || tracks.size() < 1 || tracks.size() > session->sequences.size()))
                 throw std::runtime_error("Expected one to eight distinct sequence tracks");
@@ -450,7 +460,13 @@ static const char* sequence_api(const std::string& api, const char* request) {
         else if (api == "sequence.clear") {
             for (auto& sequence : session->sequences) if (sequence) sequence->clear();
         }
-        const auto pending = std::any_of(session->sequences.begin(), session->sequences.end(),
+        else if (api == "sequence.steps") {
+            const auto& sequence = session->sequences.front();
+            result = choc::json::toString(choc::value::createObject("", "ok", true, "value",
+                static_cast<int64_t>(sequence ? sequence->steps() : 0)));
+            return result.c_str();
+        }
+        const auto pending = (session->evolve && !args["besideEvolve"].getWithDefault<bool>(false) && session->evolve->pending()) || std::any_of(session->sequences.begin(), session->sequences.end(),
             [](const auto& sequence) { return sequence && sequence->pending(); });
         result = choc::json::toString(choc::value::createObject("", "ok", true, "value",
             api == "sequence.pending" ? choc::value::createBool(pending) : choc::value::Value()));
@@ -458,6 +474,32 @@ static const char* sequence_api(const std::string& api, const char* request) {
         result = choc::json::toString(choc::value::createObject("", "ok", false, "error", error.what()));
     }
     return result.c_str();
+}
+
+// The last realtime batch the engine discarded at its deadline, which has no Track timing
+// records. The same batch is returned until a newer one replaces it. Until it has
+// `completed`, the duration of a `late` track is only the part before the deadline.
+static void late_batch_into(choc::value::Value& result, uapmd::SequencerEngine& engine) {
+    const auto batch = engine.audioWorkers().diagnostic();
+    if (batch.fault != uapmd::AudioWorkerFault::DeadlineExceeded || batch.offline) return;
+    const double untilFault = batch.elapsed_ms - batch.dispatch_ms;
+    const auto milliseconds = [](const uapmd::AudioTrackProgress& track) {
+        return static_cast<double>(track.finished_ns - track.started_ns) / 1e6;
+    };
+    auto tracks = choc::value::createEmptyArray();
+    const auto count = std::min<size_t>(batch.track_count, batch.at_fault.tracks.size());
+    for (size_t i = 0; i < count; ++i) {
+        const auto& fault = batch.at_fault.tracks[i];
+        const auto& track = batch.completion_available ? batch.after_completion.tracks[i] : fault;
+        if (track.started_ns == 0) continue;
+        tracks.addArrayElement(choc::value::createObject("", "track", static_cast<int32_t>(i),
+            "durationMs", track.finished_ns ? milliseconds(track)
+                : std::max(0.0, untilFault - static_cast<double>(track.started_ns) / 1e6),
+            "late", fault.started_ns != 0 && fault.finished_ns == 0));
+    }
+    result.setMember("lateBatch", choc::value::createObject("", "block", static_cast<int64_t>(batch.block_number),
+        "frames", batch.frame_count, "sampleRate", batch.sample_rate,
+        "completed", batch.completion_available, "tracks", tracks));
 }
 
 // The master output's latest 256 samples (before soft clip / device mute) and the engine counters.
@@ -476,6 +518,7 @@ static void observe_into(choc::value::Value& result) {
             "block", static_cast<int64_t>(timing.block_number)));
     }
     result.setMember("processingTimings", processingTimings);
+    late_batch_into(result, *engine);
     result.setMember("deadlineMisses", static_cast<int64_t>(counters.deadline_misses));
     result.setMember("droppedTimings", static_cast<int64_t>(counters.dropped_records));
     std::array<float, 256> samples{};
@@ -722,6 +765,9 @@ extern "C" __declspec(dllexport) const char* repl_request(const char* request) n
                 result.setMember("catalogCount", session->runtime->evaluateScript("uapmd.catalog.getCount()"));
                 result.setMember("stateReady", session->state_ready);
                 result.setMember("preparationError", session->preparation_error);
+                result.setMember("pluginUis", session->windows.shownEditors());
+            } else if (command == "plugin-ui-dock") {
+                session->windows.dock();
             } else if (command == "scan") {
                 auto& model = uapmd_app::AppModel::instance();
                 model.stopPluginScanning();

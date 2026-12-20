@@ -1,4 +1,4 @@
-use eframe::egui::{text::LayoutJob, Color32, FontId, TextFormat};
+use eframe::egui::{Color32, FontId, TextFormat, text::LayoutJob};
 use std::sync::LazyLock;
 use syntect::{
     easy::HighlightLines,
@@ -62,10 +62,11 @@ pub struct JavaScriptHighlight {
 
 impl JavaScriptHighlight {
     pub fn layout(&mut self, text: &str, font: FontId) -> LayoutJob {
-        if let Some((cached_font, job)) = &self.cached {
-            if cached_font == &font && job.text == text {
-                return job.clone();
-            }
+        if let Some((cached_font, job)) = &self.cached
+            && cached_font == &font
+            && job.text == text
+        {
+            return job.clone();
         }
         let job = highlight(text, font.clone());
         self.cached = Some((font, job.clone()));
@@ -150,13 +151,17 @@ mod tests {
             Color32::from_rgb(0xae, 0x81, 0xff)
         );
         let resized = highlighter.layout(&edited.text, FontId::monospace(20.0));
-        assert!(resized
-            .sections
-            .iter()
-            .all(|s| s.format.font_id.size == 20.0));
-        assert!(highlighter
-            .layout("", FontId::monospace(14.0))
-            .text
-            .is_empty());
+        assert!(
+            resized
+                .sections
+                .iter()
+                .all(|s| s.format.font_id.size == 20.0)
+        );
+        assert!(
+            highlighter
+                .layout("", FontId::monospace(14.0))
+                .text
+                .is_empty()
+        );
     }
 }

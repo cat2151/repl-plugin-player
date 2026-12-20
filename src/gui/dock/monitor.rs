@@ -97,13 +97,13 @@ height_percent = {}
                 ordered.sort_by_key(|s| center(s));
                 let index = match position {
                     _ if ordered.is_empty() => {
-                        return Err(missing(format!("{position:?}").to_lowercase()))
+                        return Err(missing(format!("{position:?}").to_lowercase()));
                     }
                     Position::Left => 0,
                     Position::Right => ordered.len() - 1,
                     Position::Center if ordered.len() % 2 == 1 => ordered.len() / 2,
                     Position::Center => {
-                        return Err(crate::i18n::t("layout_monitor_ambiguous").into())
+                        return Err(crate::i18n::t("layout_monitor_ambiguous").into());
                     }
                 };
                 let selected = ordered[index];

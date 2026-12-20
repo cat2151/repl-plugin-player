@@ -1,6 +1,6 @@
 use crate::control::RunResult;
 use crate::syntax_highlight::BACKGROUND;
-use eframe::egui::{self, text::LayoutJob, Color32, FontId, TextFormat};
+use eframe::egui::{self, Color32, FontId, TextFormat, text::LayoutJob};
 
 const FOREGROUND: Color32 = Color32::from_rgb(0xf8, 0xf8, 0xf2);
 const COMMENT: Color32 = Color32::from_rgb(0x75, 0x71, 0x5e);
