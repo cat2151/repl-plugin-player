@@ -31,7 +31,7 @@ pub(crate) struct Store {
     items: BTreeMap<String, Arc<Vec<u8>>>,
     /// Counts every put and removal, so a reader knows when to read the buffers again.
     generation: u64,
-    /// While a script makes the buffers again, every buffer as it was when the making began.
+    /// While a script makes buffers again, those it makes as they were when the making began.
     making: Option<Vec<Named>>,
 }
 
@@ -113,8 +113,13 @@ impl Store {
         (self.generation, buffers.collect())
     }
 
-    pub(crate) fn set_making(&mut self, on: bool) {
-        self.making = on.then(|| self.snapshot().1);
+    /// `names`: the buffers the making is for, every one when `None`.
+    pub(crate) fn set_making(&mut self, on: bool, names: Option<&[String]>) {
+        self.making = on.then(|| {
+            let mut before = self.snapshot().1;
+            before.retain(|(name, _)| names.is_none_or(|names| names.contains(name)));
+            before
+        });
     }
 
     /// While a making runs, the buffers it has not put again since it began.
@@ -183,6 +188,7 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                     .collect::<Vec<_>>()
             ))
         }),
+        "buffers.remove" => with(|store| store.remove(name()?)).map(|()| Value::Null),
         "buffers.clear" => with(Store::clear).map(|()| Value::Null),
         "buffers.preview" => preview::start(name()?).map(|()| Value::Null),
         "buffers.stopPreview" => {
@@ -192,8 +198,10 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
         "buffers.making" => Ok(json!(making())),
         "buffers.setMaking" => {
             let on = input["on"].as_bool().ok_or("Expected a boolean on")?;
+            let names: Option<Vec<String>> =
+                serde_json::from_value(input["names"].clone()).map_err(|e| e.to_string())?;
             with(|store| {
-                store.set_making(on);
+                store.set_making(on, names.as_deref());
                 Ok(Value::Null)
             })
         }

@@ -50,6 +50,10 @@ fn catalogs_and_resource_layouts_fail_closed() {
         japanese.snippet_name("play", false),
         japanese.messages["name_play"]
     );
+    assert_eq!(
+        japanese.snippet_name("play-loop", false),
+        japanese.messages["name_play_loop"]
+    );
     assert_ne!(
         japanese.snippet_name("play", true),
         japanese.snippet_name("play", false)

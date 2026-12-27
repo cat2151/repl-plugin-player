@@ -17,7 +17,6 @@ use repl_extension_api::{
     signal_graph::{Graph, Node, Track},
 };
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use timeline_view::{Snapshot, projection::View};
 
 #[cfg(test)]
@@ -141,7 +140,6 @@ impl Editor {
 }
 
 fn node_request(graph: &Graph, instance: i32, snapshot: Option<&Snapshot>) -> Option<NodeBrowser> {
-    static NEXT: AtomicUsize = AtomicUsize::new(1);
     let (master, track, node) = find_node(graph, instance)?;
     let drum_track = (!master
         && !track.id.is_empty()
@@ -150,7 +148,7 @@ fn node_request(graph: &Graph, instance: i32, snapshot: Option<&Snapshot>) -> Op
         }))
     .then_some(track.index);
     Some(NodeBrowser {
-        request: NEXT.fetch_add(1, Ordering::Relaxed),
+        request: patch_browse::next_request(),
         master,
         plugin: PluginKey {
             format: node.plugin_format.clone()?,

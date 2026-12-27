@@ -9,9 +9,9 @@ use repl_extension_api::{
 };
 
 mod gesture;
-mod grid;
+pub(crate) mod grid;
 mod toolbar;
-mod zoom;
+pub(crate) mod zoom;
 
 /// The cursor and the playing line.
 pub(crate) const ORANGE: Color32 = Color32::from_rgb(0xfd, 0x97, 0x1f);

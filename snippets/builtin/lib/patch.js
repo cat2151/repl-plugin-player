@@ -55,6 +55,9 @@
         return next;
     }
 
+    // options.wholeFor, the name of the snippet: a sforzando patch reads its samples whole
+    // before it plays, for a render faster than realtime, and they stay read until another
+    // snippet is picked. useSelected takes it too.
     const use = options => __replPatchSelect('use', {plugin:options.plugin ?? options.pluginId, patch:options.patch},
         () => put(options));
 
@@ -70,7 +73,7 @@
         // A patch that cannot be restored fails before an instance is created.
         if (options.patch !== undefined && !reusable(trackIndex, previous, entry)) plugins.checkPatch(entry, options.patch);
         const instanceId = instrumentFor(trackIndex, entry, options.reuseOnly);
-        if (options.patch !== undefined) plugins.loadPatch(instanceId, instanceId !== previous, entry, options.patch);
+        if (options.patch !== undefined) plugins.loadPatch(instanceId, instanceId !== previous, entry, options.patch, options.wholeFor);
         uapmd.sequencer.setPluginBypassed(instanceId, false);
         return {instanceId, trackIndex};
     }
@@ -149,7 +152,7 @@
         tracks.info(trackIndex);
         awaitFiles(options);
         const instanceId = instrumentFor(trackIndex, {format:options.format, pluginId:options.pluginId});
-        loadState(instanceId, options.stateFile, options.patch);
+        loadState(instanceId, plugins.wholeState(options, options.stateFile, options.wholeFor), options.patch);
         uapmd.sequencer.setPluginBypassed(instanceId, false);
         return {instanceId, trackIndex};
     }

@@ -1,8 +1,9 @@
-//! `--e2e arpeggiator-visualizers`: while the built-in `try-arpeggiator` plays, a Note Flow
-//! on its track draws a row for each pitch of its clip, an Oscilloscope on its instrument's
+//! `--e2e arpeggiator-visualizers`: while the built-in `try-arpeggiator`, and then
+//! `try-arpeggiator-realtime`, plays, a Note Flow on its track draws a row for each pitch of
+//! its notes, an Oscilloscope on its instrument's
 //! output triggers on the pitches that instrument receives, and a Spectrum on the same
 //! output is not silent. The test-owned cells are `tests/e2e/arpeggiator-visualizers.js`.
-use super::arpeggiator_regression::select;
+use super::arpeggiator_regression::select_snippet;
 use crate::gui::dock::{
     Pane,
     e2e_engine::{call, control, listen},
@@ -72,7 +73,18 @@ fn tile_rect(harness: &Harness, name: &str) -> Result<Rect, String> {
 fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     harness.settle(DEFAULT);
     control(harness)?.run(&script.lib)?;
-    select(harness)?;
+    let mut verified = vec![];
+    for snippet in ["try-arpeggiator", "try-arpeggiator-realtime"] {
+        select_snippet(harness, snippet)?;
+        verified
+            .push(check_snippet(harness, script).map_err(|error| format!("{snippet}: {error}"))?);
+    }
+    control(harness)?
+        .log
+        .event("arpeggiator_visualizers_verified", json!(verified))
+}
+
+fn check_snippet(harness: &mut Harness, script: &Script) -> Result<Value, String> {
     let opened = call(harness, script, "open visualizers", &json!({}))?;
     harness.editor.refresh_timeline();
     harness.settle(DEFAULT);
@@ -107,10 +119,9 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     };
     let loudest = spectrum_level(harness, &unpitched)?;
     let closed = call(harness, script, "close", &json!({}))?;
-    control(harness)?.log.event(
-        "arpeggiator_visualizers_verified",
+    Ok(
         json!({"pitches": pitches, "note_flow_rows": rows, "scope_notes": triggered,
-            "spectrum_peak": loudest, "closed": closed}),
+        "spectrum_peak": loudest, "closed": closed}),
     )
 }
 

@@ -34,6 +34,7 @@ pub fn insert(document: &mut String, caret: usize, snippet: &Snippet) -> Request
         chars: start..start + code.chars().count(),
         code: code.into(),
         first_line: document.chars().take(start).filter(|c| *c == '\n').count() + 1,
+        snippet: Some(snippet.name.clone()),
     }
 }
 

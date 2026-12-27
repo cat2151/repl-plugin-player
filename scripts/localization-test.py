@@ -50,7 +50,7 @@ def main():
         (source / 'ja.toml').write_bytes(ja + b'unexpected_key = "bad"\n')
         _, error = launch(exe, base, '--help', env=env, ok=False)
         assert 'keys do not match' in error
-        (source / 'ja.toml').write_bytes(ja.replace(b'{$seconds}', b'{$wrong}'))
+        (source / 'ja.toml').write_bytes(ja.replace(b'{$name}', b'{$wrong}'))
         _, error = launch(exe, base, '--help', env=env, ok=False)
         assert 'placeholder mismatch' in error
         for lang, original in [('en', en), ('ja', ja)]:
@@ -98,7 +98,7 @@ def main():
         launch(standalone, ROOT, '--lang', 'en', '--help', env=env)
         assert (catalogs / 'en.default.toml').read_bytes() == en
         # Unknown keys and placeholder mismatches are dropped without stopping startup.
-        stale = edited + 'removed_key = "x"\ninstall_elapsed = "{$wrong}"\n'
+        stale = edited + 'removed_key = "x"\nf020 = "{$wrong}"\n'
         (catalogs / 'en.toml').write_text(stale, encoding='utf-8')
         output, _ = launch(standalone, ROOT, '--lang', 'en', '--help', env=env)
         assert output == 'user edited --lang help'

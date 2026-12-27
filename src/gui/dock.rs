@@ -96,6 +96,9 @@ pub(super) struct Layout {
     /// closes every OS window, so they open again where the new source puts them
     /// instead of staying where the other source put them.
     pub switched: bool,
+    /// The switch leaves the main window alone: moving a maximized window to where it
+    /// already is would still restore it down.
+    keep_main: bool,
     /// Frames left before the main window's place is taken as the user's again; until
     /// then it can still be where the other source put it.
     main_hold: u8,
@@ -167,6 +170,10 @@ const MAIN_HOLD: u8 = 10;
 impl Layout {
     /// Asks the main window to be at `main`; without a position it stays where it is.
     fn move_main(&mut self, ctx: &egui::Context) {
+        self.main_hold = MAIN_HOLD;
+        if std::mem::take(&mut self.keep_main) {
+            return;
+        }
         let root = egui::ViewportId::ROOT;
         if let Some([x, y]) = self.main.position {
             ctx.send_viewport_cmd_to(root, egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
@@ -174,7 +181,6 @@ impl Layout {
         let [width, height] = self.main.size;
         let size = egui::vec2(width, height);
         ctx.send_viewport_cmd_to(root, egui::ViewportCommand::InnerSize(size));
-        self.main_hold = MAIN_HOLD;
     }
 
     /// Remembers where the main window is, in the terms of `seen`.
@@ -209,6 +215,7 @@ impl Default for Layout {
             resolved: HashMap::new(),
             main: crate::config::Config::default().window,
             switched: false,
+            keep_main: false,
             main_hold: 0,
             extensions: vec![],
             inputs: None,
@@ -335,7 +342,7 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
     }
 
     fn cycle_tabs_with_keyboard(&self) -> bool {
-        self.collapse.cycle_tabs()
+        false
     }
 }
 

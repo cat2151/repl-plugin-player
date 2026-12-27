@@ -3,13 +3,18 @@
 //! `cell:false`, the last selection the script accepted becomes one cell,
 //! written by the GUI after the script returns.
 use crate::{
+    host::PluginKey,
     i18n::t,
     patch_browser::{self, Event, Kind, Link},
-    resident_ipc::{self, NodeBrowser, Selected},
+    resident_ipc::{self, NodeBrowser, NodePreset, Selected},
     snippets::Snippet,
 };
 use serde_json::{Value, json};
-use std::{cell::RefCell, path::PathBuf};
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 struct Browser {
     link: Option<Link>,
@@ -68,7 +73,8 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
                 }
             };
             let cell = input["cell"].as_bool().unwrap_or(true);
-            browser.open(track, kind, cell, None).map(|()| Value::Null)
+            let node = opening_on(kind, &input["current"])?;
+            browser.open(track, kind, cell, node).map(|()| Value::Null)
         }
         "patchBrowser.poll" => Ok(Value::Array(browser.poll())),
         "patchBrowser.answer" => {
@@ -80,6 +86,47 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
         }
         other => Err(crate::i18n::render("f027", &[("other", other.to_string())])),
     })
+}
+
+/// A number for a [`NodeBrowser`] of its own: the player gives it back with each selection and
+/// when the browser closes, which tells those of an earlier one apart.
+pub fn next_request() -> usize {
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// The request for the browser of `kind` with the sound `current` selected in it; `None` without
+/// one, when the browser opens where it was left.
+fn opening_on(kind: Kind, current: &Value) -> Result<Option<NodeBrowser>, String> {
+    if current.is_null() {
+        return Ok(None);
+    }
+    let text = |key: &str| {
+        current[key]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| format!("Expected a string current.{key}"))
+    };
+    let preset = text("preset")?;
+    Ok(Some(NodeBrowser {
+        request: next_request(),
+        master: false,
+        plugin: PluginKey {
+            format: text("format")?,
+            id: text("pluginId")?,
+            name: text("plugin")?,
+            vendor: String::new(),
+            bundle_path: String::new(),
+        },
+        event_input: kind != Kind::Effect,
+        // What makes the player open its drum kit browser and not the patch browser.
+        drum_track: (kind == Kind::Kit).then_some(0),
+        preset: Some(NodePreset {
+            label: preset.clone(),
+            path: Some(preset),
+            value: current["value"].as_str().map(str::to_owned),
+        }),
+    }))
 }
 
 /// The cell for the selection last accepted since the browser was opened; once.
@@ -193,7 +240,7 @@ impl Browser {
         let mut events = Vec::new();
         for event in link.poll() {
             match event {
-                Event::Selected(selected) if selected.target != kind.open() => {
+                Event::Selected(selected) if !link.browses(selected.target) => {
                     if let Err(error) = link.answer(Err(t("patch_browse_01").into())) {
                         self.link = None;
                         events.push(json!({"kind":"closed","error":error}));
@@ -216,7 +263,7 @@ impl Browser {
                         }
                     }
                 },
-                Event::Hidden(target) if target == kind.open() => {
+                Event::Hidden(target) if link.browses(target) => {
                     events.push(json!({"kind":"closed","error":null}));
                 }
                 Event::Hidden(_) => {}

@@ -2,8 +2,8 @@ use eframe::egui::{Color32, FontId, TextFormat, text::LayoutJob};
 use std::sync::LazyLock;
 use syntect::{
     easy::HighlightLines,
-    highlighting::{Color, Style, StyleModifier, Theme, ThemeItem, ThemeSettings},
-    parsing::SyntaxSet,
+    highlighting::{Color, HighlightState, StyleModifier, Theme, ThemeItem, ThemeSettings},
+    parsing::{ParseState, SyntaxSet},
     util::LinesWithEndings,
 };
 
@@ -54,10 +54,22 @@ fn monokai() -> Theme {
     }
 }
 
-/// Keep parsing out of the 60 Hz repaint path when neither text nor font changes.
+type State = (HighlightState, ParseState);
+
+/// A line parsed from the state `before` it, which left the state `after`.
+struct Line {
+    text: String,
+    before: State,
+    after: State,
+    spans: Vec<(usize, Color32)>,
+}
+
+/// Keep parsing out of the 60 Hz repaint path when neither text nor font changes, and an edit
+/// from parsing more than the lines it changes: a long cell takes over 100 ms as a whole.
 #[derive(Default)]
 pub struct JavaScriptHighlight {
     cached: Option<(FontId, LayoutJob)>,
+    lines: Vec<Line>,
 }
 
 impl JavaScriptHighlight {
@@ -68,38 +80,71 @@ impl JavaScriptHighlight {
         {
             return job.clone();
         }
-        let job = highlight(text, font.clone());
+        self.parse(text);
+        let mut job = LayoutJob::default();
+        for line in &self.lines {
+            let mut start = 0;
+            for &(length, color) in &line.spans {
+                let format = TextFormat::simple(font.clone(), color);
+                job.append(&line.text[start..start + length], 0.0, format);
+                start += length;
+            }
+        }
         self.cached = Some((font, job.clone()));
         job
     }
+
+    /// Makes `lines` those of `text`, taking over each old line with the same text and the same
+    /// state before it, found at its place from the start or from the end. Returns how many were
+    /// parsed.
+    fn parse(&mut self, text: &str) -> usize {
+        let texts: Vec<&str> = LinesWithEndings::from(text).collect();
+        let mut old: Vec<Option<Line>> = self.lines.drain(..).map(Some).collect();
+        let mut state = start();
+        let mut parsed = 0;
+        for (index, text) in texts.iter().enumerate() {
+            let from_end = (index + old.len()).checked_sub(texts.len());
+            let kept = [Some(index), from_end].into_iter().flatten().find(|&at| {
+                matches!(old.get(at), Some(Some(line)) if line.text == *text && line.before == state)
+            });
+            let line = match kept.and_then(|at| old[at].take()) {
+                Some(line) => line,
+                None => {
+                    parsed += 1;
+                    parse_line(text, state)
+                }
+            };
+            state = line.after.clone();
+            self.lines.push(line);
+        }
+        parsed
+    }
 }
 
-fn highlight(text: &str, font: FontId) -> LayoutJob {
+fn start() -> State {
     let syntax = SYNTAXES
         .find_syntax_by_extension("js")
         .expect("bundled JavaScript syntax");
-    let mut highlighter = HighlightLines::new(syntax, &MONOKAI);
-    let mut job = LayoutJob::default();
-    for line in LinesWithEndings::from(text) {
-        match highlighter.highlight_line(line, &SYNTAXES) {
-            Ok(spans) => {
-                for (style, fragment) in spans {
-                    append(&mut job, fragment, &font, style);
-                }
-            }
-            Err(_) => job.append(line, 0.0, TextFormat::simple(font.clone(), FOREGROUND)),
-        }
-    }
-    job
+    HighlightLines::new(syntax, &MONOKAI).state()
 }
 
-fn append(job: &mut LayoutJob, text: &str, font: &FontId, style: Style) {
-    let fg = style.foreground;
-    job.append(
-        text,
-        0.0,
-        TextFormat::simple(font.clone(), Color32::from_rgb(fg.r, fg.g, fg.b)),
-    );
+fn parse_line(text: &str, before: State) -> Line {
+    let mut highlighter = HighlightLines::from_state(&MONOKAI, before.0.clone(), before.1.clone());
+    let spans = match highlighter.highlight_line(text, &SYNTAXES) {
+        Ok(spans) => (spans.into_iter())
+            .map(|(style, fragment)| {
+                let fg = style.foreground;
+                (fragment.len(), Color32::from_rgb(fg.r, fg.g, fg.b))
+            })
+            .collect(),
+        Err(_) => vec![(text.len(), FOREGROUND)],
+    };
+    Line {
+        text: text.to_owned(),
+        before,
+        after: highlighter.state(),
+        spans,
+    }
 }
 
 #[cfg(test)]
@@ -119,7 +164,7 @@ mod tests {
     #[test]
     fn javascript_uses_monokai_and_preserves_unicode_and_line_endings() {
         let text = "// 日本語\r\nif (true) play('音', 42);\n/* multi\nline */\n";
-        let job = highlight(text, FontId::monospace(14.0));
+        let job = JavaScriptHighlight::default().layout(text, FontId::monospace(14.0));
         assert_eq!(job.text, text);
         for (token, rgb) in [
             ("//", 0x75715e),
@@ -163,5 +208,36 @@ mod tests {
                 .text
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn an_edit_parses_only_its_lines_and_looks_like_the_whole_parsed_anew() {
+        let font = FontId::monospace(14.0);
+        let line = |n: usize| format!("const a = {{b:'c', d:[1, {n:02}]}}; // e\n");
+        let text: String = (0..50).map(line).collect();
+        let mut highlighter = JavaScriptHighlight::default();
+        assert_eq!(highlighter.parse(&text), 50);
+        let at = line(0).len() * 20;
+        // A line changed, one added, one removed, and a comment opened over all below.
+        for (from, to, parsed) in [
+            (at, at + 5, 1),
+            (at, at, 1),
+            (at, at + line(0).len(), 0),
+            (at, at, 30),
+        ] {
+            let insert = match parsed {
+                0 => "",
+                30 => "/* ",
+                _ if from == to => "let added = 1;\n",
+                _ => "let",
+            };
+            let edited = format!("{}{insert}{}", &text[..from], &text[to..]);
+            highlighter.parse(&text);
+            assert_eq!(highlighter.parse(&edited), parsed, "{insert:?}");
+            let job = highlighter.layout(&edited, font.clone());
+            let anew = JavaScriptHighlight::default().layout(&edited, font.clone());
+            assert_eq!(job.text, edited);
+            assert!(job == anew, "{insert:?}");
+        }
     }
 }

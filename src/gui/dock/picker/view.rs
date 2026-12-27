@@ -14,18 +14,13 @@ impl Session {
             ui.add_enabled_ui(false, |ui| self.rows(ui, &mut selected));
             return action;
         }
-        let can_edit = self.selected == ORIGINAL_ROW
-            || (self.selected > INITIAL_ROW
-                && self.entries[self.selected - INITIAL_ROW - 1]
-                    .snapshot
-                    .is_ok());
-        let edit = ui.add_enabled(can_edit, egui::Button::new(t("layout_history_edit_name")));
-        if can_edit
-            && (edit.clicked()
-                || ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F2)))
-        {
+        if self.presets.is_none() && self.edit_name(ui) {
             return Action::EditName;
         }
+        let last = match &self.presets {
+            Some(presets) => ORIGINAL_ROW + presets.len(),
+            None => INITIAL_ROW + self.entries.len(),
+        };
         let mut input = ui.input_mut(|input| {
             let key = egui::Modifiers::NONE;
             let mut selected = self.selected;
@@ -33,7 +28,7 @@ impl Session {
                 selected = selected.saturating_sub(1);
             }
             if input.consume_key(key, egui::Key::ArrowDown) {
-                selected = (selected + 1).min(INITIAL_ROW + self.entries.len());
+                selected = (selected + 1).min(last);
             }
             Input {
                 selected,
@@ -47,9 +42,30 @@ impl Session {
         }
     }
 
+    /// The button that names the selected layout, and its key.
+    fn edit_name(&self, ui: &mut egui::Ui) -> bool {
+        let can_edit = self.selected == ORIGINAL_ROW
+            || (self.selected > INITIAL_ROW
+                && self.entries[self.selected - INITIAL_ROW - 1]
+                    .snapshot
+                    .is_ok());
+        let edit = ui.add_enabled(can_edit, egui::Button::new(t("layout_history_edit_name")));
+        can_edit
+            && (edit.clicked()
+                || ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F2)))
+    }
+
     fn rows(&self, ui: &mut egui::Ui, selected_row: &mut usize) -> Option<usize> {
         egui::ScrollArea::vertical()
             .show(ui, |ui| {
+                if let Some(presets) = &self.presets {
+                    self.row(ui, selected_row, ORIGINAL_ROW, t("layout_history_original"));
+                    for (index, preset) in presets.iter().enumerate() {
+                        let label = crate::screen_text::mask(&preset.name);
+                        self.row(ui, selected_row, ORIGINAL_ROW + 1 + index, &label);
+                    }
+                    return None;
+                }
                 let fixed = [
                     (self.original_name(), t("layout_history_original")),
                     (None, t("layout_history_initial")),

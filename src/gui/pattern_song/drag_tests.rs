@@ -133,6 +133,7 @@ impl Song {
                     clips: None,
                     tracks: None,
                     signal_graph: None,
+                    pattern_sequencer: None,
                     voicevox: None,
                     buffers: None,
                 }

@@ -94,28 +94,33 @@ mod tests {
     #[test]
     fn a_selection_is_one_line_whose_parts_add_up_to_its_time() {
         dispatch("patchTiming.begin", &Value::Null).unwrap();
+        // A loaded machine oversleeps, so the bounds are measured, not fixed.
+        let start = Instant::now();
         part("state", || {
             wait(20);
             part("roots", || wait(40));
         });
         part("state", || wait(20));
-        let selection = json!({"selection":{"operation":"use", "startMs":10_000, "ms":200,
+        let whole = ms(start.elapsed());
+        let selection = json!({"selection":{"operation":"use", "startMs":10_000, "ms":60_000,
             "parts":{"load":60, "create":0}}});
         dispatch("patchTiming.end", &selection).unwrap();
 
         let [line] = take_lines().try_into().unwrap();
         assert_eq!(
             (&line["startMs"], &line["ms"]),
-            (&json!(10_000), &json!(200))
+            (&json!(10_000), &json!(60_000))
         );
         let parts = line["parts"].as_object().unwrap();
         let took = |name: &str| parts[name].as_f64().unwrap();
-        assert!((40.0..60.0).contains(&took("state")), "{line}");
-        assert!((40.0..60.0).contains(&took("roots")), "{line}");
+        assert!(took("state") >= 40.0, "{line}");
+        assert!(took("roots") >= 40.0, "{line}");
+        // Each part is rounded.
+        assert!(took("state") + took("roots") <= whole + 1.0, "{line}");
         assert_eq!(took("load"), 60.0);
         assert!(!parts.contains_key("create"), "{line}");
         let sum: f64 = parts.values().filter_map(Value::as_f64).sum();
-        assert!((sum - 200.0).abs() < 3.0, "{line}");
+        assert!((sum - 60_000.0).abs() < 3.0, "{line}");
     }
 
     #[test]

@@ -16,12 +16,13 @@ use std::{
 };
 
 /// A test-owned `mml:` typed over the cell's, and how many notes it has. It sounds through to
-/// its end, as the previews checked after this expect of the result.
-const TYPED: (&str, usize) = ("'o3 l16 c r c r d r d r c c c r d r r d'", 9);
+/// its end, as the previews checked after this expect of the result, and leaves three steps in
+/// a row empty for `heard.rs`.
+const TYPED: (&str, usize) = ("'o3 l16 c r c r r r r d c c c r d r r d'", 8);
 
 /// Runs the cell with the `mml:` from the editor with its key, and frames until its result
 /// loops.
-fn run_cell(harness: &mut Harness, script: &Script) -> Result<(), String> {
+pub(super) fn run_cell(harness: &mut Harness, script: &Script) -> Result<(), String> {
     let at = write_back::editor_point(harness)?;
     harness.click(at, PointerButton::Primary);
     press(

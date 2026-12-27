@@ -130,6 +130,15 @@ struct Seen<'a> {
     extensions: &'a [String],
 }
 
+/// Whether `name` is a view of an extension DLL there is, enabled or not.
+pub(super) fn has_dll(name: &str) -> bool {
+    crate::extension::split(name).is_some_and(|(dll, _)| {
+        crate::resources::extension_names()
+            .iter()
+            .any(|known| known == dll)
+    })
+}
+
 /// The pane of view `name`; `None` for an extension that is not enabled.
 fn view(
     name: &str,
@@ -165,14 +174,7 @@ fn view(
                 None => Pane::Extension(name.into()),
             }
         }
-        None if crate::extension::split(name).is_some_and(|(dll, _)| {
-            crate::resources::extension_names()
-                .iter()
-                .any(|known| known == dll)
-        }) =>
-        {
-            return Ok(None);
-        }
+        None if has_dll(name) => return Ok(None),
         None => return Err(crate::i18n::render("layout_view", &[("view", name.into())])),
     };
     if seen.panes.contains(&pane) {

@@ -119,6 +119,21 @@ fn dispatch(input: &Value) -> Result<Value, String> {
             crate::patch_state::sforzando::state_file(argument(input, "state")?, &sfz)
                 .map(|path| json!(path))
         }
+        "wholeSamples" => {
+            crate::patch_state::sforzando::whole_file(argument(input, "stateFile")?.as_ref())
+                .map(|path| json!(path))
+        }
+        "heldInstance.hold" => crate::patch_state::held::hold(
+            argument(input, "format")?,
+            argument(input, "pluginId")?,
+            argument(input, "stateFile")?.as_ref(),
+            argument(input, "snippet")?,
+        )
+        .map(|made| json!(made)),
+        "heldInstance.release" => {
+            crate::patch_state::held::release();
+            Ok(Value::Null)
+        }
         api if api.starts_with("patchJob.") => crate::patch_jobs::dispatch(api, input),
         api if api.starts_with("patchTiming.") => crate::patch_timing::dispatch(api, input),
         "patchCatalog" => {
@@ -165,6 +180,12 @@ fn dispatch(input: &Value) -> Result<Value, String> {
         "test.recordWav" => crate::master_wav::start(argument(input, "path")?).map(|p| json!(p)),
         "test.stopWav" => {
             crate::master_wav::stop().map(|(path, frames)| json!({"path": path, "frames": frames}))
+        }
+        "test.wavLevels" => {
+            let frames = input["frames"].as_u64().filter(|&frames| frames > 0);
+            let frames = frames.ok_or("Expected a positive number of frames")?;
+            crate::master_wav::levels(argument(input, "path")?, frames as usize)
+                .map(|levels| json!(levels))
         }
         api if api.starts_with("ui.")
             || api == "app.restart"

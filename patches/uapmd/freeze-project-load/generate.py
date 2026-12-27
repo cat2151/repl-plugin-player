@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-REVISION = '9f708d3300b4a6f8109eee0fadccf286db8b7a45'
+REVISION = '56037f6a55bfe25cd499bc1fc7a689055bd8f7f0'
 ANCHOR = '''    tearDownProjectInstances();
 
     // Delegate project loading to SequencerEngine asynchronously.'''
@@ -34,8 +34,10 @@ def transform(source):
         raise ValueError('repair already applied')
     if source.count(ANCHOR) != 1:
         raise ValueError(f'expected one load teardown anchor, found {source.count(ANCHOR)}')
-    validation = source.index('    if (!UapmdProjectDataReader::read(projectFile)) {',
-                              source.index('void uapmd_app::AppModel::loadProject('))
+    validation = source.find('    if (!sequencer_detail::ProjectLoadSession{}.read(',
+                             source.index('void uapmd_app::AppModel::loadProject('))
+    if validation == -1:
+        raise ValueError('project validation call not found in loadProject')
     if validation >= source.index(ANCHOR):
         raise ValueError('project validation no longer precedes teardown')
     return source.replace(ANCHOR, REPLACEMENT)

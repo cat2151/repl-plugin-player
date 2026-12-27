@@ -48,8 +48,10 @@ fn input_singer_requires_a_single_voice_in_the_relevant_clips() {
     });
     let selected = |data: &serde_json::Value| {
         let view = project(data);
-        let tracks = tracks(&view);
-        input_singers(&transport(&view, Instant::now(), &tracks), &singers).remove("vocals")
+        let tracks = tracks(&view, &HashMap::new());
+        let clicks = std::cell::Cell::default();
+        let read = transport(&view, Instant::now(), &tracks, &[], &clicks);
+        input_singers(&read, &singers).remove("vocals")
     };
     assert_eq!(selected(&data).as_deref(), Some("ずんだもん"));
     data["state"]["playheadSamples"] = json!(48000);

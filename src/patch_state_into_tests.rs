@@ -250,10 +250,13 @@ fn a_reused_instance_gets_the_template_from_a_new_instance() {
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr().cast(), error, bytes.len()) };
         false
     }
+    unsafe extern "C" fn nothing() {}
     clap::connect(Some(clap::HostCalls {
         plugin: unused,
         sysex: no_sysex,
         fresh: refuse,
+        hold: refuse,
+        release: nothing,
     }));
     let dir = Dir::new("into-reused");
     let tone = effect(

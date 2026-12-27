@@ -43,6 +43,7 @@ fn draws_colored_overlay_and_signed_curve_from_the_louder_channel() {
     let data = Frame {
         step_sequencer: None,
         pattern_song: None,
+        pattern_sequencer: None,
         active_notes: &[],
         range: None,
         language: "en",
@@ -126,6 +127,7 @@ fn lissajous_overlay_colors_stereo_width_changes_and_shares_the_scale() {
         let data = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",
@@ -182,6 +184,7 @@ fn gain_delta_draws_the_difference_above_the_shared_level_and_scrolls_left() {
         let data = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: &[],
             range: None,
             language: "ja",

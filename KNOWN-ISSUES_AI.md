@@ -2,7 +2,7 @@
 - mascot が複数キャラの合同表示（ensemble）中は、VOICEVOX pane で歌い手を変えても mascot の見た目が変わらない
 - mascot pane を閉じている間に VOICEVOX pane で歌い手を変えると、後で mascot pane を開いても前の歌い手の見た目のまま
 - Pattern list で pattern を試聴中に Undo を重ねると、試聴の loop が鳴り止む（試聴 clip の作成まで戻る。pattern をクリックし直すと鳴る）
-- Pattern list の pattern を試聴する track の先頭の小節に snippet などの clip があると、step sequencer で置いた音が pattern に入らない（step sequencer が試聴 clip でなく先にあった clip を編集する）
+- Pattern list の pattern を試聴する track の先頭の小節に snippet などの clip があると、Step Sequencer（Pattern Sequencer でない方）で置いた音が pattern に入らない（Step Sequencer が試聴 clip でなく先にあった clip を編集する。Pattern Sequencer で置けば入る）
 - テンポの変化点がある project で Song を再生すると、置いた小節と鳴る位置がずれるかもしれない（確かめていない）
 - snippet `try-pattern-song` を通さずに Pattern list を開くと、音色の無い track の「+」で作った pattern は無音（演奏位置の線は動く）
 - 試聴中の pattern をゴミ箱で消すと、音は止まるが再生は止まらず、無音の loop が回り続ける
@@ -18,13 +18,15 @@
 - cat-smf-editor で Scene の長さを超えて pattern を置いた曲の uapmdz を開くと、Pattern list と Song が復元されずに`Overlaps another placement on the lane` のエラーで読込が失敗するかもしれない（確かめていない）
 - project を開くたびに全 track の MIDI clip の中身を読むので、clip の多い project を開くと一瞬止まるかもしれない（確かめていない）
 - 新しく入れた plugin（Airwindows Consolidated など）が `--automation`・`--script` では見つからない（plugin 一覧の更新が GUI を起動して少し待ったときだけ走り、CLI は古い一覧のまま）
-- snippet `try-amen-break` で開く Breakbeat pane が狭い区画に入ると、下の段（`result.wav` など）がスクロールしないと見えないかもしれない（確かめていない）
-- snippet `try-amen-break` の slice を長くする（小節を伸ばす・音数を減らす）と、`result.wav` の中で長い slice が途中で切れるかもしれない（sforzando の streaming 既定のまま render している。確かめていない）
+- snippet `try-amen-break` で開く Breakbeat pane が狭い区画に入ると、下の段（`result.wav` など）がスクロールしないと見えない
+- 同じ drum kit を先に別の track で鳴らしているとき（kit を自分で選んで置いた track など）に snippet `try-amen-break` を選ぶと、`drum.wav`・`drum-dry.wav` の ride や crash の余韻が途切れる（先に居る sforzando の、頭だけ読んだ sample を引き継ぐ。その track の kit を消し、ほかの snippet を一度選んでから選び直すと直る）
 - snippet `try-amen-break` の Breakbeat pane から drum kit・effect の browser を開いたまま、別の snippet で patch・effect の browser を使って閉じると、後で「定期実行の script エラー」が出るかもしれない（確かめていない）
 - snippet `try-amen-break` を生成の途中で選び直すと、前の生成の loop が一瞬（E2E で約 50ms）鳴ってから止まり、選び直した方の生成が始まる
 - snippet `try-amen-break` で effect を選び替えた後の作り直しが、まれに「定期実行の script エラー」（`Surge XT Effects has no parameter 'Mid Filter Low Cut'`）で止まり、新しい result が置かれない（E2E で 15 回中 1 回）
 - snippet `try-amen-break` を2回選んだ後、どちらでもない cell を実行してから Step Sequencer で編集すると、音は変わるが cell の `mml:` に書き戻らず、「エディタに … が2か所以上あります」が出る
 - snippet `try-amen-break` の `mml:` を手で書き換えて再実行した後、Step Sequencer の `Ctrl+Z` で前の pattern へ戻るとき、途中の2回は Step Sequencer に音が出ず（grid が空になるか、`Measure 2 is outside the clip` が出る）、3回目で前の pattern が出る
+- 途中でテンポの変わる MIDI を track に置いたことがあると（clip を消した後でも）、snippet `try-amen-break` を続けて2回選んだとき、Step Sequencer に音が出ず `Measure 3 is outside the clip` が出る（E2E で1回）
+- timeline の途中（4 秒の所など）に別のテンポの MIDI を置いたことがあると（clip を消した後でも）、snippet `try-amen-break` の `drum.wav`・`drum-dry.wav` が、その位置から先だけ違うテンポで鳴る（master track に残ったテンポが render に混ざる）
 - snippet `try-amen-break` で、作り直しの最中（click から約2〜4秒後）に Step Sequencer をもう1回 click すると、小節が鳴り始めるまで約0.2秒かかる（それ以外の click は約0.1秒）
 - cmrt の設定で plugin に音色フォルダを足した直後は、その plugin の音色の cell が全部「patch フォルダにありません」の error になる（cmrt が音色の一覧を作り直すまで続く）
 - しばらく Floe を使っていないときに Floe の音色の cell を実行すると、直後の2秒ほどは弾いても無音のことがあるかもしれない（E2E で 8 回中 1 回。原因は確かめていない）
@@ -48,3 +50,17 @@
 - 演奏パッドの別窓を閉じた後にその monitor を外すと、次に開いた窓が画面の外に出るかもしれない（確かめていない）
 - snippet `try-amen-break` の音ができあがる前に演奏パッドを選ぶと、増えるはずの pad が消えたり、error で演奏パッドが閉じたりするかもしれない（確かめていない）
 - 演奏パッドでフレーズを repeat している間に、フレーズと同じ高さの音を左手で伸ばすと、repeat の音が切れるところで左手の音も切れるかもしれない（確かめていない）
+- 演奏パッドを選んで窓が出た瞬間に左上の pad を押すと、音が出るまで約0.1〜0.4秒遅れる（snippet を選んでから 0.3〜0.6 秒。次の pad を作り終えるまで click が届かない）
+- 演奏パッドの JC-303 で、左の XY を上下に動かしても音がほとんど変わらない音色がある（`muff_stomp` など）
+- タブの中を分割し、分けた区画のどれにもタブが2つ以上ある配置では、`Ctrl+Tab` を何度押してもその区画の中だけを回り、外側のタブ（エディタなど）へ戻れない（外側のタブを click すれば戻る）
+- 曲の無い project で realtime のアルペジエーター（`try-arpeggiator-realtime`）を鳴らしながら手で loop を張ると、アルペジオの音も timeline・Note Flow の音符も loop の折り返しに付いていかない（確かめていない）
+- clip を全部消したトラックがある project を保存して開き直すと、トラックが1つ減っていることがある（E2E で保存時3トラックが開き直すと2トラックになった。どのトラックが消えたかは確かめていない）
+- snippet `try-performance-pads` を選ぶと、まれに app ごと落ちる（E2E `tutorials` で2回中1回、pad の plugin を作っている間。Vaporizer2 の件と同じ原因かは調べていない）
+- snippet `try-amen-break` を起動して最初に選んだときだけ、ドラムの先頭の kick の出だしが弱く聞こえるかもしれない（頭の 20ms が、作り直した音より約 5dB 小さい。effect を通したときだけ）
+- snippet `try-amen-break` の `drum.wav` を試聴すると、snare の頭がわずかに割れて聞こえるかもしれない（既定で 0.2dB、部屋鳴りを外すと 0.45dB だけ音量の上限を超える。To Tape が音を大きくするため。耳では確かめていない）
+- snippet `try-amen-break` の Breakbeat pane で `drum kit` や effect のボタンを押したとき、player の窓で今使っている物が選ばれて見えないかもしれない（要求に今の物が入ることは E2E で確かめた。本物の player の窓ではまだ見ていない）
+- snippet `try-amen-break` の完成の loop（`result.wav`）では、低くした kick の低音が減って軽く聞こえるかもしれない（`lowCut` が 100Hz のままで、loop では kick が約 87Hz になるため。確かめていない）
+- snippet `try-amen-break` の `drum pattern` を開いたまま、ほかに MIDI の無い曲で `to timeline` を押すと、timeline の小節線が 120 BPM のままで、置いたビートの小節とずれて見える（音はずれない）
+- snippet `try-amen-break` で、作り直しが終わった直後に Step Sequencer をもう一度 click すると、鳴り始めが約0.16〜0.19秒に遅れることがある（E2E `amen-break` の上限 0.15 秒を超えて落ちる。PC に負荷がある日の計測で、原因は調べていない）
+- Surge XT だけが無い PC（Dexed などほかの音源はある）で起動すると、案内の見出しが「オーディオプラグインがありません」になる（本文の案内どおり Surge XT を入れれば準備は終わる）
+- Surge XT の無い PC で案内から自動インストールすると、途中で黒い窓が一瞬出るかもしれない（窓を隠す指定は付けたが、本物のインストールでは見ていない）

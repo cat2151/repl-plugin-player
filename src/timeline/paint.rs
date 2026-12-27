@@ -140,8 +140,7 @@ pub fn show(ui: &mut egui::Ui, view: &View) {
                 let name = if track.sounding.is_some() || track.plugins.is_empty() {
                     format!("Track {}", track.index)
                 } else {
-                    let separator = if track.plugins_serial { " → " } else { ", " };
-                    format!("Track {} · {}", track.index, track.plugins.join(separator))
+                    format!("Track {} · {}", track.index, track.plugin_names())
                 };
                 let drawn = painter.text(
                     header.left_center() + egui::vec2(4.0, 0.0),

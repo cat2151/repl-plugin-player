@@ -184,7 +184,7 @@ fn a_making_lists_the_buffers_not_put_again_since_it_began() {
     assert_eq!(store.unmade(), None);
     store.put("drum.mid", vec![1]).unwrap();
     store.put("drum.wav", vec![2]).unwrap();
-    store.set_making(true);
+    store.set_making(true, None);
     assert_eq!(store.unmade().unwrap(), ["drum.mid", "drum.wav"]);
     // Put again with the same bytes, it is made all the same.
     store.put("drum.mid", vec![1]).unwrap();
@@ -192,7 +192,16 @@ fn a_making_lists_the_buffers_not_put_again_since_it_began() {
     assert_eq!(store.unmade().unwrap(), ["drum.wav"]);
     store.remove("drum.wav").unwrap();
     assert_eq!(store.unmade().unwrap(), Vec::<String>::new());
-    store.set_making(false);
+    store.set_making(false, None);
+
+    // For one buffer alone the others count as made.
+    let only = ["drum.wav".to_owned()];
+    store.put("drum.wav", vec![4]).unwrap();
+    store.set_making(true, Some(&only));
+    assert_eq!(store.unmade().unwrap(), only);
+    store.remove("drum.wav").unwrap();
+    assert!(store.unmade().unwrap().is_empty());
+    store.set_making(false, None);
     assert_eq!(store.unmade(), None);
     store.clear().unwrap();
 }

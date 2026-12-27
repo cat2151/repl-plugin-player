@@ -1,7 +1,7 @@
 """The release app with a plug-in editor, for the checks that show its windows.
 
 It runs with LOCALAPPDATA pointing at a temporary directory, so the user's settings and a
-running app are left alone. Text is set and buttons are pressed through UI Automation.
+running app are left alone. Its playback is muted. Text is set and buttons are pressed through UI Automation.
 """
 import ctypes as c
 from ctypes import wintypes as w
@@ -25,7 +25,7 @@ WM_CLOSE, WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP = 0x0010, 0x0200, 0x0201, 0
 MK_LBUTTON, GA_PARENT = 1, 1
 SW_SHOWNOACTIVATE, SW_MINIMIZE = 4, 6
 SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE = 0x1, 0x4, 0x10
-# Of one run of the app; all of them together stay below five minutes.
+# Seconds of one run of the app.
 LIMIT = 70
 SHOW = """// %% show
 {
@@ -53,6 +53,12 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         if ($request.read) {
             $value = $found.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
             ConvertTo-Json -Compress @{ done = $true; text = $value }
+            continue
+        }
+        if ($request.where) {
+            $at = $found.Current.BoundingRectangle
+            if ($at.IsEmpty) { throw 'not shown' }
+            ConvertTo-Json -Compress @{ done = $true; at = @($at.X, $at.Y, $at.Width, $at.Height) }
             continue
         }
         $press = $null
@@ -127,15 +133,27 @@ def place(parent, hwnd):
 
 
 class App:
-    def __init__(self, directory):
+    def __init__(self, directory, limit=LIMIT, **status):
+        self.directory, self.limit = directory, limit
         self.data = directory / 'repl-plugin-player'
         (self.data / 'uapmd').mkdir(parents=True)
         cache = Path(os.environ['LOCALAPPDATA']) / 'repl-plugin-player/uapmd/plugin-list-cache.json'
         if cache.is_file():
             shutil.copy2(cache, self.data / 'uapmd' / cache.name)
-        (self.data / 'status.json').write_text('{"easy": false}', encoding='utf-8')
-        self.deadline = time.monotonic() + LIMIT
-        self.process = subprocess.Popen([str(EXE), '--lang', 'en'], env=dict(os.environ, LOCALAPPDATA=str(directory)))
+        player = Path(os.environ['LOCALAPPDATA']) / 'cat-plugin-player'
+        if (player / 'plugin-icons').is_dir():
+            shutil.copytree(player / 'plugin-icons', directory / player.name / 'plugin-icons')
+            shutil.copy2(player / 'plugin-list-cache.json', directory / player.name)
+        (self.data / 'status.json').write_text(json.dumps({'easy': False, **status}), encoding='utf-8')
+        self.start()
+
+    def start(self):
+        """Also again after `kill`, with the files of the run before."""
+        self.earlier_logs = set(self.logs())
+        self.deadline = time.monotonic() + self.limit
+        self.started = time.time()
+        self.process = subprocess.Popen([str(EXE), '--lang', 'en', '--silent'],
+                                        env=dict(os.environ, LOCALAPPDATA=str(self.directory)))
         self.automation = subprocess.Popen(['powershell', '-NoProfile', '-Command', AUTOMATION],
                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding='utf-8')
 
@@ -149,25 +167,33 @@ class App:
             assert time.monotonic() < end, f'timeout: {what() if callable(what) else what}'
             time.sleep(.05)
 
+    def ask(self, **request):
+        """The reply to one request, with `done` or `error` in it."""
+        self.automation.stdin.write(json.dumps(request) + '\n')
+        self.automation.stdin.flush()
+        return json.loads(self.automation.stdout.readline())
+
     def automate(self, **request):
         """Retries until the element is there and takes the request."""
         reply = {}
 
         def done():
-            self.automation.stdin.write(json.dumps(request) + '\n')
-            self.automation.stdin.flush()
             reply.clear()
-            reply.update(json.loads(self.automation.stdout.readline()))
+            reply.update(self.ask(**request))
             return 'done' in reply
         self.wait(lambda: f'{request}: {reply}', done, 30)
-        return reply.get('text')
+        return reply
 
     def press(self, hwnd, name):
         self.automate(hwnd=hwnd, name=name)
 
     def text(self, hwnd):
         """The document of the JavaScript pane."""
-        return self.automate(hwnd=hwnd, read=True)
+        return self.automate(hwnd=hwnd, read=True).get('text')
+
+    def where(self, hwnd, name):
+        """Left, top, width and height of the element on the screen, in pixels."""
+        return self.automate(hwnd=hwnd, name=name, where=True)['at']
 
     def click(self, hwnd, point):
         """Queues a click to the window; eframe gives no pane window to UI Automation.
@@ -216,8 +242,11 @@ repl.tasks.every('later', 2500, () => {{
             return text(hwnd, user32.GetClassNameW) == WINIT_CLASS and text(hwnd, user32.GetWindowTextW) == title
         return next(filter(titled, self.windows()), None)
 
+    def logs(self):
+        return [path for path in (self.data / 'logs').glob('*.jsonl') if '.frames.' not in path.name]
+
     def events(self):
-        logs = [path for path in (self.data / 'logs').glob('*.jsonl') if '.frames.' not in path.name]
+        logs = [path for path in self.logs() if path not in self.earlier_logs]
         if not logs:
             return []
         lines = logs[0].read_text(encoding='utf-8', errors='replace').split('\n')[:-1]
@@ -262,23 +291,32 @@ def editor_in(container):
     return user32.FindWindowExW(w.HWND(container), None, None, None)
 
 
-def main(*checks):
-    """Runs the checks named on the command line, or all, each with an app of its own."""
+def ready(app):
+    app.wait('the main window', lambda: app.window(MAIN), 40)
+    app.wait('the engine', lambda: any(event['event'] == 'ready' for event in app.events()), 60)
+
+
+def end(app):
+    """Closes the app, which had no errors."""
+    errors = [event for event in app.events() if event['event'] == 'error']
+    assert not errors, errors
+    code = app.close()
+    assert code == 0, f'exit code {code:#x}'
+
+
+def main(*checks, **options):
+    """Runs the checks named on the command line, or all, each with an App(**options) of its own."""
     user32.SetProcessDpiAwarenessContext(w.HANDLE(-4))  # Per monitor v2, as winit sets it.
     checks = {check.__name__: check for check in checks}
     for name in sys.argv[1:] or checks:
         hour = int(time.strftime('%H%M'))
         assert hour >= 2300 or hour < 715, 'Windows may appear only from 23:00 to 07:15'
         with tempfile.TemporaryDirectory(prefix='plugin-ui-pane-', ignore_cleanup_errors=True) as directory:
-            app = App(Path(directory))
+            app = App(Path(directory), **options)
             try:
-                app.wait('the main window', lambda: app.window(MAIN), 40)
-                app.wait('the engine', lambda: any(event['event'] == 'ready' for event in app.events()), 60)
+                ready(app)
                 checks[name](app)
-                errors = [event for event in app.events() if event['event'] == 'error']
-                assert not errors, errors
-                code = app.close()
-                assert code == 0, f'exit code {code:#x}'
+                end(app)
             finally:
                 app.kill()
         print(f'PASS {name}', flush=True)

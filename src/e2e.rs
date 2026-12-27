@@ -50,12 +50,15 @@ fn rust_case(case: &str) -> bool {
         "step-sequencer",
         "step-sequencer-pane",
         "pattern-list",
+        "pattern-sequencer",
+        "pattern-flow",
         "song",
         "cat-smf-editor-source",
         "song-wav",
         "timeline-refresh",
         "track-load",
         "mascot-pane",
+        "track-overview",
         "spectrum-panes",
         "lissajous-panes",
         "spectrogram-panes",
@@ -72,11 +75,13 @@ fn rust_case(case: &str) -> bool {
         "dock-plugin-ui",
         "keys",
         "arpeggiator-pane",
+        "arpeggiator-realtime-pane",
         "arpeggiator-visualizers",
         "voicevox-voice-pane",
         "amen-break",
         "amen-break-overlap",
         "amen-break-flow",
+        "amen-break-arrange",
     ]
     .contains(&case)
 }
@@ -86,7 +91,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
     let script = Script::load(
         match case {
             "scope-load" => "scope",
-            "amen-break-overlap" | "amen-break-flow" => "amen-break",
+            "amen-break-overlap" | "amen-break-flow" | "amen-break-arrange" => "amen-break",
             _ => case,
         },
         !rust,
@@ -143,6 +148,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "dock-script-ui"
             | "dock-plugin-ui"
             | "arpeggiator-pane"
+            | "arpeggiator-realtime-pane"
             | "arpeggiator-visualizers"
             | "keys"
             | "scope-panes"
@@ -151,19 +157,23 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "event-list"
             | "step-sequencer-pane"
             | "pattern-list"
+            | "pattern-sequencer"
+            | "pattern-flow"
             | "song"
             | "cat-smf-editor-source"
             | "song-wav"
             | "timeline-refresh"
             | "track-load"
             | "mascot-pane"
+            | "track-overview"
             | "voicevox-voice-pane"
             | "spectrum-panes"
             | "lissajous-panes"
             | "spectrogram-panes"
             | "amen-break"
             | "amen-break-overlap"
-            | "amen-break-flow" => Ok(()), // Run below with the engine by value.
+            | "amen-break-flow"
+            | "amen-break-arrange" => Ok(()), // Run below with the engine by value.
             _ => Err(format!("Unhandled E2E case: {case}")),
         }
     })();
@@ -173,6 +183,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "dock-script-ui"
             | "dock-plugin-ui"
             | "arpeggiator-pane"
+            | "arpeggiator-realtime-pane"
             | "arpeggiator-visualizers"
             | "keys"
             | "scope-panes"
@@ -181,12 +192,15 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "event-list"
             | "step-sequencer-pane"
             | "pattern-list"
+            | "pattern-sequencer"
+            | "pattern-flow"
             | "song"
             | "cat-smf-editor-source"
             | "song-wav"
             | "timeline-refresh"
             | "track-load"
             | "mascot-pane"
+            | "track-overview"
             | "voicevox-voice-pane"
             | "spectrum-panes"
             | "lissajous-panes"
@@ -194,11 +208,15 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             | "amen-break"
             | "amen-break-overlap"
             | "amen-break-flow"
+            | "amen-break-arrange"
     ) && result.is_ok()
     {
         let regression = match case {
             "dock" => crate::gui::dock::regression::run,
             "arpeggiator-pane" => crate::gui::arpeggiator::arpeggiator_regression::run,
+            "arpeggiator-realtime-pane" => {
+                crate::gui::arpeggiator::arpeggiator_realtime_regression::run
+            }
             "arpeggiator-visualizers" => {
                 crate::gui::arpeggiator::arpeggiator_visualizer_regression::run
             }
@@ -209,12 +227,15 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             "event-list" => crate::gui::clip_panes::event_list_regression::run,
             "step-sequencer-pane" => crate::gui::clip_panes::step_sequencer_regression::run,
             "pattern-list" => crate::gui::pattern_song::pattern_list_regression::run,
+            "pattern-sequencer" => crate::gui::pattern_song::sequencer_regression::run,
+            "pattern-flow" => crate::gui::pattern_song::sequencer_flow_regression::run,
             "song" => crate::gui::pattern_song::song_regression::run,
             "cat-smf-editor-source" => crate::gui::pattern_song::source_regression::run,
             "song-wav" => crate::gui::dock::gui_cells::run,
             "timeline-refresh" => crate::gui::dock::timeline_refresh_regression::run,
             "track-load" => crate::gui::performance::regression::run,
             "mascot-pane" => crate::gui::mascot::mascot_regression::run,
+            "track-overview" => crate::gui::track_overview::track_overview_regression::run,
             "voicevox-voice-pane" => crate::gui::voicevox_pane::voicevox_regression::run,
             "spectrum-panes" => crate::gui::scope_panes::spectrum_regression::run,
             "lissajous-panes" => crate::gui::scope_panes::lissajous_regression::run,
@@ -222,6 +243,7 @@ pub fn run(case: &str, silent_output: bool) -> Result<(), String> {
             "amen-break" => crate::gui::breakbeat::breakbeat_regression::run,
             "amen-break-overlap" => crate::gui::breakbeat::breakbeat_regression::run_overlap,
             "amen-break-flow" => crate::gui::breakbeat::breakbeat_regression::run_flow,
+            "amen-break-arrange" => crate::gui::breakbeat::breakbeat_regression::run_arrange,
             "dock-plugin-ui" => crate::gui::dock::plugin_ui_regression::run,
             _ => crate::gui::dock::script_regression::run,
         };

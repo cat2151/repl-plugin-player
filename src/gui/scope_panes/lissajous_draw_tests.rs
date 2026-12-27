@@ -26,6 +26,7 @@ fn draw(samples: &[[f32; 2]]) -> Vec<Pos2> {
         let data = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",

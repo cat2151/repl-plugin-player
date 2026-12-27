@@ -1,7 +1,7 @@
 // %% @text name_try_pattern_song
-// @search pattern song list lane arrange drop step sequencer パターン ソング 曲 並べる レーン ドロップ ステップ シーケンサー
+// @search pattern song list lane arrange drop sequencer パターン ソング 曲 並べる レーン ドロップ シーケンサー
 {
-    const views = ['builtin/song', 'builtin/pattern-list', 'builtin/step-sequencer'];
+    const views = ['builtin/song', 'builtin/pattern-list', 'builtin/pattern-sequencer'];
     for (const view of views) repl.ui.enableExtension(view);
     const patternTrack = 0;
     const demo = include('builtin/lib/tutorial.js');
@@ -22,7 +22,7 @@
         }
     }
     const trackId = include('builtin/lib/tracks.js').idOf(patternTrack);
-    // The step sequencer edits the first clip over the measure, so only the audition may be there.
+    // A clip left on the track would sound along with the pattern.
     for (const clip of uapmd.timeline.getClips(trackId)) {
         if (!uapmd.timeline.removeClip(clip.clipId))
             throw new Error(repl.text('snippet_14', {clipId:clip.clipId}));
@@ -36,8 +36,8 @@
         patterns: [{trackId, events: [{tick:0, words:[noteOn]}, {tick:sixteenth, words:[noteOff]}]}],
         placements: [{pattern:firstPattern, lane:firstLane, measure:1}],
     });
-    // Opened together, they stack in this order: the song over its patterns over the steps.
+    // Opened together, they stack in this order: the song over its patterns over the sequencer.
     repl.ui.openExtension(views[0], 'song');
     repl.ui.openExtension(views[1], 'patterns');
-    repl.ui.openExtension(views[2], 'steps', {trackId, measure:1});
+    repl.ui.openExtension(views[2], 'sequencer');
 }

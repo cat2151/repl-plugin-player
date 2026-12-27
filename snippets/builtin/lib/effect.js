@@ -63,31 +63,39 @@
     // state; else the last effect is replaced; a track without effects gets one.
     // `stateFile(id, created)` is the file for the placed instance (null when
     // the preset went in directly), `created` telling it is new; `check()` runs
-    // before an instance is created.
-    function place(trackIndex, entry, stateFile, patch, check = () => {}) {
+    // before an instance is created. `append` puts a new instance after the track's effects
+    // instead, also after one of the same plugin.
+    function place(trackIndex, entry, stateFile, patch, {append = false, check = () => {}} = {}) {
         const nodes = tracks.info(trackIndex).nodes;
-        const same = plugins.effectsOn(trackIndex).find(id => nodes.some(n => n.instanceId === id
+        const same = append ? undefined : plugins.effectsOn(trackIndex).find(id => nodes.some(n => n.instanceId === id
             && n.format === entry.format && n.pluginId === entry.pluginId));
         let id = same;
         const created = id === undefined;
         if (created) {
             check();
             const last = lastEffect(trackIndex);
-            if (last >= 0) {
+            if (last >= 0 && !append) {
                 id = replace(trackIndex, last, entry);
             } else {
                 id = create(trackIndex, entry);
                 joinBeforeOutput(trackIndex, id);
             }
         }
+        // Surge XT Effects and Airwindows Consolidated swap their processor while a state loads, and
+        // fault when the audio thread is in it: the effect is bypassed meanwhile, also when an undo
+        // (a render taken back) goes through these steps backwards.
+        uapmd.sequencer.setPluginBypassed(id, true);
+        const bypassed = plugins.audioBlocks(2);
         const file = stateFile(id, created);
+        bypassed();
         if (file !== null) plugins.loadState(id, file, patch);
         else plugins.rememberPatch(id, patch);
         uapmd.sequencer.setPluginBypassed(id, false);
         return id;
     }
 
-    // options: {format, plugin, preset, value, track}, as the effect browser's cell writes them.
+    // options: {format, plugin, preset, value, track}, as the effect browser's cell writes them,
+    // and append (place's).
     function use(options) {
         const trackIndex = options.track;
         if (!Number.isInteger(trackIndex)) throw new Error(repl.text('patch_use_02'));
@@ -97,16 +105,17 @@
         const fileFor = (id, created) => repl.effectState({...preset, instance:id, created});
         // A preset that cannot be restored fails before any instance is created.
         const selection = {label:options.value || options.preset, path:options.preset, value:options.value};
-        return {instanceId:place(trackIndex, entry, fileFor, selection, () => repl.patchCheck(preset)), trackIndex};
+        return {instanceId:place(trackIndex, entry, fileFor, selection,
+            {append:options.append, check:() => repl.patchCheck(preset)}), trackIndex};
     }
 
     // An effect preset chosen in the player's effect browser, placed as `use` places one.
-    // options: {format, pluginId, patch, stateFile} of the browser's selection, and track.
+    // options: {format, pluginId, patch, stateFile} of the browser's selection, track and append.
     function useSelected(options) {
         const trackIndex = options.track;
         tracks.info(trackIndex);
         const instanceId = place(trackIndex, {format:options.format, pluginId:options.pluginId},
-            () => options.stateFile, options.patch);
+            () => options.stateFile, options.patch, {append:options.append});
         return {instanceId, trackIndex};
     }
 

@@ -33,7 +33,7 @@
 - **freeze の policy を一時 track に立てる。** freeze の状態と cache が project 側に残り、終わりを知るのに freeze の状態を見張ることになる。
 - **render の前に決まった時間（3 秒など）待つ。** 読込の速い plugin でも毎回待ち、遅い plugin では足りない。
 - **`repl.render.start` に完了の callback を足す。** 完了を見る task は script の側で組み立てられるので、API を広げずに済む。`next` は完了の通知ではなく、取り消す前の track で次の render を始めるためのもので、script の側では組み立てられない（完了を見た時には step が取り消されている）。
-- **instance を making をまたいで持ち続ける。** 一時 track を step の外に残すことになり、user の track 一覧が変わる。
+- **render の track と instance を making をまたいで持ち続ける。** 一時 track を step の外に残すことになり、user の track 一覧が変わる。読んだ sample だけは、track に載せない instance で持ち続ける（[0088](0088-drum-kit-samples-read-whole-and-held.md)）。
 - **次の setup で前の effect を消して置き換える。** 取り消しのときに消した effect が作り直される（TONE3000 なら生成と model の読込）。
 
 ## 結果

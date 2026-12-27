@@ -6,9 +6,11 @@
 // 0073). The master hook that adds it runs only while the engine runs, so it starts the
 // engine. stopPreview() ends it; a script starting the transport calls it first.
 // making() is true between setMaking(true) and setMaking(false), which a script calls around
-// making the buffers again; the pane does not preview meanwhile.
-// onBrowse(handler): handler(key) runs when a pane asks to browse for `key` (the Breakbeat
-// pane's 'kit', 'effect' or 'pattern'), in place of the handler before; browse(key) is the pane's entry.
+// making the buffers again; the pane does not preview meanwhile. setMaking(true, names) is for
+// making those alone: the pane goes on showing the others. remove(name) takes a buffer and its
+// file away; a missing one is no error.
+// onBrowse(handler): handler(key) runs when a pane asks for `key` (the Breakbeat pane's: ADR
+// 0074), in place of the handler before; browse(key) is the pane's entry.
 repl.buffers = (() => {
     let browser = null;
     return {
@@ -27,10 +29,11 @@ repl.buffers = (() => {
         },
         stopPreview() { __replCall('buffers.stopPreview', {}); },
         making() { return __replCall('buffers.making', {}); },
-        setMaking(on) { __replCall('buffers.setMaking', {on:on === true}); },
+        setMaking(on, names) { __replCall('buffers.setMaking', {on:on === true, names}); },
         put(name, bytes) { return __replCall('buffers.put', {name, bytes}); },
         get(name) { return __replCall('buffers.get', {name}); },
         path(name) { return __replCall('buffers.path', {name}); },
+        remove(name) { __replCall('buffers.remove', {name}); },
         list() { return __replCall('buffers.list', {}); },
         clear() { __replCall('buffers.clear', {}); }
     };

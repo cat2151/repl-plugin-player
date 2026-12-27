@@ -209,6 +209,11 @@ fn key(snapshot: &Snapshot, progress: &Value) -> Value {
     if let Some(light) = light.as_object_mut() {
         light.remove("evolve");
     }
+    // Where the arpeggio is moves while it plays; only whether it is known changes the clips.
+    if let Some(arpeggio) = light["arpeggio"].as_object_mut() {
+        let known = arpeggio.get("place").is_some_and(|place| !place.is_null());
+        arpeggio.insert("place".into(), known.into());
+    }
     if let Some(tracks) = light["tracks"].as_array_mut() {
         for track in tracks.iter_mut().filter_map(Value::as_object_mut) {
             track.remove("mix");

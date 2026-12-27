@@ -184,6 +184,7 @@ impl Pane {
                             actions: &self.actions,
                         }),
                         pattern_song: None,
+                        pattern_sequencer: None,
                         active_notes: &[],
                         range: None,
                         language: "en",

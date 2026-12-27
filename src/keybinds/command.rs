@@ -27,6 +27,8 @@ pub enum Command {
     FocusNextPane,
     FocusPreviousPane,
     FindPaneFold,
+    NextTab,
+    PreviousTab,
     StepRowNext,
     StepRowPrev,
     StepStepNext,
@@ -101,7 +103,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub(super) const ALL: [Self; 94] = [
+    pub(super) const ALL: [Self; 96] = [
         Self::RunCell,
         Self::RunLine,
         Self::PreviousCell,
@@ -125,6 +127,8 @@ impl Command {
         Self::FocusNextPane,
         Self::FocusPreviousPane,
         Self::FindPaneFold,
+        Self::NextTab,
+        Self::PreviousTab,
         Self::StepRowNext,
         Self::StepRowPrev,
         Self::StepStepNext,
@@ -263,7 +267,9 @@ impl Command {
             | Self::FoldPane
             | Self::FocusNextPane
             | Self::FocusPreviousPane
-            | Self::FindPaneFold => Scope::Everywhere,
+            | Self::FindPaneFold
+            | Self::NextTab
+            | Self::PreviousTab => Scope::Everywhere,
             Self::SnippetFilter
             | Self::SnippetUp
             | Self::SnippetDown
@@ -308,6 +314,8 @@ impl Command {
             Self::FocusNextPane => "focus_next_pane",
             Self::FocusPreviousPane => "focus_previous_pane",
             Self::FindPaneFold => "find_pane_fold",
+            Self::NextTab => "next_tab",
+            Self::PreviousTab => "previous_tab",
             Self::StepRowNext => "step_sequencer_row_next",
             Self::StepRowPrev => "step_sequencer_row_prev",
             Self::StepStepNext => "step_sequencer_step_next",

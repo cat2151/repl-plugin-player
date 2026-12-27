@@ -4,10 +4,13 @@
 pub mod activity;
 #[cfg(test)]
 mod alloc_count;
+pub mod arpeggio;
+mod arpeggio_api;
 pub mod builder;
 pub mod clock;
 pub mod ffi;
 pub mod host;
+mod latest;
 pub mod layout;
 pub mod level;
 pub mod loader;
@@ -17,6 +20,8 @@ pub mod playback;
 pub mod pool;
 pub mod preload;
 mod sequence_api;
+mod shared_place;
 #[cfg(test)]
 mod test_host;
+mod ump;
 mod voicing;

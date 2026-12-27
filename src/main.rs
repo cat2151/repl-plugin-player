@@ -20,7 +20,6 @@ mod gui;
 mod host;
 mod i18n;
 mod idle_start;
-mod install;
 mod keybinds;
 mod lissajous;
 mod log;
@@ -78,6 +77,9 @@ mod voicevox;
 #[path = "../../cat-plugin-player/shared/drum_kit.rs"]
 #[allow(dead_code)]
 mod drum_kit;
+#[cfg(test)]
+#[path = "../../cat-plugin-player/shared/egui_frame.rs"]
+mod egui_frame;
 #[path = "../../cat-plugin-player/shared/patch_identity.rs"]
 mod patch_identity;
 #[path = "../../cat-plugin-player/shared/patch_reference.rs"]
@@ -102,8 +104,9 @@ fn main() {
     patch_state::preload();
     project_patches::preload();
     let args = &args[1..];
-    let result = if args.is_empty() {
-        gui::run()
+    let silent_editor = args == ["--silent"];
+    let result = if args.is_empty() || silent_editor {
+        gui::run(silent_editor)
     } else {
         let (args, silent_output) = match args.split_last() {
             Some((last, rest)) if last == "--audible" && !rest.is_empty() => (rest, false),

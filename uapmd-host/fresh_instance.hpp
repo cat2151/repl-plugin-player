@@ -6,17 +6,19 @@
 #include <string>
 #include <thread>
 
-// A new instance of a plugin that no track holds, made for one call and
-// destroyed after it. No plugin is named here.
+// A new instance of a plugin that no track holds, destroyed after one call or
+// kept as the only one. No plugin is named here.
 namespace repl_fresh_instance {
 // Given the new instance's `clap_plugin*`, null when it is not CLAP.
 using Use = void (*)(void* user, const void* plugin);
 
-// Main thread. The error, empty when `use` was called.
-inline std::string with(uapmd::SequencerEngine& engine, std::string format, std::string plugin, Use use, void* user) {
+using Track = std::unique_ptr<uapmd::PreparedSequencerTrack>;
+
+// Main thread. The error, empty when `use` was called; the instance lives as long as `made`.
+inline std::string make(uapmd::SequencerEngine& engine, std::string format, std::string plugin, Use use, void* user, Track& made) {
     // Shared with the creation callback, which may outlive a wait that timed out.
     struct Pending {
-        std::unique_ptr<uapmd::PreparedSequencerTrack> track;
+        Track track;
         bool done{};
         int32_t id{-1};
         std::string error;
@@ -41,7 +43,21 @@ inline std::string with(uapmd::SequencerEngine& engine, std::string format, std:
     auto* instance = pending->id < 0 ? nullptr : pending->track->pluginInstance(pending->id);
     if (!instance) return pending->error.empty() ? std::string("The new instance is unavailable") : pending->error;
     use(user, repl_clap_plugin_handle::of(instance));
-    pending->track.reset();
+    made = std::move(pending->track);
     return {};
+}
+
+inline std::string with(uapmd::SequencerEngine& engine, std::string format, std::string plugin, Use use, void* user) {
+    Track made;
+    return make(engine, std::move(format), std::move(plugin), use, user, made);
+}
+
+// Destroyed before the engine is.
+inline Track held;
+
+// `make`, the instance kept in place of the one held before, which goes first.
+inline std::string hold(uapmd::SequencerEngine& engine, std::string format, std::string plugin, Use use, void* user) {
+    held.reset();
+    return make(engine, std::move(format), std::move(plugin), use, user, held);
 }
 }

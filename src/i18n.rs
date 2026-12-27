@@ -226,81 +226,13 @@ pub fn english_snippet_name(name: &str) -> &str {
 }
 
 impl Catalog {
+    /// `name_<name>` with `_` for each `-`, or `name` itself without that key.
     fn snippet_name<'a>(&'a self, name: &'a str, english: bool) -> &'a str {
         let messages = if english {
             &self.english
         } else {
             &self.messages
         };
-        let t = |key: &str| messages.get(key).expect("Missing snippet name").as_str();
-        match name {
-            "easy-init" => t("name_easy_init"),
-            "easy-play" => t("name_easy_play"),
-            "easy-play-zundamon" => t("name_easy_play_zundamon"),
-            "easy-play-tracks" => t("name_easy_play_tracks"),
-            "easy-play-loop" => t("name_easy_play_loop"),
-            "easy-reset" => t("name_easy_reset"),
-            "easy-change-patch" => t("name_easy_change_patch"),
-            "easy-change-effect" => t("name_easy_change_effect"),
-            "try-play" => t("name_try_play"),
-            "try-init-saw" => t("name_try_init_saw"),
-            "try-chords" => t("name_try_chords"),
-            "try-preset" => t("name_try_preset"),
-            "try-delay" => t("name_try_delay"),
-            "try-dual-scope" => t("name_try_dual_scope"),
-            "try-dual-note-flow" => t("name_try_dual_note_flow"),
-            "try-dual-spectrum" => t("name_try_dual_spectrum"),
-            "try-dual-lissajous" => t("name_try_dual_lissajous"),
-            "try-dual-spectrogram" => t("name_try_dual_spectrogram"),
-            "try-auto-layout" => t("name_try_auto_layout"),
-            "try-track-scales" => t("name_try_track_scales"),
-            "try-signal-graph" => t("name_try_signal_graph"),
-            "try-surge-ui" => t("name_try_surge_ui"),
-            "try-effect-ui" => t("name_try_effect_ui"),
-            "try-mml" => t("name_try_mml"),
-            "try-loop-mml" => t("name_try_loop_mml"),
-            "try-loop-mml-multi-track" => t("name_try_loop_mml_multi_track"),
-            "try-instrument" => t("name_try_instrument"),
-            "try-parameter-ui" => t("name_try_parameter_ui"),
-            "try-patch-browse" => t("name_try_patch_browse"),
-            "try-cut-paste" => t("name_try_cut_paste"),
-            "close-parameter-ui" => t("name_close_parameter_ui"),
-            "add-midi-clip" => t("name_add_midi_clip"),
-            "start-recording" => t("name_start_recording"),
-            "stop-recording" => t("name_stop_recording"),
-            "show-recording-monitor" => t("name_show_recording_monitor"),
-            "audio-to-midi" => t("name_audio_to_midi"),
-            "play" => t("name_play"),
-            "play-loop" => t("name_play_loop"),
-            "stop-playback" => t("name_stop_playback"),
-            "show-timeline" => t("name_show_timeline"),
-            "show-execution" => t("name_show_execution"),
-            "show-javascript" => t("name_show_javascript"),
-            "show-console" => t("name_show_console"),
-            "show-scope" => t("name_show_scope"),
-            "show-log" => t("name_show_log"),
-            "show-reference" => t("name_show_reference"),
-            "show-keyboard" => t("name_show_keyboard"),
-            "show-instrument-ui" => t("name_show_instrument_ui"),
-            "show-effect-ui" => t("name_show_effect_ui"),
-            "add-scope" => t("name_add_scope"),
-            "add-note-flow" => t("name_add_note_flow"),
-            "add-spectrum" => t("name_add_spectrum"),
-            "add-lissajous" => t("name_add_lissajous"),
-            "add-spectrogram" => t("name_add_spectrogram"),
-            "close-panes" => t("name_close_panes"),
-            "list-scope-targets" => t("name_list_scope_targets"),
-            "set-scope-target" => t("name_set_scope_target"),
-            "show-scope-target" => t("name_show_scope_target"),
-            "set-track-volume" => t("name_set_track_volume"),
-            "save-project" => t("name_save_project"),
-            "load-project" => t("name_load_project"),
-            "show-project-requirements" => t("name_show_project_requirements"),
-            "uapmd-samples" => t("name_uapmd_samples"),
-            "set-min-processor-state" => t("name_set_min_processor_state"),
-            "reload" => t("name_reload"),
-            "api-list" => t("name_api_list"),
-            _ => name,
-        }
+        (messages.get(&format!("name_{}", name.replace('-', "_")))).map_or(name, String::as_str)
     }
 }

@@ -75,6 +75,7 @@ fn keyboard<'a>(
         let frame = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: &active,
             range,
             language: &language,
@@ -101,6 +102,7 @@ fn builtin_dll_lists_its_panes() {
             "scope",
             "note-flow",
             "track-scales",
+            "track-overview",
             "spectrum",
             "lissajous",
             "spectrogram",
@@ -116,6 +118,7 @@ fn builtin_dll_lists_its_panes() {
             "voicevox",
             "pattern-list",
             "song",
+            "pattern-sequencer",
             "breakbeat"
         ]
     );
@@ -279,6 +282,7 @@ fn every_extension_in_the_workspace_loads_and_draws() {
             let frame_data = Frame {
                 step_sequencer: None,
                 pattern_song: None,
+                pattern_sequencer: None,
                 active_notes: &[60],
                 range: Some((60, 60)),
                 language: "en",
@@ -307,6 +311,7 @@ fn missing_pane_names_the_panes_the_dll_has() {
     let frame_data = Frame {
         step_sequencer: None,
         pattern_song: None,
+        pattern_sequencer: None,
         active_notes: &[],
         range: None,
         language: "en",

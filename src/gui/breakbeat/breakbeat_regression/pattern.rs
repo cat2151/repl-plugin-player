@@ -1,6 +1,7 @@
 //! The `drum pattern` button clicked in the pane: the Step Sequencer opens in the dock with
 //! the notes of `drum.mid`, whose track is silent while the result loops and sounds an
-//! audition. What the pattern holds is read from `drum.mid`, not asserted.
+//! audition. What the pattern holds is read from `drum.mid`, not asserted, and may be of any
+//! number of measures: the pane shows one of them.
 use super::{SILENT_DB, browse, cell, press, record};
 use crate::e2e_script::Script;
 use crate::extension::STEP_SEQUENCER;
@@ -19,6 +20,8 @@ use std::{
 
 const CASE: &str = "amen-break";
 pub(super) const INSTANCE: &str = "drum-pattern";
+/// Sixteenths in a measure.
+pub(super) const STEPS: f64 = 16.0;
 
 /// Clicks the pane's `drum pattern` button.
 pub(super) fn click(harness: &mut Harness) -> Result<(), String> {
@@ -28,7 +31,7 @@ pub(super) fn click(harness: &mut Harness) -> Result<(), String> {
 }
 
 /// The (sixteenth, pitch) of every Note On in `drum.mid`, in order.
-fn phrase() -> Result<Vec<(f64, u8)>, String> {
+pub(super) fn phrase() -> Result<Vec<(f64, u8)>, String> {
     let bytes = browse::buffer("drum.mid")?.ok_or("No drum.mid buffer")?;
     let smf = Smf::parse(&bytes).map_err(|e| format!("drum.mid: {e}"))?;
     let Timing::Metrical(division) = smf.header.timing else {
@@ -54,13 +57,15 @@ fn phrase() -> Result<Vec<(f64, u8)>, String> {
     Ok(notes)
 }
 
-/// Frames until the Step Sequencer is in the dock showing `drum.mid`'s notes; its state.
+/// Frames until the Step Sequencer is in the dock showing the notes `drum.mid` has in the
+/// measure shown; its state.
 pub(super) fn wait_shown(harness: &mut Harness, script: &Script) -> Result<Value, String> {
     let pane = Pane::ExtensionInstance {
         name: STEP_SEQUENCER.into(),
         id: INSTANCE.into(),
     };
-    let expected = phrase()?;
+    let phrase = phrase()?;
+    let mut expected = Vec::new();
     // The making that runs ends first, then the kit's plugin is created.
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut seen = json!(null);
@@ -72,6 +77,13 @@ pub(super) fn wait_shown(harness: &mut Harness, script: &Script) -> Result<Value
         seen = cell(harness, script, "pattern")?;
         let heads: Vec<(f64, u8)> =
             serde_json::from_value(seen["heads"].clone()).unwrap_or_default();
+        let Some(page) = seen["page"].as_f64() else {
+            continue;
+        };
+        expected = (phrase.iter())
+            .map(|(step, pitch)| (step - page * STEPS, *pitch))
+            .filter(|(step, _)| (0.0..STEPS).contains(step))
+            .collect();
         if !heads.is_empty() && heads == expected && seen["error"] == "none" {
             return Ok(seen);
         }

@@ -2,10 +2,11 @@
 //! makes two patterns holding C4, each shown in the open step sequencer pane; a click
 //! auditions the first and shows it there too, the step sequencer places E4 in its clip, a click on the second and
 //! one on the first again loop C4 and E4 from the pattern, and the plugin hears C4; a placed
-//! G4 is taken back into the pattern and its undo takes it out. `+ Init Saw` and `+ Drum kit`
-//! then each add a track whose row's `+` sounds C4 on the new track's instrument, and the
-//! drum kit's is heard at the master output. A third container, left empty, shows `×`
-//! (taken away while it holds a clip), and its `×` removes the track.
+//! G4 is taken back into the pattern and its undo takes it out. One click on `+ Init Saw` and
+//! one on `+ Drum kit` each add a track with a pattern that sounds C4 on the new track's
+//! instrument; the drum kit's, pressed while the Song plays, stops the Song and is heard at
+//! the master output. A third container shows `×` once its pattern is deleted (taken away
+//! while it holds a clip), and its `×` removes the track.
 //! The test-owned cells are `tests/e2e/pattern-list.js`.
 use super::song_regression::wheel;
 use crate::gui::dock::{
@@ -14,7 +15,8 @@ use crate::gui::dock::{
     harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script};
-use eframe::egui::{PointerButton, Rect};
+use eframe::egui::{self, PointerButton, Rect};
+use repl_extension_api::pattern_song as api;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -193,7 +195,7 @@ fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     wait_pattern(harness, first, &[C4, E4], &format!("G4 undone ({undone})"))?;
     let past = past_the_audition(harness, script, first)?;
     let init_saw = container(harness, script, "+ Init Saw")?;
-    let drum_kit = drum_kit_container(harness, script)?;
+    let drum_kit = drum_kit_container(harness, script, first)?;
     let removed = empty_container(harness, script)?;
     control(harness)?.log.event(
         "pattern_list_verified",
@@ -208,17 +210,17 @@ fn reread(harness: &mut Harness) {
     harness.settle(DEFAULT);
 }
 
-/// A container left without a pattern has `×`, which a clip on it takes away; its `×`
+/// A new container holds the pattern it was made with and has no `×`. Once that pattern is
+/// deleted it has `×`, which a clip on it takes away; its `×`
 /// removes the track, and the rows with patterns never show one. The other tracks keep their
 /// instruments and clips, and the Song keeps its placements.
 fn empty_container(harness: &mut Harness, script: &Script) -> Result<Value, String> {
-    let before = cell(harness, script, "instruments")?;
     let ids = |value: &Value| -> Vec<String> {
         (value.as_array().into_iter().flatten())
             .filter_map(|track| track[0].as_str().map(str::to_owned))
             .collect()
     };
-    let old = ids(&before);
+    let old = ids(&cell(harness, script, "instruments")?);
     let row = harness.text("Track 0").ok_or("No row of Track 0")?.center();
     let mut shown = crosses(harness, &old)?;
     wheel(harness, row, -400.0);
@@ -231,6 +233,21 @@ fn empty_container(harness: &mut Harness, script: &Script) -> Result<Value, Stri
     };
     let (track, track_id) = (old.len(), track_id.clone());
     let label = format!("Track {track}");
+    plus(harness, &label).ok_or(format!("No row {label}"))?;
+    if on_row(harness, &label, "×").is_some() {
+        return Err(format!(
+            "{label} holds the pattern it was made with and shows ×"
+        ));
+    }
+    let collection = &harness.editor.pattern_song.state.collection;
+    let made = (collection.patterns.iter())
+        .find(|p| p.container == track_id)
+        .map(|p| p.id)
+        .ok_or(format!("+ Init Saw made no pattern on {track_id}"))?;
+    let delete = api::Action::DeletePattern(made);
+    (harness.editor).pattern_song_action(&egui::Context::default(), delete);
+    reread(harness);
+    wheel(harness, row, -400.0);
     let scrolled = crosses(harness, &new)?;
     if !scrolled.contains(&label) {
         return Err(format!("The empty {label} has no ×; × is on {scrolled:?}"));
@@ -246,6 +263,10 @@ fn empty_container(harness: &mut Harness, script: &Script) -> Result<Value, Stri
     reread(harness);
     let at = on_row(harness, &label, "×").ok_or(format!("{label} without its clip has no ×"))?;
     let placements = song_placements(harness);
+    // The other tracks just before `×`: the audition of the made pattern took the clip of the
+    // pattern auditioned before it away.
+    let mut before = cell(harness, script, "instruments")?;
+    (before.as_array_mut()).and_then(|tracks| tracks.pop());
     harness.click(at.center(), PointerButton::Primary);
     reread(harness);
     let left = cell(harness, script, "instruments")?;
@@ -291,14 +312,16 @@ fn song_placements(harness: &Harness) -> Vec<(u64, u32, u64)> {
         .collect()
 }
 
-/// `button` adds a track drawn as a new row; the row's `+` makes a pattern whose audition
-/// reaches the new track's instrument as C4.
+/// One click on `button` adds a track drawn as a new row and makes a pattern on it, whose
+/// audition reaches the new track's instrument as C4.
 fn container(harness: &mut Harness, script: &Script, button: &str) -> Result<Value, String> {
     let ids = |value: Value| -> Vec<Value> { value.as_array().cloned().unwrap_or_default() };
     let before = ids(cell(harness, script, "track ids")?);
+    let patterns = harness.editor.pattern_song.state.collection.patterns.len();
     // The rows may push the buttons under them out of the pane.
     let row = harness.text("Track 0").ok_or("No row of Track 0")?.center();
     wheel(harness, row, -400.0);
+    cell(harness, script, "trace the plugin input")?;
     harness.click_text(button, PointerButton::Primary)?;
     wheel(harness, row, -400.0);
     let after = ids(cell(harness, script, "track ids")?);
@@ -312,18 +335,25 @@ fn container(harness: &mut Harness, script: &Script, button: &str) -> Result<Val
     };
     let track_id = track_id.as_str().unwrap_or_default().to_owned();
     let label = format!("Track {track}");
-    let at = plus(harness, &label).ok_or(format!("No + on the new row {label}"))?;
+    plus(harness, &label).ok_or(format!("No + on the new row {label}"))?;
     let instance = call(harness, script, "instrument of", &json!({"track": track}))?;
     if instance.as_f64().is_none_or(|id| id < 0.0) {
         return Err(format!(
             "The new track {track} has the instrument {instance}"
         ));
     }
-    cell(harness, script, "trace the plugin input")?;
-    harness.click(at.center(), PointerButton::Primary);
-    let made = harness.editor.pattern_song.state.collection.patterns.last();
-    if made.is_none_or(|p| p.container != track_id) {
-        return Err(format!("The + of {label} made no pattern on {track_id}"));
+    let collection = &harness.editor.pattern_song.state.collection;
+    let made = collection.patterns.last().map(|p| p.id);
+    if collection.patterns.len() != patterns + 1
+        || collection
+            .patterns
+            .last()
+            .is_none_or(|p| p.container != track_id)
+    {
+        return Err(format!("{button} made no pattern on {track_id}"));
+    }
+    if auditioning(harness).map(|a| a.0) != made {
+        return Err(format!("{button} did not audition the pattern it made"));
     }
     let deadline = Instant::now() + Duration::from_secs(12);
     let ons = &json!({"instance": instance});
@@ -344,9 +374,26 @@ fn container(harness: &mut Harness, script: &Script, button: &str) -> Result<Val
     }
 }
 
-/// `+ Drum kit` makes a container whose pattern is heard at the master output.
-fn drum_kit_container(harness: &mut Harness, script: &Script) -> Result<Value, String> {
+/// `+ Drum kit`, pressed while the Song plays `first` on track 0, stops the Song and makes a
+/// container whose pattern is heard at the master output.
+fn drum_kit_container(harness: &mut Harness, script: &Script, first: u64) -> Result<Value, String> {
+    let collection = &mut harness.editor.pattern_song.state.collection;
+    if collection.lanes.is_empty() {
+        collection.add_lane();
+    }
+    let lane = collection.lanes[0].id;
+    (collection.place(lane, 1, first)).map_err(|e| format!("No placement of {first}: {e:?}"))?;
+    harness.editor.play_song(1);
+    if harness.editor.pattern_song.state.song.is_none() {
+        return Err("The Song did not play".into());
+    }
     let mut made = container(harness, script, "+ Drum kit")?;
+    let left = cell(harness, script, "track 0 clips")?;
+    if harness.editor.pattern_song.state.song.is_some() || left != json!([]) {
+        return Err(format!(
+            "+ Drum kit left the Song playing, track 0 holding {left}"
+        ));
+    }
     let peak = call(
         harness,
         script,

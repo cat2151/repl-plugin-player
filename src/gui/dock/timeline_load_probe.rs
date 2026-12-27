@@ -7,13 +7,14 @@
 //! `RPP_TIMELINE_LOAD_NOTES` sets the sixteenths per track (the size of the project), and
 //! `RPP_TIMELINE_LOAD_SAVE` names a file in the projects directory to save the imported
 //! project to and open again after the phases. `RPP_TIMELINE_LOAD_PANE` adds one more pane
-//! for all the phases: `signal-graph` (Signal Flow) or `raw` (the reference pane with the
-//! raw timeline opened).
+//! for all the phases: `signal-graph` (Signal Flow), `raw` (the reference pane with the
+//! raw timeline opened) or `track-overview` (Track Overview, zoomed out to the whole song for
+//! the last phase).
 use super::harness::{DEFAULT, Harness};
 use crate::{
     control::{Control, INIT},
     e2e_script::Script,
-    extension::{EVENT_LIST, SIGNAL_GRAPH, STEP_SEQUENCER},
+    extension::{EVENT_LIST, SIGNAL_GRAPH, STEP_SEQUENCER, TRACK_OVERVIEW},
     log::Log,
 };
 use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
@@ -37,9 +38,11 @@ row = [
 fn added_pane() -> Result<Option<String>, String> {
     match std::env::var("RPP_TIMELINE_LOAD_PANE") {
         Err(_) => Ok(None),
-        Ok(pane) if pane == "signal-graph" || pane == "raw" => Ok(Some(pane)),
+        Ok(pane) if ["signal-graph", "raw", "track-overview"].contains(&pane.as_str()) => {
+            Ok(Some(pane))
+        }
         Ok(pane) => Err(format!(
-            "RPP_TIMELINE_LOAD_PANE={pane}: signal-graph or raw"
+            "RPP_TIMELINE_LOAD_PANE={pane}: signal-graph, raw or track-overview"
         )),
     }
 }
@@ -51,6 +54,10 @@ fn layout(pane: Option<&str>) -> (String, Vec<String>) {
         Some("signal-graph") => {
             enabled.push(SIGNAL_GRAPH.to_owned());
             format!("  {{ width = 2, view = \"{SIGNAL_GRAPH}\" }},\n")
+        }
+        Some("track-overview") => {
+            enabled.push(TRACK_OVERVIEW.to_owned());
+            format!("  {{ width = 2, view = \"{TRACK_OVERVIEW}\" }},\n")
         }
         Some(_) => "  { width = 2, view = \"reference\" },\n".to_owned(),
         None => String::new(),
@@ -74,6 +81,22 @@ fn open_raw(harness: &mut Harness) -> Result<(), String> {
     } else {
         Err("The raw timeline is not drawn after its header is clicked".into())
     }
+}
+
+/// Right clicks on both zoom bars of the Track Overview, the rightmost pane, until the whole
+/// song is in it. The step sequencer's bar to its left is also named `zoom`.
+fn zoom_out(harness: &mut Harness) -> Result<(), String> {
+    for _ in 0..16 {
+        for bar in 0..2 {
+            let mut bars = harness.text_rects("zoom");
+            bars.sort_by(|a, b| b.center().x.total_cmp(&a.center().x));
+            bars.truncate(2);
+            bars.sort_by(|a, b| a.top().total_cmp(&b.top()));
+            let at = bars.get(bar).ok_or("No zoom bars of the Track Overview")?;
+            harness.click(at.center(), PointerButton::Secondary);
+        }
+    }
+    Ok(())
 }
 
 fn epoch_ms() -> u128 {
@@ -173,6 +196,7 @@ impl Phases {
             .push(json!({"name": name, "startMs": start, "endMs": end,
             "reads": reads.len(), "readMsMedian": at(0.5), "readMsMax": at(1.0),
             "readMsTotal": reads.iter().sum::<f64>(), "frames": times.frames.len(),
+            "frameMsMean": times.frames.iter().sum::<f64>() / times.frames.len().max(1) as f64,
             "frameMsMedian": median(times.frames), "detail": detail}));
         Ok(())
     }
@@ -348,6 +372,15 @@ fn measure(harness: &mut Harness, script: &Script, phases: &mut Phases) -> Resul
             json!({"rowsAtStart": rows.len(), "rowsMs": rows_ms, "eventsBefore": before, "eventsAfter": after,
             "edits": edits}),
         )
+    })?;
+    phases.run("d-loop-whole", harness, |h, times| {
+        if added_pane()?.as_deref() == Some("track-overview") {
+            zoom_out(h)?;
+        }
+        control(h)?.run(&script.call("play loop", &json!({"seconds": 8}))?)?;
+        frames(h, 10_000, times)?;
+        control(h)?.run(&script.call("stop transport", &json!({}))?)?;
+        Ok(Value::Null)
     })?;
     if let Ok(name) = std::env::var("RPP_TIMELINE_LOAD_SAVE") {
         let directory = crate::resources::user_directory()?.join("projects");

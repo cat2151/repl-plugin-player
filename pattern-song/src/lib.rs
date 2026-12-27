@@ -8,6 +8,7 @@ mod panes;
 mod playing;
 pub mod request;
 mod scene;
+pub mod sequencer;
 mod state;
 
 pub use clip::{from_clip, notes, samples, Note};

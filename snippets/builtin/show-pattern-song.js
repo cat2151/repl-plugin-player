@@ -1,9 +1,9 @@
-// @search song pattern list step sequencer layout ソング パターン ステップシーケンサー レイアウト
+// @search song pattern list sequencer layout ソング パターン シーケンサー レイアウト
 {
     const panes = [
         ['builtin/song', 'song'],
         ['builtin/pattern-list', 'patterns'],
-        ['builtin/step-sequencer', 'steps'],
+        ['builtin/pattern-sequencer', 'sequencer'],
     ];
     const openPanes = repl.ui.listExtensionPanes();
     for (const [view, instance] of panes) {

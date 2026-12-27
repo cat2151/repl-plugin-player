@@ -5,6 +5,7 @@ use eframe::egui;
 const ORIGINAL_ROW: usize = 0;
 const INITIAL_ROW: usize = 1;
 
+pub(in crate::gui) mod preset;
 mod view;
 
 #[derive(Default)]
@@ -18,6 +19,8 @@ pub(in crate::gui) enum InputChange {
 
 struct Session {
     original: Layout,
+    /// The list shows these instead of the history; `entries` is then empty.
+    presets: Option<Vec<preset::Preset>>,
     entries: Vec<history::Entry>,
     selected: usize,
     preview_valid: bool,
@@ -53,23 +56,33 @@ impl Picker {
         self.0.is_some()
     }
 
+    /// The extensions on when the list opened; `None` while it is closed.
+    pub fn original_extensions(&self) -> Option<&[String]> {
+        Some(&self.0.as_ref()?.original.extensions)
+    }
+
+    /// Lists `presets`, or the history without them.
     pub fn open(
         &mut self,
         layout: &Layout,
         source: Option<&persist::LayoutFile>,
+        presets: Option<Vec<preset::Preset>>,
     ) -> Result<(), String> {
         let source = source.ok_or(t("m064"))?;
         source.check_history()?;
         let mut session = Session {
             original: layout.clone(),
             original_timestamp: None,
+            presets,
             entries: Vec::new(),
             selected: ORIGINAL_ROW,
             preview_valid: true,
             error: None,
             name_edit: None,
         };
-        session.set_entries(history::entries(&source.history_directory())?);
+        if session.presets.is_none() {
+            session.set_entries(history::entries(&source.history_directory())?);
+        }
         self.0 = Some(session);
         Ok(())
     }
@@ -80,7 +93,7 @@ impl Picker {
             .take()
             .filter(|session| session.selected != ORIGINAL_ROW)
         {
-            *layout = restored(session.original);
+            switch(layout, restored(session.original));
         }
     }
 
@@ -93,8 +106,13 @@ impl Picker {
         let Some(session) = &mut self.0 else {
             return InputChange::Keep;
         };
-        let title = t("layout_history_title");
-        let viewport = egui::ViewportId::from_hash_of("layout_history");
+        let key = if session.presets.is_some() {
+            "layout_preset_title"
+        } else {
+            "layout_history_title"
+        };
+        let title = t(key);
+        let viewport = egui::ViewportId::from_hash_of(key);
         let builder = egui::ViewportBuilder::default()
             .with_title(title)
             .with_inner_size([350.0, 360.0]);
@@ -296,13 +314,15 @@ impl Session {
     fn preview(&mut self, index: usize, layout: &mut Layout) {
         self.selected = index;
         if index == ORIGINAL_ROW {
-            *layout = restored(self.original.clone());
+            switch(layout, restored(self.original.clone()));
             self.preview_valid = true;
             self.error = None;
             return;
         }
         let extensions = &self.original.extensions;
-        let read = if index == INITIAL_ROW {
+        let read = if let Some(presets) = &self.presets {
+            presets[index - ORIGINAL_ROW - 1].read(extensions)
+        } else if index == INITIAL_ROW {
             Ok(initial(extensions))
         } else {
             let entry = &self.entries[index - INITIAL_ROW - 1];
@@ -318,7 +338,7 @@ impl Session {
         match read {
             Ok(mut target) => {
                 let mut inputs = target.inputs.take().unwrap_or_else(|| {
-                    if index == INITIAL_ROW {
+                    if self.presets.is_none() && index == INITIAL_ROW {
                         Default::default()
                     } else {
                         self.original.inputs.clone().unwrap_or_default()
@@ -327,13 +347,16 @@ impl Session {
                 super::pane_inputs::retain_layout_panes(&mut inputs, &target);
                 target.inputs = Some(inputs);
                 target.surfaces = self.original.surfaces.clone();
-                target.main.position = target
-                    .main
-                    .position
-                    .or(current_main(&self.original).position);
-                *layout = self.original.clone();
-                persist::apply(layout, target);
-                for float in &layout.floating {
+                if target.main.position.is_none() {
+                    let main = current_main(&self.original);
+                    target.main.position = main.position;
+                    if self.presets.is_some() {
+                        target.main.size = main.size;
+                    }
+                }
+                let mut next = self.original.clone();
+                persist::apply(&mut next, target);
+                for float in &next.floating {
                     if float.panes().iter().all(super::Pane::is_transient) {
                         let id = float.id;
                         if let Some(&rect) = self
@@ -342,11 +365,11 @@ impl Session {
                             .get(&id)
                             .or(self.original.placed.get(&id))
                         {
-                            layout.placed.insert(id, rect);
+                            next.placed.insert(id, rect);
                         }
                     }
                 }
-                layout.switched = true;
+                switch(layout, next);
                 self.error = None;
             }
             Err(error) => self.error = Some(error),
@@ -360,8 +383,14 @@ fn restored(mut layout: Layout) -> Layout {
         .extend(layout.seen.iter().map(|(&id, &rect)| (id, rect)));
     layout.main = current_main(&layout);
     layout.fresh.clear();
-    layout.switched = true;
     layout
+}
+
+/// Shows `next`, leaving the main window alone when it is already there.
+fn switch(layout: &mut Layout, mut next: Layout) {
+    next.switched = true;
+    next.keep_main = next.main == current_main(layout);
+    *layout = next;
 }
 
 fn current_main(layout: &Layout) -> crate::config::Window {

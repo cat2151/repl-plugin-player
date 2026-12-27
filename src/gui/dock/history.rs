@@ -3,6 +3,7 @@ use std::{
     fs,
     io::{self, ErrorKind},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 pub(super) struct Entry {
@@ -158,10 +159,26 @@ fn replace_name(path: &Path, text: &str, name: &str) -> io::Result<()> {
 fn replace(path: &Path, text: &str, updated: &str) -> io::Result<()> {
     if updated != text {
         crate::resources::publish_complete(path, updated.as_bytes(), |temporary| {
-            fs::rename(temporary, path)
+            rename_over(temporary, path)
         })?;
     }
     Ok(())
+}
+
+/// Windows denies replacing a file while another process, such as a virus scanner, holds it
+/// open, which it does for some hundred milliseconds after the file is written.
+fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        match fs::rename(from, to) {
+            Err(error)
+                if error.kind() == ErrorKind::PermissionDenied && Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            result => return result,
+        }
+    }
 }
 
 fn with_name(text: &str, name: &str) -> io::Result<String> {

@@ -9,6 +9,7 @@
     projectLoads: repl.project.loads,
     signalPatches: Object.fromEntries(__replSignalPatches),
     sequence: repl.sequence.view || null,
+    arpeggio: repl.arpeggio.view ? {...repl.arpeggio.view, place:repl.arpeggio.place()} : null,
     evolve: (() => {
         const pool = globalThis.evolvePool;
         if (!pool) return [];

@@ -167,6 +167,7 @@ pub fn script_request(name: &str) -> crate::execution::Request {
         chars: 0..0,
         code: format!("__replRunKey({name})"),
         first_line: 1,
+        snippet: None,
     }
 }
 

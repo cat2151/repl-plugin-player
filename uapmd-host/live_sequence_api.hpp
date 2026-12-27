@@ -35,6 +35,25 @@ inline repl_sequence::Plan sequence_plan(const choc::value::ValueView& args, uap
     return plan;
 }
 
+// The plugin that the track's events reach first, or -1 without one.
+inline int32_t event_instrument(uapmd::SequencerTrack& track) {
+    const auto& ids = track.orderedInstanceIds();
+    if (ids.empty()) return -1;
+    auto& graph = track.graph();
+    if (auto* connections = graph.getExtension<uapmd_graph::GraphConnectionExtension>()) {
+        for (const auto& connection : connections->connections()) {
+            if (connection.bus_type != uapmd_graph::AudioPluginGraphBusType::Event ||
+                connection.source.type != uapmd_graph::AudioPluginGraphEndpointType::GraphInput ||
+                connection.target.type != uapmd_graph::AudioPluginGraphEndpointType::Plugin) continue;
+            if (!connection.target.node_id.empty())
+                for (const auto& [id, node] : graph.plugins())
+                    if (node->nodeId() == connection.target.node_id) return id;
+            return connection.target.instance_id;
+        }
+    }
+    return ids.front();
+}
+
 // UAPMD adapter only; the clock and pattern handoff live in Rust evolve.dll.
 class LiveSequence final : public uapmd::AudioProcessingEventHandler,
                            public uapmd::SequencerProcessingLifecycleListener {
@@ -92,22 +111,8 @@ public:
         const auto track = plan.track;
         // `target` alone decides which track plays, so that the sequence can move to another.
         plan.track = 0;
-        const auto& ids = engine.tracks()[track]->orderedInstanceIds();
-        if (ids.empty()) throw std::runtime_error("Sequence track needs an instrument");
-        auto source = ids.front();
-        auto& graph = engine.tracks()[track]->graph();
-        if (auto* connections = graph.getExtension<uapmd_graph::GraphConnectionExtension>()) {
-            for (const auto& connection : connections->connections()) {
-                if (connection.bus_type != uapmd_graph::AudioPluginGraphBusType::Event ||
-                    connection.source.type != uapmd_graph::AudioPluginGraphEndpointType::GraphInput ||
-                    connection.target.type != uapmd_graph::AudioPluginGraphEndpointType::Plugin) continue;
-                source = connection.target.instance_id;
-                if (!connection.target.node_id.empty())
-                    for (const auto& [id, node] : graph.plugins())
-                        if (node->nodeId() == connection.target.node_id) { source = id; break; }
-                break;
-            }
-        }
+        const auto source = event_instrument(*engine.tracks()[track]);
+        if (source < 0) throw std::runtime_error("Sequence track needs an instrument");
         const auto publish = [&] {
             if (!clock.publish(plan)) throw std::runtime_error("Sequence update queue full; wait for the next step");
             source_instance = source;

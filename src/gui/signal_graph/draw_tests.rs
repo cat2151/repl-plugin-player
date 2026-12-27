@@ -66,6 +66,7 @@ fn signal_graph_keeps_all_routes_visible_when_lane_headers_are_clicked() {
     let data = Frame {
         step_sequencer: None,
         pattern_song: None,
+        pattern_sequencer: None,
         active_notes: &[],
         range: None,
         language: "ja",
@@ -359,6 +360,7 @@ fn signal_graph_hover_shows_wire_endpoints_and_node_details() {
     let data = Frame {
         step_sequencer: None,
         pattern_song: None,
+        pattern_sequencer: None,
         active_notes: &[],
         range: None,
         language: "en",

@@ -5,7 +5,7 @@
 //! again. The test offers an entry of each catalog that the snippet in the editor does not
 //! name; which entries they hold is not asserted. While everything is made again the pane's row frames are drawn in a color they
 //! do not have once the result loops.
-use super::{CASE, ROWS, cell, row_frames};
+use super::{CASE, ROWS, cell, dry::DRY, row_frames};
 use crate::e2e_script::Script;
 use crate::gui::dock::{
     e2e_engine::{control, listen},
@@ -14,7 +14,7 @@ use crate::gui::dock::{
 use crate::{
     host::PluginKey,
     patch_browser::{Kind, Link},
-    resident_ipc::{self, Open, Selected, ToEditor, ToPlayer},
+    resident_ipc::{self, NodePreset, Open, Selected, ToEditor, ToPlayer},
 };
 use eframe::egui::{
     Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, Shape, TouchPhase,
@@ -32,11 +32,12 @@ use std::{
 /// What each row browses for, browsed in this order.
 pub(super) const BROWSED: [(&str, &str); 2] = [("kit", "drum.mid"), ("effect", "drum.wav")];
 
-/// What the stand-in offers at the next `Open`: the plugin, the display name and its state.
+/// What the stand-in offers at the next request: the plugin, the display name and its state.
 type Offer = (PluginKey, String, Vec<u8>);
 static OFFERS: Mutex<VecDeque<Offer>> = Mutex::new(VecDeque::new());
-/// The browsers the stand-in was asked to open, and its answers to its offers.
-static OPENED: Mutex<Vec<Open>> = Mutex::new(Vec::new());
+/// The browsers the stand-in was asked to open, each with the preset to open on, and its
+/// answers to its offers.
+static OPENED: Mutex<Vec<(Open, Option<NodePreset>)>> = Mutex::new(Vec::new());
 static ANSWERS: Mutex<Vec<ToPlayer>> = Mutex::new(Vec::new());
 
 /// The app's later players are the stand-in.
@@ -50,17 +51,24 @@ fn launch(_: &Path, name: &str) -> std::io::Result<Option<Child>> {
     Ok(None)
 }
 
-/// At each `Open`, offers the next offer for the browser opened and, once it is answered,
+/// At each request to open a browser, offers the next offer for the browser opened and, once it is answered,
 /// hides that browser; stays until the app drops the link.
 fn serve(name: &str) {
     let Ok((mut out, mut input)) = resident_ipc::connect(name) else {
         return;
     };
     while let Ok(Some(message)) = input.receive::<ToPlayer>() {
-        let ToPlayer::Open(target) = message else {
-            continue;
+        let (target, preset) = match message {
+            ToPlayer::Open(target) => (target, None),
+            // As the player takes it: an effect plugin has no event input here.
+            ToPlayer::OpenNode(node) => {
+                let kit = node.kit_target();
+                let target = kit.unwrap_or_else(|| node.target(!node.event_input));
+                (target, node.preset)
+            }
+            _ => continue,
         };
-        OPENED.lock().unwrap().push(target);
+        OPENED.lock().unwrap().push((target, preset));
         let Some((plugin, patch, bytes)) = OFFERS.lock().unwrap().pop_front() else {
             continue;
         };
@@ -89,23 +97,32 @@ fn serve(name: &str) {
 }
 
 /// The first entry of the catalog `key` browses that `code` does not name, as the stand-in
-/// offers it: with the one the snippet uses, `drum.wav` would not change.
+/// offers it: with the one the snippet uses, `drum.wav` would not change. Nor one of the
+/// effects in use.
 fn offer(key: &str, code: &str) -> Result<(Offer, Kind), String> {
     let (entries, kind, named) = match key {
         "kit" => (crate::patch_catalog::drum_kits()?, Kind::Kit, "patch"),
         _ => (crate::effect_catalog::list()?, Kind::Effect, "value"),
     };
+    let in_use = effects()?;
     let entry = (entries.as_array().into_iter().flatten())
-        .find(|entry| !code.contains(entry[named].as_str().unwrap_or_default()))
+        .filter(|entry| !code.contains(entry[named].as_str().unwrap_or_default()))
+        .find(|entry| {
+            let name = entry["name"].as_str().unwrap_or_default();
+            !in_use.iter().any(|used| used == short(name))
+        })
         .ok_or(format!("No other entry to browse for {key}"))?;
     let text = |field: &str| entry[field].as_str().unwrap_or_default();
     let (format, id) = (text("format"), text("pluginId"));
     use crate::patch_state::{effect_reference, patch_reference, state_file};
     let (reference, shown) = match kind {
-        Kind::Kit => (patch_reference(format, id, text("patch"))?, text("patch")),
+        Kind::Kit => (
+            patch_reference(format, id, text("patch"))?,
+            text("patch").to_owned(),
+        ),
         _ => (
             effect_reference(format, id, text("preset"), text("value"))?,
-            text("name"),
+            format!("{}: {}", text("plugin"), text("name")),
         ),
     };
     let file = state_file(reference)?;
@@ -117,12 +134,46 @@ fn offer(key: &str, code: &str) -> Result<(Offer, Kind), String> {
         bundle_path: String::new(),
     };
     let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    Ok(((plugin, shown.to_owned(), bytes), kind))
+    Ok(((plugin, shown, bytes), kind))
 }
 
 pub(super) fn buffer(name: &str) -> Result<Option<Arc<Vec<u8>>>, String> {
     let (_, buffers) = crate::buffers::with(|store| Ok(store.snapshot()))?;
     Ok(buffers.into_iter().find(|(n, _)| n == name).map(|(_, b)| b))
+}
+
+/// The pane's name for the effect `name`, of the catalog or as the player shows it, which has
+/// the plugin before it.
+pub(super) fn short(name: &str) -> &str {
+    let name = name.rsplit(": ").next().unwrap_or_default();
+    name.rsplit('/').next().unwrap_or_default()
+}
+
+/// The effects the pane has buttons for, in order.
+pub(super) fn effects() -> Result<Vec<String>, String> {
+    let bytes = buffer("effects.json")?.ok_or("No effects.json")?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("effects.json: {e}"))
+}
+
+/// The preset the browser of `kind` was last asked to open on; `None` before the stand-in was
+/// asked for it since the last offer.
+pub(super) fn opened_on(kind: Kind) -> Option<Option<NodePreset>> {
+    let opened = OPENED.lock().unwrap();
+    let asked = opened.iter().rfind(|(target, _)| {
+        matches!(
+            (kind, target),
+            (Kind::Kit, Open::Kit { .. }) | (Kind::Effect, Open::Effect { .. })
+        )
+    });
+    asked.map(|(_, preset)| preset.clone())
+}
+
+/// A buffer the snippet keeps for `key` holds the state offered.
+pub(super) fn kept(key: &str, state: &[u8]) -> Result<bool, String> {
+    let (_, buffers) = crate::buffers::with(|store| Ok(store.snapshot()))?;
+    Ok(buffers.iter().any(|(name, bytes)| {
+        name.starts_with(key) && name.ends_with(".state") && bytes[..] == *state
+    }))
 }
 
 /// The RMS in dB of a float WAV's samples, to log how much a render changed.
@@ -134,7 +185,7 @@ fn rms_db(wav: Option<&[u8]>) -> Option<f64> {
 }
 
 /// A point inside the row `name` below its name, scrolled into the pane's view with the wheel
-/// over a row shown, as a user would: the dock gives the pane a section shorter than its rows.
+/// over what is shown of it, as a user would: the dock gives the pane a section shorter than its rows.
 pub(super) fn scroll_to(harness: &mut Harness, name: &str) -> Result<Pos2, String> {
     scroll_to_text(harness, name, vec2(60.0, 20.0))
 }
@@ -145,6 +196,9 @@ pub(super) fn scroll_to_text(
     name: &str,
     offset: Vec2,
 ) -> Result<Pos2, String> {
+    // In a short section the buttons alone may fill the view.
+    let buttons = ["drum kit", "drum pattern", "+"];
+    let shown = [&ROWS[..], &[DRY], &buttons].concat();
     let mut seen = String::new();
     for _ in 0..40 {
         let shapes = harness.shapes();
@@ -154,23 +208,25 @@ pub(super) fn scroll_to_text(
             }
             _ => None,
         });
-        let (at, clip) = row.ok_or(format!("No {name} in the pane"))?;
-        seen = format!("{at:?} in {clip:?}");
-        if clip.shrink(4.0).contains(at) {
+        seen = format!("{row:?}");
+        if let Some((at, clip)) = row
+            && clip.shrink(4.0).contains(at)
+        {
             return Ok(at);
         }
         let over = (shapes.iter())
             .find_map(|shape| match &shape.shape {
                 Shape::Text(text)
-                    if ROWS.contains(&text.galley.text()) && shape.clip_rect.is_positive() =>
+                    if shown.contains(&text.galley.text()) && shape.clip_rect.is_positive() =>
                 {
                     Some(shape.clip_rect)
                 }
                 _ => None,
             })
-            .ok_or("No row of the pane is shown")?;
-        // Up for a row above the view, down for one below it.
-        let up = at.y < over.top();
+            .ok_or("Nothing of the pane is shown")?;
+        // Up for a row above the view, down for one below it. A button out of view is not
+        // drawn, and those are at the top.
+        let up = row.is_none_or(|(at, _)| at.y < over.top());
         harness.frame(DEFAULT, vec![Event::PointerMoved(over.center())]);
         let wheel = Event::MouseWheel {
             unit: MouseWheelUnit::Point,
@@ -187,9 +243,10 @@ pub(super) fn scroll_to_text(
 
 /// A browse asked with a right click, the stand-in holding its offer.
 pub(super) struct Asked {
-    item: String,
-    state: Vec<u8>,
-    kind: Kind,
+    /// The name shown for what is offered.
+    pub item: String,
+    pub state: Vec<u8>,
+    pub kind: Kind,
     pub clicked: Instant,
     /// How long the click's frames took.
     clicked_ms: u128,
@@ -197,17 +254,34 @@ pub(super) struct Asked {
 
 /// Right-clicks the row of `key` with the stand-in's offer ready for the browser it opens.
 pub(super) fn ask(harness: &mut Harness, (key, row): (&str, &str)) -> Result<Asked, String> {
+    ask_at(harness, key, PointerButton::Secondary, |harness| {
+        scroll_to(harness, row)
+    })
+}
+
+/// Drops what the stand-in was asked for so far.
+pub(super) fn forget() {
+    OPENED.lock().unwrap().clear();
+    ANSWERS.lock().unwrap().clear();
+}
+
+/// Clicks the point `at` gives with the stand-in's offer ready for the browser of `key`.
+pub(super) fn ask_at(
+    harness: &mut Harness,
+    key: &str,
+    button: PointerButton,
+    at: impl FnOnce(&mut Harness) -> Result<Pos2, String>,
+) -> Result<Asked, String> {
     let ((plugin, shown, state), kind) = offer(key, &harness.editor.code)?;
-    let item = format!("{}: {shown}", plugin.name);
+    let item = shown.clone();
     OFFERS
         .lock()
         .unwrap()
         .push_back((plugin, shown, state.clone()));
-    OPENED.lock().unwrap().clear();
-    ANSWERS.lock().unwrap().clear();
-    let at = scroll_to(harness, row)?;
+    forget();
+    let at = at(harness)?;
     let clicked = Instant::now();
-    harness.click(at, PointerButton::Secondary);
+    harness.click(at, button);
     Ok(Asked {
         item,
         state,
@@ -254,7 +328,7 @@ pub(super) fn browse(
             making_frames += 1;
             making_colors.extend(row_frames(harness).into_iter().map(|row| row.2));
         }
-        if opened.is_none() && OPENED.lock().unwrap().contains(&kind.open()) {
+        if opened.is_none() && opened_on(kind).is_some() {
             opened = Some(clicked.elapsed().as_millis());
         }
         if drum_made.is_none() && buffer("drum.wav")?.as_deref() != drum.as_deref() {
@@ -273,12 +347,10 @@ pub(super) fn browse(
     }
     let answers = std::mem::take(&mut *ANSWERS.lock().unwrap());
     // The selection's state is what the new making loaded.
-    let kept = buffer(&format!("{key}.state"))?;
-    if answers != [ToPlayer::Applied(Ok(()))] || kept.as_deref() != Some(&state) {
+    let kept = kept(key, &state)?;
+    if answers != [ToPlayer::Applied(Ok(()))] || !kept {
         return Err(format!(
-            "Browsing for {key} with {item:?}: answers {answers:?}, state kept {:?} of {} bytes",
-            kept.map(|k| k.len()),
-            state.len()
+            "Browsing for {key} with {item:?}: answers {answers:?}, state kept {kept}"
         ));
     }
     listen(harness, 200)?;

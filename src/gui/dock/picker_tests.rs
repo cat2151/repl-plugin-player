@@ -5,6 +5,8 @@ use std::{fs, path::PathBuf};
 
 #[path = "picker/pin_tests.rs"]
 mod pins;
+#[path = "picker/preset_tests.rs"]
+mod presets;
 
 #[test]
 fn preview_and_cancel_restore_the_input_and_confirm_writes_it_with_the_layout() {
@@ -200,7 +202,7 @@ fn names_replace_timestamps_in_the_list_and_f2_shows_the_saved_timestamp() {
     )
     .unwrap();
     let mut picker = Picker::default();
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(true);
     let labels = drawn_labels(&ctx, picker.0.as_mut().unwrap());
@@ -238,7 +240,7 @@ fn arrows_preview_escape_restores_and_enter_survives_reopening_the_source() {
             key(&ctx, picker, layout, file, which);
         };
 
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     assert_eq!(layout.floating_panes(), [Pane::Console]);
     press(&mut picker, &mut layout, &mut file, Key::ArrowDown);
     assert!(layout.floating_panes().is_empty());
@@ -251,7 +253,7 @@ fn arrows_preview_escape_restores_and_enter_survives_reopening_the_source() {
     assert_eq!(file::write(&layout), before);
     assert_eq!(fs::read_to_string(&path).unwrap(), ORIGINAL);
 
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     press(&mut picker, &mut layout, &mut file, Key::ArrowDown);
     assert!(layout.floating_panes().is_empty());
     press(&mut picker, &mut layout, &mut file, Key::ArrowUp);
@@ -263,7 +265,7 @@ fn arrows_preview_escape_restores_and_enter_survives_reopening_the_source() {
     assert_eq!(fs::read_to_string(&path).unwrap(), ORIGINAL);
     assert!(!file.history_directory().exists());
 
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     press(&mut picker, &mut layout, &mut file, Key::ArrowDown);
     press(&mut picker, &mut layout, &mut file, Key::Enter);
     assert!(!picker.active());
@@ -273,7 +275,7 @@ fn arrows_preview_escape_restores_and_enter_survives_reopening_the_source() {
     assert_eq!(entries.len(), 1);
     assert_eq!(fs::read_to_string(&entries[0].path).unwrap(), before);
 
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     press(&mut picker, &mut layout, &mut file, Key::ArrowDown);
     press(&mut picker, &mut layout, &mut file, Key::ArrowDown);
     assert_eq!(layout.floating_panes(), [Pane::Console]);
@@ -298,7 +300,7 @@ fn naming_the_original_from_the_picker_keeps_it_open_and_reuses_the_archive() {
     let mut picker = Picker::default();
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(true);
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     key(&ctx, &mut picker, &mut layout, &mut file, Key::F2);
     frame(&ctx, &mut picker, &mut layout, &mut file, vec![]);
     frame(
@@ -329,7 +331,7 @@ fn naming_the_original_from_the_picker_keeps_it_open_and_reuses_the_archive() {
     assert_eq!(entries[0].path, archive);
     assert_eq!(entries[0].name(), Some("普段の作業用"));
 
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     key(&ctx, &mut picker, &mut layout, &mut file, Key::ArrowDown);
     key(&ctx, &mut picker, &mut layout, &mut file, Key::ArrowDown);
     assert_eq!(layout.floating_panes(), [Pane::Console]);
@@ -347,7 +349,7 @@ fn failed_archive_prevents_confirmation_and_cancel_can_still_restore() {
     fs::write(&path, ORIGINAL).unwrap();
     let (mut file, mut layout) = persist::LayoutFile::open(&directory, true, &[]);
     let mut picker = Picker::default();
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     fs::write(file.history_directory(), "").unwrap();
     picker.apply_input(
         Input {
@@ -373,7 +375,7 @@ fn confirming_a_preview_keeps_an_external_edit_to_the_active_file() {
     fs::write(&path, ORIGINAL).unwrap();
     let (mut file, mut layout) = persist::LayoutFile::open(&directory, true, &[]);
     let mut picker = Picker::default();
-    picker.open(&layout, Some(&file)).unwrap();
+    picker.open(&layout, Some(&file), None).unwrap();
     let edited = format!("# external edit\n{ORIGINAL}");
     fs::write(&path, &edited).unwrap();
     picker.apply_input(

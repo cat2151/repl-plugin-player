@@ -87,7 +87,7 @@ struct Registry {
     extension_enables: Vec<String>,
     restart_requested: bool,
     recording_monitor: bool,
-    layout_history: bool,
+    layout_list: Option<layout::List>,
     /// The fixed pane `repl.ui.showPane` asked to bring to the front, by its name there.
     shown_pane: Option<String>,
     /// `repl.ui.closeAllPanes` was called since the GUI last looked.
@@ -109,7 +109,7 @@ pub fn enable(enabled: bool) {
             crate::recording::close_monitor();
         }
         registry.recording_monitor = false;
-        registry.layout_history = false;
+        registry.layout_list = None;
         registry.shown_pane = None;
         registry.close_all_panes = false;
         registry.layout_request = None;
@@ -124,8 +124,8 @@ pub fn set_enabled_extensions(extensions: &[String]) {
     REGISTRY.with_borrow_mut(|registry| registry.enabled_extensions = extensions.to_vec());
 }
 
-pub(crate) fn take_layout_history_request() -> bool {
-    REGISTRY.with_borrow_mut(|registry| std::mem::take(&mut registry.layout_history))
+pub(crate) fn take_layout_list_request() -> Option<layout::List> {
+    REGISTRY.with_borrow_mut(|registry| registry.layout_list.take())
 }
 
 /// The fixed panes `repl.ui.showPane` brings to the front, by their layout views; it also
@@ -315,7 +315,11 @@ pub fn dispatch(api: &str, input: &Value) -> Result<Value, String> {
             "patternSong.replace" => crate::gui::pattern_song::requests::replace(input),
             "patternSong.play" => crate::gui::pattern_song::requests::play(),
             "ui.layoutHistory.show" => {
-                registry.layout_history = true;
+                registry.layout_list = Some(layout::List::History);
+                Ok(Value::Null)
+            }
+            "ui.layoutPresets.show" => {
+                registry.layout_list = Some(layout::List::Presets);
                 Ok(Value::Null)
             }
             "ui.replaceLayout" => {

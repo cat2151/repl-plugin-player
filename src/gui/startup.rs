@@ -2,6 +2,8 @@ use eframe::egui;
 
 #[derive(Default)]
 pub(super) struct Startup {
+    /// The host is to open with its output muted.
+    pub(super) silent_output: bool,
     presented_frame: Option<u64>,
     complete: bool,
     failed: bool,

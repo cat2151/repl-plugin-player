@@ -1,12 +1,15 @@
 //! The keybind overlay: toggled by the `help` key of `keybinds.toml`, also closed by
-//! `Escape`. The Snippets window, the event list and the step sequencer have their own
-//! pages; the step sequencer's `step_sequencer_help` key also toggles its page.
+//! `Escape`. The Snippets window, the event list, the step sequencer and the Pattern
+//! Sequencer have their own pages; the step sequencer's `step_sequencer_help` key also
+//! toggles the page of either sequencer.
 mod event_list;
+mod pattern_sequencer;
 mod step_sequencer;
 
 use crate::keybinds::Command;
 use eframe::egui::{self, Color32};
 use event_list::EVENT_LIST;
+use pattern_sequencer::PATTERN_SEQUENCER;
 use step_sequencer::STEP_SEQUENCER;
 
 const RUN: Color32 = Color32::from_rgb(110, 200, 120);
@@ -59,6 +62,11 @@ const EDITOR: Page = &[
         Keys::Pair(Command::FocusNextPane, Command::FocusPreviousPane),
         "pane_focus_cycle",
     ),
+    (
+        MOVE,
+        Keys::Pair(Command::NextTab, Command::PreviousTab),
+        "pane_tab_cycle",
+    ),
     (SCREEN, Keys::Bound(Command::FindPaneFold), "pane_find_fold"),
     (
         SCREEN,
@@ -103,6 +111,7 @@ pub(super) enum Focus {
     Snippets,
     EventList,
     StepSequencer,
+    PatternSequencer,
 }
 
 #[derive(Default)]
@@ -114,7 +123,9 @@ impl Help {
     /// The page is chosen when the key opens it, from the window that has the user's attention.
     pub fn shortcut(&mut self, ctx: &egui::Context, focus: Focus) {
         use crate::keybinds::{consume, consume_or_shifted};
-        let step_page = focus == Focus::StepSequencer || self.open == Some(STEP_SEQUENCER);
+        let step_page = matches!(focus, Focus::StepSequencer | Focus::PatternSequencer)
+            || self.open == Some(STEP_SEQUENCER)
+            || self.open == Some(PATTERN_SEQUENCER);
         let pressed = ctx.input_mut(|input| {
             consume(input, Command::Help)
                 || (step_page && consume_or_shifted(input, Command::StepHelp))
@@ -125,6 +136,7 @@ impl Help {
                 (None, Focus::Snippets) => Some(SNIPPET_WINDOW),
                 (None, Focus::EventList) => Some(EVENT_LIST),
                 (None, Focus::StepSequencer) => Some(STEP_SEQUENCER),
+                (None, Focus::PatternSequencer) => Some(PATTERN_SEQUENCER),
                 (None, Focus::Editor) => Some(EDITOR),
             };
         }
@@ -197,6 +209,9 @@ mod tests {
         frame(&ctx, &mut help, f1(), Focus::StepSequencer);
         assert_eq!(help.open, Some(STEP_SEQUENCER));
         frame(&ctx, &mut help, f1(), Focus::StepSequencer);
+        frame(&ctx, &mut help, f1(), Focus::PatternSequencer);
+        assert_eq!(help.open, Some(PATTERN_SEQUENCER));
+        frame(&ctx, &mut help, f1(), Focus::PatternSequencer);
         frame(&ctx, &mut help, f1(), Focus::Snippets);
         assert_eq!(help.open, Some(SNIPPET_WINDOW));
         frame(&ctx, &mut help, Vec::new(), Focus::Snippets);
@@ -223,6 +238,10 @@ mod tests {
         // The page closes with `?` even when the modal has taken the pane's focus.
         frame(&ctx, &mut help, question(), Focus::Editor);
         assert_eq!(help.open, None);
+        frame(&ctx, &mut help, question(), Focus::PatternSequencer);
+        assert_eq!(help.open, Some(PATTERN_SEQUENCER));
+        frame(&ctx, &mut help, question(), Focus::Editor);
+        assert_eq!(help.open, None);
     }
 
     #[test]
@@ -247,7 +266,7 @@ mod tests {
     #[test]
     fn every_word_is_in_the_catalog() {
         let pages = EDITOR.iter().chain(SNIPPET_WINDOW).chain(EVENT_LIST);
-        for (_, _, word) in pages.chain(STEP_SEQUENCER) {
+        for (_, _, word) in pages.chain(STEP_SEQUENCER).chain(PATTERN_SEQUENCER) {
             crate::i18n::text(word).unwrap();
         }
     }

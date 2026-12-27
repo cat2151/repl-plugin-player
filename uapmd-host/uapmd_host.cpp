@@ -26,6 +26,7 @@
 #include "graph_scope.hpp"
 #include "freeze_transport.hpp"
 #include "live_sequence_api.hpp"
+#include "live_arpeggio_api.hpp"
 #include "evolve_api.hpp"
 #include "fresh_instance.hpp"
 #include "../patches/uapmd/clap-plugin-handle/clap_plugin_handle.hpp"
@@ -88,6 +89,7 @@ static ScriptApi script_api{};
 static const char* control_api(const std::string& api, const char* request);
 static bool session_open();
 static const char* sequence_api(const std::string& api, const char* request);
+static const char* arpeggio_api(const std::string& api, const char* request);
 static const char* evolve_api(const std::string& api, const char* request);
 static const char* transcription_api(const std::string& api, const char* request);
 extern "C" const char* repl_localized(const char* key) {
@@ -111,13 +113,11 @@ extern "C" __declspec(dllexport) const void* repl_clap_plugin(int32_t instanceId
 extern "C" __declspec(dllexport) void repl_clap_sysex(const void* plugin, const uint8_t* bytes, size_t size) noexcept {
     repl_clap_sysex_input::send(plugin, bytes, size);
 }
-// Calls `use` with the `clap_plugin*` of a new instance no track holds (null
-// when it is not CLAP), then destroys the instance. Main/control thread only.
-extern "C" __declspec(dllexport) bool repl_fresh_plugin(const char* format, const char* plugin, repl_fresh_instance::Use use,
-                                                        void* user, char* error, size_t capacity) noexcept {
+static bool fresh_instance(decltype(&repl_fresh_instance::with) make, const char* format, const char* plugin,
+                           repl_fresh_instance::Use use, void* user, char* error, size_t capacity) noexcept {
     std::string failed;
     try {
-        failed = repl_fresh_instance::with(*uapmd_app::AppModel::instance().sequencer().engine(), format, plugin, use, user);
+        failed = make(*uapmd_app::AppModel::instance().sequencer().engine(), format, plugin, use, user);
     } catch (const std::exception& e) {
         failed = e.what();
     }
@@ -128,6 +128,20 @@ extern "C" __declspec(dllexport) bool repl_fresh_plugin(const char* format, cons
         error[size] = 0;
     }
     return false;
+}
+// Calls `use` with the `clap_plugin*` of a new instance no track holds (null
+// when it is not CLAP), then destroys the instance. Main/control thread only.
+extern "C" __declspec(dllexport) bool repl_fresh_plugin(const char* format, const char* plugin, repl_fresh_instance::Use use,
+                                                        void* user, char* error, size_t capacity) noexcept {
+    return fresh_instance(repl_fresh_instance::with, format, plugin, use, user, error, capacity);
+}
+// `repl_fresh_plugin`, but the instance stays until the next one or `repl_release_plugin`.
+extern "C" __declspec(dllexport) bool repl_hold_plugin(const char* format, const char* plugin, repl_fresh_instance::Use use,
+                                                       void* user, char* error, size_t capacity) noexcept {
+    return fresh_instance(repl_fresh_instance::hold, format, plugin, use, user, error, capacity);
+}
+extern "C" __declspec(dllexport) void repl_release_plugin() noexcept {
+    repl_fresh_instance::held.reset();
 }
 extern "C" __declspec(dllexport) void repl_set_patch_into(repl_patch_into::Into into) {
     repl_patch_into::function = into;
@@ -159,6 +173,7 @@ extern "C" const char* repl_script_api(const char* request) {
     }
     if (auto result = evolve_api(api, request)) return result;
     if (auto result = sequence_api(api, request)) return result;
+    if (auto result = arpeggio_api(api, request)) return result;
     if (auto result = timeline_api(api, request, session_open())) return result;
     if (auto result = track_render_api(api, request, session_open())) return result;
     if (auto result = transcription_api(api, request)) return result;
@@ -207,6 +222,7 @@ struct Session {
     std::vector<uint8_t> state;
     std::unique_ptr<uapmd_app::UapmdJSRuntime> runtime;
     std::array<std::unique_ptr<LiveSequence>, 8> sequences;
+    std::unique_ptr<LiveArpeggio> arpeggio;
     std::unique_ptr<Evolve> evolve;
     std::unique_ptr<GraphScopeMonitor> graph_scope;
     PluginWindows windows;
@@ -318,8 +334,10 @@ struct Session {
             if (scope_monitor) scope_monitor->detach();
             evolve.reset();
             for (auto& sequence : sequences) sequence.reset();
+            arpeggio.reset();
             timeline_changes.detach();
             repl_render_tempo::release();
+            repl_fresh_instance::held.reset();
             if (runtime) {
                 runtime->unregisterAllParameterListeners();
                 runtime->unregisterAllMetadataListeners();
@@ -470,6 +488,28 @@ static const char* sequence_api(const std::string& api, const char* request) {
             [](const auto& sequence) { return sequence && sequence->pending(); });
         result = choc::json::toString(choc::value::createObject("", "ok", true, "value",
             api == "sequence.pending" ? choc::value::createBool(pending) : choc::value::Value()));
+    } catch (const std::exception& error) {
+        result = choc::json::toString(choc::value::createObject("", "ok", false, "error", error.what()));
+    }
+    return result.c_str();
+}
+
+static const char* arpeggio_api(const std::string& api, const char* request) {
+    static thread_local std::string result;
+    if (api != "arpeggio.set" && api != "arpeggio.clear" && api != "arpeggio.place") return nullptr;
+    try {
+        if (!session) throw std::runtime_error("No session");
+        choc::value::Value value;
+        if (api == "arpeggio.clear") {
+            if (session->arpeggio) session->arpeggio->clear();
+        } else if (api == "arpeggio.place") {
+            if (session->arpeggio) value = session->arpeggio->place();
+        } else {
+            if (!session->arpeggio) session->arpeggio = std::make_unique<LiveArpeggio>(
+                *uapmd_app::AppModel::instance().sequencer().engine());
+            session->arpeggio->set(choc::json::parse(request));
+        }
+        result = choc::json::toString(choc::value::createObject("", "ok", true, "value", value));
     } catch (const std::exception& error) {
         result = choc::json::toString(choc::value::createObject("", "ok", false, "error", error.what()));
     }

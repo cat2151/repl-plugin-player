@@ -118,6 +118,14 @@ fn sibling_release(executable: &Path) -> Option<PathBuf> {
 }
 
 impl Link {
+    /// The browser last asked for is the one `target` names.
+    pub fn browses(&self, target: Open) -> bool {
+        match &self.node {
+            Some(node) => node.matches_target(target),
+            None => target == self.kind.open(),
+        }
+    }
+
     pub fn start(executable: &Path, launch: Launch) -> Result<Self, String> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let name = format!(

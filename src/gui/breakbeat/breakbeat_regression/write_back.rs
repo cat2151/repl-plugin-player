@@ -8,9 +8,12 @@ use crate::gui::clip_panes::step_sequencer_focus;
 use crate::gui::dock::{
     Pane,
     e2e_engine::{control, listen},
-    harness::Harness,
+    harness::{DEFAULT, Harness},
 };
-use eframe::egui::{PointerButton, Pos2, Rect, Shape};
+use eframe::egui::{
+    Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, Rect, Shape,
+    TouchPhase, vec2,
+};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -72,42 +75,73 @@ pub(super) fn empty_cell(
     empty_cell_where(harness, script, |_, _| true)
 }
 
-/// The first empty cell in view whose step and pitch are `wanted`.
+/// The first empty cell in view whose step and pitch are `wanted`; with none in view, the grid
+/// is scrolled with the wheel to the row of the first one, as a kit may have more rows than fit.
 pub(super) fn empty_cell_where(
     harness: &mut Harness,
     script: &Script,
     wanted: impl Fn(u64, u64) -> bool,
 ) -> Result<(u64, u64, Pos2), String> {
     let empty = cell(harness, script, "empty cells")?;
-    let texts = texts(harness);
+    let mut cells = Vec::new();
     for candidate in empty.as_array().ok_or(format!("No grid: {empty}"))? {
-        let label = candidate["label"].as_str().unwrap_or_default();
-        let (Some(step), Some(pitch)) = (candidate["step"].as_f64(), candidate["pitch"].as_f64())
-        else {
+        let (Some(step), Some(pitch), Some(label)) = (
+            candidate["step"].as_f64(),
+            candidate["pitch"].as_f64(),
+            candidate["label"].as_str(),
+        ) else {
             return Err(format!("Not a cell: {candidate}"));
         };
-        if !wanted(step as u64, pitch as u64) {
-            continue;
-        }
-        for (_, row, clip) in texts.iter().filter(|(text, ..)| text == label) {
-            let number = (step as u64 + 1).to_string();
-            let column = texts
-                .iter()
-                .find(|(text, at, c)| *text == number && c == clip && at.top() < row.top());
-            let Some((_, column, _)) = column else {
-                continue;
-            };
-            let at = Pos2::new(column.center().x, row.center().y);
-            if clip.shrink(4.0).contains(at) {
-                return Ok((step as u64, pitch as u64, at));
-            }
-        }
+        cells.push((step as u64, pitch as u64, label));
     }
-    let drawn: Vec<_> = (texts.iter())
+    let first = (cells.iter().find(|(step, pitch, _)| wanted(*step, *pitch)))
+        .ok_or("No empty cell is wanted")?;
+    for _ in 0..80 {
+        let texts = texts(harness);
+        let found = (cells
+            .iter()
+            .filter(|(step, pitch, _)| wanted(*step, *pitch)))
+        .find_map(|&(step, pitch, label)| Some((step, pitch, in_view(&texts, step, label)?)));
+        if let Some(found) = found {
+            return Ok(found);
+        }
+        // The rows go down from the highest pitch.
+        let (shown, view) = (cells.iter())
+            .find_map(|(_, pitch, label)| {
+                let row = texts.iter().find(|(text, ..)| text == label)?;
+                Some((*pitch, row.2))
+            })
+            .ok_or("No row of the grid is shown")?;
+        let up = first.1 > shown;
+        harness.frame(DEFAULT, vec![Event::PointerMoved(view.center())]);
+        let wheel = Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, if up { 36.0 } else { -36.0 }),
+            phase: TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+            source: MouseWheelSource::Wheel,
+        };
+        harness.frame(DEFAULT, vec![wheel]);
+        harness.settle(DEFAULT);
+    }
+    let drawn: Vec<_> = (texts(harness).iter())
         .filter(|(text, ..)| text.len() <= 3)
         .map(|(text, at, clip)| format!("{text} {at:?} in {clip:?}"))
         .collect();
     Err(format!("No empty cell is in view: {drawn:?}"))
+}
+
+/// The middle of the cell of `step` in the row labelled `label`, when it is in view.
+fn in_view(texts: &[(String, Rect, Rect)], step: u64, label: &str) -> Option<Pos2> {
+    let number = (step + 1).to_string();
+    (texts.iter().filter(|(text, ..)| text == label)).find_map(|(_, row, clip)| {
+        let (_, column, _) = texts
+            .iter()
+            .find(|(text, at, c)| *text == number && c == clip && at.top() < row.top())?;
+        let at = Pos2::new(column.center().x, row.center().y);
+        // Clear of the scroll bars over the edges, which take a click there.
+        clip.shrink(14.0).contains(at).then_some(at)
+    })
 }
 
 /// Clicks an empty cell, and frames until the editor's literal and `drum.wav` have changed

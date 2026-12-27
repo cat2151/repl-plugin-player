@@ -2,6 +2,13 @@ use super::{ExtensionRequest, extension_input, string};
 use crate::i18n::{render, t};
 use serde_json::Value;
 
+/// The list of layouts a script asked to choose from.
+#[derive(Clone, Copy)]
+pub(crate) enum List {
+    History,
+    Presets,
+}
+
 pub(crate) struct Request {
     pub root: toml::Table,
     pub inputs: Vec<ExtensionRequest>,

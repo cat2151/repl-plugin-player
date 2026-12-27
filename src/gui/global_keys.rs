@@ -21,6 +21,8 @@ impl Editor {
             Focus::EventList
         } else if super::clip_panes::step_sequencer_focused(ctx) {
             Focus::StepSequencer
+        } else if super::pattern_song::pattern_sequencer_focused(ctx) {
+            Focus::PatternSequencer
         } else {
             Focus::Editor
         };

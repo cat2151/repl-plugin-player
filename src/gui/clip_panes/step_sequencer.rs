@@ -11,7 +11,7 @@ use std::cell::Cell;
 use timeline_view::{Snapshot, projection::View};
 
 pub(crate) mod e2e;
-mod keys;
+pub(in crate::gui) mod keys;
 pub(in crate::gui) use keys::focused;
 
 /// The pane the Breakbeat pane's `drum pattern` button opens. The dock keeps it across

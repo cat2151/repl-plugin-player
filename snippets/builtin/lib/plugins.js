@@ -21,9 +21,11 @@
         return matches[0];
     }
 
-    // A track graph endpoint on the plugin; uapmd finds the plugin by nodeId.
+    // A track graph endpoint on the plugin; uapmd finds the plugin by nodeId. A loaded project
+    // keeps the nodeId each plugin was saved with, so it is not `plugin:<instanceId>` then.
     function pluginEnd(instanceId, busIndex = 0) {
-        return {type:'plugin', instanceId, nodeId:'plugin:' + instanceId, busIndex};
+        const nodeId = __replCall('signalGraph.nodePorts', {instanceId})?.nodeId || 'plugin:' + instanceId;
+        return {type:'plugin', instanceId, nodeId, busIndex};
     }
 
     // The track's connections in signal order. Only an editable (DAG) track
@@ -89,6 +91,21 @@
         return created;
     }
 
+    // From now on counts audio blocks: the function returned waits until `count` of them have
+    // begun, or not at all while the engine is off. A block after a plugin's bypass leaves the
+    // plugin alone. No task runs meanwhile.
+    function audioBlocks(count) {
+        const blocks = () => __remidy_audio_worker_diagnostics().timingCounters.realtimeBlocks;
+        const until = blocks() + count;
+        return () => {
+            const deadline = Date.now() + 1000;
+            while (uapmd.audio.isEngineEnabled() && blocks() < until) {
+                if (Date.now() >= deadline) throw new Error('No audio block in 1 s');
+                __replCall('control.processEvents', {});
+            }
+        };
+    }
+
     // uapmd reports a failed load as a result, not an exception.
     function loadState(instanceId, file, patch) {
         const result = uapmd.instance(instanceId).loadState(file);
@@ -109,12 +126,24 @@
         repl.patchCheck({format:entry.format, pluginId:entry.pluginId, patch});
     }
 
-    // Puts the catalog patch into the instance; `created` tells the instance is new.
-    function loadPatch(instanceId, created, entry, patch) {
+    // The state file that reads its samples whole, for the snippet `wholeFor`: the first time
+    // takes seconds, after which an instance held for that snippet keeps them. `file` itself
+    // without `wholeFor`, or for a plugin that has no such state.
+    function wholeState({format, pluginId}, file, wholeFor) {
+        if (wholeFor === undefined) return file;
+        const stateFile = repl.wholeSamples(file);
+        if (stateFile === file) repl.heldInstance.release();
+        else __replPatchSelect.part('hold', () => repl.heldInstance.hold({format, pluginId, stateFile, snippet:wholeFor}));
+        return stateFile;
+    }
+
+    // Puts the catalog patch into the instance; `created` tells the instance is new and
+    // `wholeFor` is as in patch.js use().
+    function loadPatch(instanceId, created, entry, patch, wholeFor) {
         const file = repl.patchState({format:entry.format, pluginId:entry.pluginId, patch, instance:instanceId, created});
-        if (file !== null) loadState(instanceId, file, patch);
+        if (file !== null) loadState(instanceId, wholeState(entry, file, wholeFor), patch);
         else rememberPatch(instanceId, patch);
     }
 
-    return {trackFor, catalogEntry, pluginEnd, connectionsOf, instrumentOn, effectsOn, joinAlone, ensureInstrument, loadState, rememberPatch, checkPatch, loadPatch};
+    return {trackFor, catalogEntry, pluginEnd, connectionsOf, instrumentOn, effectsOn, joinAlone, ensureInstrument, audioBlocks, loadState, wholeState, rememberPatch, checkPatch, loadPatch};
 })();

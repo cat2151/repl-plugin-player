@@ -14,6 +14,8 @@ pub struct Request {
     pub chars: Range<usize>,
     pub code: String,
     pub first_line: usize,
+    /// The snippet picked, when that is what runs.
+    pub snippet: Option<String>,
 }
 
 pub fn request(text: &str, primary: usize, secondary: usize, scope: Scope) -> Request {
@@ -59,6 +61,7 @@ pub fn request(text: &str, primary: usize, secondary: usize, scope: Scope) -> Re
         first_line: chars[..range.start].iter().filter(|c| **c == '\n').count() + 1,
         code: chars[range.clone()].iter().collect(),
         chars: range,
+        snippet: None,
     }
 }
 

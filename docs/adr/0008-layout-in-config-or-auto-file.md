@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定者: user（console の最初の配置はフローティングにせず右下の tile にすること・動かした配置は tile の並びを含めて全部覚えること・tile の場所を含む配置をすべて toml に書いてホットリロードすること・user が書いた配置をアプリに書き換えさせないこと・user が toml で指定した配置と手で動かして自動保存される配置を区別して切り替えられること・user の配置を `config.toml` に入れること・切り替えを `Ctrl+,` の menu で行い `config.toml` には書かないこと・dock window を `../cat-smf-editor` のようにモニタに対する割合で置けること・2つのモードを混ぜず、切り替えた瞬間に本体と dock window の座標と大きさをまとめて切り替え先のものにすること）。切り替えを `status.json` に保存すること・既定を自動保存にすること・自動保存でないときは何も書かないこと・切り替えたときにその場で読み直すこと・形式を `../cat-smf-editor` の `layout.toml` に揃えること・`repl.ui` の窓を書かないこと・`repl.ui.surface` の置き場所の表し方は AI の提案
-- 関連: [0006](0006-dock-with-egui-tiles.md)（tile と OS window の構成。「配置は保存しない」をこの ADR で置き換える）
+- 関連: [0006](0006-dock-with-egui-tiles.md)（tile と OS window の構成。「配置は保存しない」をこの ADR で置き換える）、[0083](0083-layout-presets-in-repo-file.md)（選んで使う配置の preset）
 
 ## 決定
 

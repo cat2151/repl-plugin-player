@@ -16,5 +16,14 @@
             .reduce((last, clip) => Math.max(last, clip.positionSamples + clip.durationSamples), 0);
     }
 
-    return {end, outside};
+    // Removes the tempos the clips of files at `outside` left on the master track: they stay
+    // when such a clip is removed, and change the tempo of a song that reaches them.
+    function removeOutsideTempos() {
+        for (const {clipId, name} of uapmd.timeline.getClips(uapmd.timeline.getMasterTrackId())) {
+            if (name.includes(mark) && !uapmd.timeline.removeClip(clipId))
+                throw new Error('Could not remove clip ' + clipId);
+        }
+    }
+
+    return {end, outside, removeOutsideTempos};
 })();

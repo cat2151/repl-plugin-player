@@ -73,11 +73,15 @@
     // repl.render.start with `options`; then(result) runs from a task once the render has
     // completed, so the cell returns at once and frames keep being drawn meanwhile. A failed
     // or timed-out render, and an error in `then`, are reported as the task's error, after
-    // failed(error) runs. A render cancelled for an edit runs cancelled() instead.
+    // failed(error) runs. A render cancelled for an edit runs cancelled() instead. The timeout
+    // counts from the end of `setup`, which waits for the disk as long as the samples take.
     const task = 'breakbeat.render';
     function render(options, then, {timeoutSeconds = 60, failed, cancelled} = {}) {
-        const id = repl.render.start(options);
-        const deadline = Date.now() + timeoutSeconds * 1000;
+        let deadline = Infinity;
+        const id = repl.render.start({...options, setup(track) {
+            options.setup(track);
+            deadline = Date.now() + timeoutSeconds * 1000;
+        }});
         repl.tasks.every(task, 10, () => {
             try {
                 const job = repl.render.poll(id);
@@ -111,22 +115,74 @@
         });
     }
 
-    // The WAV file `path` as the track's only clip, at 0; returns the clip. A clip put here
-    // before is replaced outside the undo history, so undo after an edit takes back the edit
-    // and not the result made from it. The removal of any other clip can be undone.
-    const placed = globalThis.breakbeatClips ??= new Set();
-    function put(trackId, path) {
-        const timeline = uapmd.timeline;
-        for (const {clipId, filepath} of timeline.getClips(trackId)) {
-            // A clip of a project loaded since may have the clipId of one put here.
-            if (placed.delete(clipId) && filepath === path) __replCall('timeline.removePreviewClip', {clipId});
-            else if (!timeline.removeClip(clipId)) throw new Error('Could not remove clip ' + clipId);
-        }
-        repl.timeline.addAudioClip(trackId, path, 0, {history:false});
-        const [clip] = timeline.getClips(trackId);
-        placed.add(clip.clipId);
+    // The file of each clip put here, by its clipId. These clips come and go outside the undo
+    // history, so undo after an edit takes back the edit and not the result made from it. The
+    // removal of any other clip can be undone.
+    const placed = globalThis.breakbeatFiles ??= new Map();
+    // A clip of a project loaded since may have the clipId of one put here.
+    const isPlaced = ({clipId, filepath}) => placed.get(clipId) === filepath;
+    function remove(clip) {
+        const {clipId} = clip;
+        if (isPlaced(clip)) __replCall('timeline.removePreviewClip', {clipId});
+        else if (!uapmd.timeline.removeClip(clipId)) throw new Error('Could not remove clip ' + clipId);
+        placed.delete(clipId);
+    }
+    function add(trackId, path, positionSamples) {
+        const clips = () => uapmd.timeline.getClips(trackId);
+        const before = clips().map(clip => clip.clipId);
+        repl.timeline.addAudioClip(trackId, path, positionSamples, {history:false});
+        const clip = clips().find(clip => !before.includes(clip.clipId));
+        placed.set(clip.clipId, clip.filepath);
         return clip;
     }
+
+    // The WAV file `path` as the track's only clip, at 0; returns the clip.
+    function put(trackId, path) {
+        uapmd.timeline.getClips(trackId).forEach(remove);
+        return add(trackId, path, 0);
+    }
+
+    // What `arrange` put on the timeline: {trackId, clips}, or null. Known by the file, as an
+    // audio clip has no name.
+    const beatFile = 'placed-beat-';
+    function arranged() {
+        for (const {trackId} of uapmd.sequencer.getTrackInfos()) {
+            const clips = uapmd.timeline.getClips(trackId).filter(clip => clip.filepath?.includes(beatFile));
+            if (clips.length > 0) return {trackId, clips};
+        }
+        return null;
+    }
+
+    // Whether what `arrange` put sounds; nothing when there is none.
+    function muteArranged(muted) {
+        const beat = arranged();
+        if (beat) __replCall('timeline.trackMix', {trackId:beat.trackId, muted});
+    }
+
+    // Puts the WAV buffer `wav` on a track of its own, again and again up to the end of the
+    // song, in place of the one put before and of the clip `put` left on the track
+    // `resultTrackId`, which would sound twice. Returns where the last one ends, in samples.
+    // The clips play a copy: the buffer's file is written over when it is made again. The
+    // track is a new last one, as a script may put an instrument on an empty track, which
+    // takes the place of an audio clip's sound.
+    function arrange(wav, resultTrackId) {
+        const before = arranged();
+        const path = repl.buffers.put(beatFile + Date.now() + '.wav', repl.buffers.get(wav));
+        const trackId = before?.trackId
+            ?? include('builtin/lib/tracks.js').ensure(uapmd.sequencer.getTrackInfos().length);
+        uapmd.timeline.getClips(resultTrackId).filter(isPlaced).forEach(remove);
+        before?.clips.forEach(remove);
+        const song = include('builtin/lib/song.js').end();
+        const {durationSamples} = add(trackId, path, 0);
+        // The end of a MIDI clip of the same measures may be some samples later.
+        const count = Math.max(1, Math.ceil(song / durationSamples - 0.01));
+        for (let i = 1; i < count; ++i) add(trackId, path, i * durationSamples);
+        muteArranged(false);
+        return count * durationSamples;
+    }
+
+    // What latest() and aside() of every snippet run share.
+    const asked = globalThis.breakbeatAsked ??= {waiting:false, aside:false};
 
     // Runs build(done, cutOff) for the latest ask, with repl.buffers.making() true until
     // done(): an ask while a build runs waits for its done(), and of the asks that waited only
@@ -137,7 +193,6 @@
     // that waits.
     function latest(build) {
         const next = 'breakbeat.latest';
-        const asked = globalThis.breakbeatAsked ??= {waiting:false};
         function run() {
             asked.waiting = false;
             let finished = false;
@@ -156,6 +211,7 @@
         }
         function ask() {
             repl.tasks.cancel(next);
+            if (asked.aside) repl.render.cancel();
             asked.waiting = repl.buffers.making();
             if (asked.waiting) whenMade(next, run);
             else run();
@@ -167,5 +223,24 @@
         return ask;
     }
 
-    return {division, phrase, seconds, smf, sfz, bytesOf, render, put, whenMade, latest};
+    // Renders `options` into a buffer that no build of latest() makes, repl.buffers.making()
+    // being true for that one alone, and runs then(). Nothing while buffers are made already.
+    // An ask of latest() or an edit cancels it: the buffer is not made and then() does not run.
+    function aside(options, then) {
+        if (repl.buffers.making()) return;
+        const done = () => {
+            asked.aside = false;
+            repl.buffers.setMaking(false);
+        };
+        const made = () => {
+            done();
+            if (!asked.waiting) then();
+        };
+        asked.aside = true;
+        repl.buffers.setMaking(true, [options.output]);
+        try { render(options, made, {failed:done, cancelled:done}); }
+        catch (error) { done(); throw error; }
+    }
+
+    return {division, phrase, seconds, smf, sfz, bytesOf, render, put, arrange, muteArranged, whenMade, latest, aside};
 })();

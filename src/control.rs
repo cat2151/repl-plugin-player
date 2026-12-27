@@ -307,6 +307,9 @@ impl Control {
                 "characterRange":[request.chars.start, request.chars.end],
                 "sourceStartLine":request.first_line}),
         )?;
+        if let Some(name) = &request.snippet {
+            crate::patch_state::held::snippet_runs(name);
+        }
         let reason = format!("Run: {}", request.scope);
         let result = self.eval(&request.code, &reason);
         let (key, text) = match &result {

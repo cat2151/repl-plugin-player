@@ -1,6 +1,6 @@
 # Project replacement with frozen tracks
 
-Validated upstream: `9f708d3300b4a6f8109eee0fadccf286db8b7a45`.
+Validated upstream: `56037f6a55bfe25cd499bc1fc7a689055bd8f7f0`.
 
 AppModel validates the incoming project, then destroys outgoing plugins before
 TimelineProjectSerializer checks whether freeze is busy. Plugin removal itself

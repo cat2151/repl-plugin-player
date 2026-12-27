@@ -5,31 +5,31 @@ use eframe::egui::{self, Color32, Rect, Stroke};
 use repl_extension_api::step_sequencer::{Action, Cell, Grid, RowSet, StepSequencerPane};
 
 /// The label column's width for note names; names of sounds widen it up to `LABEL_MAX`.
-const LABEL: f32 = 44.0;
-const LABEL_MAX: f32 = 140.0;
-const LABEL_INSET: f32 = 4.0;
-const LABEL_FONT: f32 = 12.0;
+pub(crate) const LABEL: f32 = 44.0;
+pub(crate) const LABEL_MAX: f32 = 140.0;
+pub(crate) const LABEL_INSET: f32 = 4.0;
+pub(crate) const LABEL_FONT: f32 = 12.0;
 pub const HEADER: f32 = 24.0;
 pub const CELL: egui::Vec2 = egui::vec2(22.0, 18.0);
-const GAP: f32 = 3.0;
+pub(crate) const GAP: f32 = 3.0;
 /// A note whose start and end are on the step grid.
-const NOTE: Color32 = Color32::from_rgb(166, 226, 46);
+pub(crate) const NOTE: Color32 = Color32::from_rgb(166, 226, 46);
 /// A note whose start or end is off the step grid (MML or recorded input).
-const OFF_GRID: Color32 = Color32::from_rgb(230, 150, 60);
-const HEAD: Stroke = Stroke {
+pub(crate) const OFF_GRID: Color32 = Color32::from_rgb(230, 150, 60);
+pub(crate) const HEAD: Stroke = Stroke {
     width: 2.0,
     color: Color32::from_gray(16),
 };
-const BEAT: Stroke = Stroke {
+pub(crate) const BEAT: Stroke = Stroke {
     width: 2.0,
     color: Color32::from_gray(150),
 };
 /// How far an empty cell outside its step's harmony darkens.
-const OUTSIDE: f32 = 0.6;
+pub(crate) const OUTSIDE: f32 = 0.6;
 /// How far a black key's label and empty cells darken.
-const BLACK_KEY: f32 = 0.35;
+pub(crate) const BLACK_KEY: f32 = 0.35;
 /// Column headers need this width for their numbers.
-const HEADER_WIDTH: f32 = 16.0;
+pub(crate) const HEADER_WIDTH: f32 = 16.0;
 
 /// Left edge of `step`'s cell from the grid's left past a `label` wide column; a gap opens
 /// every four steps.
@@ -85,7 +85,7 @@ pub struct View {
 }
 
 /// Wide enough for the longest label, within the column's limits.
-fn label_width(ui: &egui::Ui, grid: &Grid) -> f32 {
+pub(crate) fn label_width(ui: &egui::Ui, grid: &Grid) -> f32 {
     let font = egui::FontId::proportional(LABEL_FONT);
     let width = |label: &str| {
         let galley =
@@ -222,7 +222,7 @@ fn name_hovered(ui: &egui::Ui, response: egui::Response, grid: &Grid, at: &Geome
 }
 
 /// The cursor's frame: blinking between orange and white with focus, plain orange without.
-fn cursor_stroke(ctx: &egui::Context, focused: bool) -> Stroke {
+pub(crate) fn cursor_stroke(ctx: &egui::Context, focused: bool) -> Stroke {
     if !focused {
         return Stroke::new(2.0, ORANGE);
     }

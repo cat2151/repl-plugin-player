@@ -22,7 +22,7 @@ permissions:
 
 env:
   # The uapmd commit that the local build was checked against (ADR 0031).
-  UAPMD_VERIFIED_SHA: 421d850a58356ca24a50588f7e870b13533704ab
+  UAPMD_VERIFIED_SHA: 56037f6a55bfe25cd499bc1fc7a689055bd8f7f0
 
 jobs:
   # Fix the sibling commits once, so that the build and the notes use the same sources.

@@ -21,9 +21,11 @@ const HEARD_WITHIN_MS: f64 = 150.0;
 /// How much louder a step with the note is than without it.
 const PLACED_DB: f64 = 3.0;
 const STEP_SECONDS: f64 = 0.125;
-/// The part of a step whose loudness is measured: the head is known only to some 30 ms, and
-/// the drums of the steps beside must stay out.
-const MEASURED: [f64; 2] = [0.2, 0.6];
+/// The part around a step searched for its loudest `ATTACK_SECONDS`: the head is known only to
+/// some 30 ms, and the steps beside are empty. The attack tells an acoustic drum from what
+/// rings on under it; soon after, both are as loud.
+const MEASURED: [f64; 2] = [-0.4, 0.8];
+const ATTACK_SECONDS: f64 = 0.025;
 
 /// Clicks `at`, and frames for `ms`: when the measure's head was played. It is the time of a
 /// look less the playhead then, so one in the measure played before the click is none.
@@ -51,7 +53,7 @@ fn click(
 }
 
 /// Clicks `at` with the master recorded through the measure: the ms to its head, and the
-/// loudness of `step` in it.
+/// loudness of the attack at `step` in it.
 fn recorded(
     harness: &mut Harness,
     script: &Script,
@@ -67,10 +69,18 @@ fn recorded(
     let wav = Wav::read(path)?;
     let at = |part: f64| wav.seconds() - since_head + (step as f64 + part) * STEP_SECONDS;
     let frame = |seconds: f64| ((seconds * f64::from(wav.rate)) as usize).min(wav.frames.len());
-    let frames = wav.frames[frame(at(MEASURED[0]))..frame(at(MEASURED[1]))].to_vec();
     let rate = wav.rate;
+    let attack = (ATTACK_SECONDS * f64::from(rate)) as usize;
+    let loudest = wav.frames[frame(at(MEASURED[0]))..frame(at(MEASURED[1]))]
+        .chunks_exact(attack)
+        .map(|frames| {
+            let frames = frames.to_vec();
+            Wav { rate, frames }.rms_db()
+        })
+        .max_by(f64::total_cmp)
+        .ok_or("The recording ends before the step")?;
     while_making::wait_made(harness, script)?;
-    Ok((ms, Wav { rate, frames }.rms_db()))
+    Ok((ms, loudest))
 }
 
 fn renders(harness: &mut Harness, script: &Script) -> Result<f64, String> {
@@ -87,10 +97,12 @@ pub(super) fn check(harness: &mut Harness, script: &Script, path: &Path) -> Resu
     cell(harness, script, "mute the result")?;
     let start = while_making::heads(harness, script)?;
 
-    // A drum the kit has, on a step where little else sounds.
+    // Between steps without a note, as MEASURED reaches into them; the drum of the phrase's last note, not a cymbal the checks
+    // before placed, which would drown in the ringing of those.
     let silent = |step: u64| !start.iter().any(|head| head.0 == step as f64);
+    let last = start.last().ok_or("The pattern has no note")?.1;
     let (step, pitch, at) = write_back::empty_cell_where(harness, script, |step, pitch| {
-        (1..11).contains(&step) && silent(step) && start.iter().any(|head| head.1 == pitch as f64)
+        (1..11).contains(&step) && (step - 1..=step + 1).all(silent) && pitch as f64 == last
     })?;
     let before = renders(harness, script)?;
     let placed = recorded(harness, script, path, at, step)?;

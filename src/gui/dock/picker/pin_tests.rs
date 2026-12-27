@@ -24,7 +24,7 @@ fn pin_buttons_reorder_multiple_entries_and_preserve_the_preview_on_reopen() {
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(true);
     let mut picker = Picker::default();
-    picker.open(&layout, Some(&source)).unwrap();
+    picker.open(&layout, Some(&source), None).unwrap();
     for _ in 0..3 {
         key(&ctx, &mut picker, &mut layout, &mut source, Key::ArrowDown);
     }
@@ -95,7 +95,7 @@ fn pin_buttons_reorder_multiple_entries_and_preserve_the_preview_on_reopen() {
 
     picker.cancel(&mut layout);
     let (mut source, mut layout) = persist::LayoutFile::open(&directory, true, &[]);
-    picker.open(&layout, Some(&source)).unwrap();
+    picker.open(&layout, Some(&source), None).unwrap();
     assert_eq!(order(&picker), pinned);
     click_pin(&mut picker, &mut layout, &mut source, 0);
     assert_eq!(

@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 決定者: user（リズムにジッタが無いことを最優先にすること・timeline に反映して表示されること・realtime に変更できること・任意の track の既存音色で鳴らすこと・ビジュアライザで見えること・dock できる pane で操作すること・pane で選べる項目をその範囲に限ること・clip と UAPMD の loop で鳴らす D1 と、pane の変更をその場で clip に反映する D4 を承認したこと）。変更の反映に native 操作 `timeline.replaceMidiClip` を足すこと、BPM の変更で clip を作り直すこと、pane の `choice` widget と `repl.ui.poll` は AI の設計
-- 関連: [0033](0033-play-loop-retrigger-by-stop-start.md)（再生中の stop・start）、[0036](0036-scope-panes-address-graph-endpoints.md)、[0037](0037-note-flow-extrapolates-playhead.md)
+- 関連: [0033](0033-play-loop-retrigger-by-stop-start.md)（再生中の stop・start）、[0036](0036-scope-panes-address-graph-endpoints.md)、[0037](0037-note-flow-extrapolates-playhead.md)、[0084](0084-realtime-arpeggiator-beside-timeline-clip.md)（変えても途切れない realtime 版）
 
 ## 決定
 
@@ -23,7 +23,7 @@
 
 ## 却下した案
 
-- **`repl.sequence`（audio の sample clock で step を刻む native source）で鳴らす。** 同じく JS が発音時計を持たずに済み、ジッタも無いので採る価値はあるが、timeline に clip が出ず project 保存にも入らない。Note Flow で表示できず、user の「timeline に反映して表示」を満たさない。clip の再生がジッタの要件を満たしたので、表示用の clip との併用もしない。
+- **`repl.sequence`（audio の sample clock で step を刻む native source）で鳴らす。** 同じく JS が発音時計を持たずに済み、ジッタも無いので採る価値はあるが、timeline に clip が出ず project 保存にも入らない。Note Flow で表示できず、user の「timeline に反映して表示」を満たさない。clip の再生がジッタの要件を満たしたので、表示用の clip との併用もしない。後に user が変更時の途切れを無くすことを選び、clip を置かない realtime 版を別の時計で並べた（[0084](0084-realtime-arpeggiator-beside-timeline-clip.md)）。
 - **差し替えのたびに新しい clip を作り、旧 clip を `removeClip` で外す。** 旧 clip の音が鳴りっぱなしになる。
 - **`updatePreviewMidi` で音だけ差し替える。** 語数と tick が固定で、変えられる項目が音高だけになる。
 - **BPM の変更で同じ clip の tempo を書き換える。** `replaceMidiClipContent` は clip の tempo を引き継ぎ、`uapmd.timeline.setTempo` は表示用の状態を書くだけなので、tick の配置が変わらない。

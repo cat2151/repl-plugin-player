@@ -1,11 +1,14 @@
 //! The breakbeat snippet's buffers, top to bottom on one time scale: the drum phrase, its
-//! render with the slice boundaries, the slices in their colors, the phrase that plays
+//! render with the slice boundaries, the same without the effects, the slices in their colors, the phrase that plays
 //! them in a new order, and the result. A click on a WAV row or a slice previews that
 //! buffer, and on a MIDI row the WAV rendered from it; the row previewing has a colored frame.
 //! The `drum kit` button above the rows, or a right click on the drum phrase, asks the
-//! script to browse for its drum kit; the `effect` button, or a right click on its render,
-//! for the effect it goes through; the `drum pattern` button asks for the phrase's notes to
-//! be shown for editing. While the script makes them again, every row has
+//! script to browse for its drum kit; the `drum pattern` button asks for the phrase's notes to
+//! be shown for editing, and the `to timeline` button for the result to be put in the song. The buttons after them are the effects its render goes through, in
+//! order: a click asks to browse for another in its place, a right click to take it out, and
+//! `+` for one more at the end. A right click on the render is a click on the last of them.
+//! The row without the effects has only a gray frame until a click on it
+//! asks the script to make and preview it: a render stops the loop, as the preview does. While the script makes them again, every row has
 //! a faint frame, and a row not made again yet is only a gray frame with its name.
 mod model;
 
@@ -71,27 +74,45 @@ fn frame_stroke(ui: &egui::Ui, look: Look, previewing: bool) -> Stroke {
 fn height(slot: Slot) -> f32 {
     match slot {
         Slot::Drum | Slot::Chop => ROLL_HEIGHT,
-        Slot::Render | Slot::Result => WAVE_HEIGHT,
+        Slot::Render | Slot::Dry | Slot::Result => WAVE_HEIGHT,
         Slot::Slices => SLICE_HEIGHT,
     }
 }
 
 fn draw(ui: &mut egui::Ui, model: &Model, pane: &BuffersPane) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (text, key) in [
             ("drum kit", model::KIT),
-            ("effect", model::EFFECT),
             ("drum pattern", model::PATTERN),
+            ("to timeline", model::ARRANGE),
         ] {
             if ui.button(text).clicked() {
                 pane.browse.set(Some(key.to_owned()));
             }
         }
+        for (index, name) in model.effects.iter().enumerate() {
+            let button = ui.button(name);
+            if button.clicked() {
+                pane.browse.set(Some(model::effect(index)));
+            } else if button.secondary_clicked() {
+                pane.browse.set(Some(model::effect_off(index)));
+            }
+        }
+        if ui.button("+").clicked() {
+            pane.browse.set(Some(model::effect(model.effects.len())));
+        }
     });
     let span = model.seconds.max(1e-3);
     let Some(unmade) = pane.making else {
-        for row in &model.rows {
-            draw_row(ui, span, row.slot, Some(row), Look::Idle, pane);
+        let find = |slot: Slot| model.rows.iter().find(|row| row.slot == slot);
+        for slot in SLOTS {
+            match find(slot) {
+                Some(row) => draw_row(ui, span, slot, Some(row), Look::Idle, pane),
+                None if slot == Slot::Dry && find(Slot::Render).is_some() => {
+                    draw_row(ui, span, slot, None, Look::Unmade, pane)
+                }
+                None => {}
+            }
         }
         return;
     };
@@ -115,7 +136,8 @@ fn draw_row(
     let width = ui.available_width();
     let preview = row.and_then(|row| row.preview);
     let browse = row.and_then(|row| row.browse);
-    let sense = if preview.is_some() || browse.is_some() {
+    let makes = slot == Slot::Dry && row.is_none() && pane.making.is_none();
+    let sense = if preview.is_some() || browse.is_some() || makes {
         Sense::click()
     } else {
         Sense::hover()
@@ -171,6 +193,9 @@ fn draw_row(
     }
     if response.clicked() {
         pane.preview.set(preview.map(str::to_owned));
+        if makes {
+            pane.browse.set(Some(model::DRY.to_owned()));
+        }
     }
     if response.secondary_clicked() {
         pane.browse.set(browse.map(str::to_owned));

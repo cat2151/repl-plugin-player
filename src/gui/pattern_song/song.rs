@@ -50,7 +50,7 @@ impl Editor {
     /// Takes the patterns and Song a script sent, and removes the clips the ones before had on
     /// the timeline. The new Song stays off the timeline until `▶`, as a dropped one does:
     /// a Song clip at the start of a track would be what the step sequencer edits. The first
-    /// pattern is auditioned, as `+` does, so a step sequencer opened after has its clip.
+    /// pattern is opened, as `+` does: auditioned and shown in the Pattern Sequencers.
     pub(super) fn replace_requested_pattern_song(&mut self) {
         let Some(collection) = super::requests::take_collection() else {
             return;
@@ -66,8 +66,10 @@ impl Editor {
         }
         let first = collection.patterns.first().map(|p| p.id);
         self.pattern_song.state.collection = collection;
+        // A pattern id of the patterns before may name another pattern now.
+        self.pattern_song.sequencers.shown = None;
         match first {
-            Some(pattern) => self.audition(pattern),
+            Some(pattern) => self.open_pattern(pattern),
             None => self.refresh_timeline(),
         }
     }
@@ -86,6 +88,7 @@ impl Editor {
         state.audition = None;
         state.collection = collection;
         state.exported = exported;
+        self.pattern_song.sequencers.shown = None;
         self.refresh_timeline();
     }
 

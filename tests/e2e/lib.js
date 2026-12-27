@@ -213,6 +213,50 @@ globalThis.e2e = (() => {
         return peak;
     }
 
+    // The gaps in the master output while `play()` runs, `gaps` [{at, ms}] in ms from its start:
+    // where the level over 4 ms falls below 0.7 of the median, which a patch that holds its
+    // level with notes joined end to start never does by itself. Notes from C5 (523 Hz) up
+    // have two periods in 4 ms. The file stays, to be listened to.
+    function gaps(name, play) {
+        const stop = recordGaps(name);
+        try { play(); }
+        catch (error) {
+            repl.test.stopWav();
+            throw error;
+        }
+        return stop();
+    }
+
+    // Starts recording the master as `gaps` does; the function returned stops it and gives
+    // what `gaps` gives.
+    function recordGaps(name) {
+        const path = `debug-buffers/${name}.wav`;
+        repl.test.recordWav(path);
+        return () => {
+            repl.test.stopWav();
+            return gapsIn(name, path);
+        };
+    }
+
+    function gapsIn(name, path) {
+        const window = 4;
+        const perMs = uapmd.sequencer.getSampleRate() / 1000;
+        const energy = repl.test.wavLevels(path, Math.round(perMs)).map(level => level * level);
+        const levels = energy.slice(window - 1).map((_, i) =>
+            Math.sqrt(energy.slice(i, i + window).reduce((sum, value) => sum + value, 0) / window));
+        const median = levels.slice().sort((a, b) => a - b)[levels.length >> 1];
+        assert(median > 1e-3, `${name}: the recording is silent: ${median}`);
+        // A dip that rises above the line for 2 ms or less is one gap: a short gap can be split so.
+        const found = [];
+        levels.forEach((level, i) => {
+            if (level >= median * 0.7) return;
+            const last = found[found.length - 1];
+            if (last && i - (last.at + last.ms) <= 2) last.ms = i - last.at + 1;
+            else found.push({at:i, ms:1});
+        });
+        return {gaps:found, median, lowest:Math.min(...levels), ms:levels.length};
+    }
+
     // The step `slot` of `ons[0]` in a looping pattern of `count` steps, where step k has
     // `pitch(k)` at frame `at(k)`, such that every onset has its step's pitch and lies on
     // its frame within `tolerance` after the median offset; or undefined.
@@ -239,5 +283,5 @@ globalThis.e2e = (() => {
     }
 
     return {wait, waitFor, assert, same, instrument, trackId, observe, note, heldNotes, clips, notes, timelineNote, heard, phrase,
-        trace, ons, maxActive, patternFit, stopped};
+        trace, ons, maxActive, gaps, recordGaps, patternFit, stopped};
 })();

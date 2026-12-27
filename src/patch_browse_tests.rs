@@ -331,3 +331,86 @@ fn effect_selections_without_a_cell_bring_their_state() {
         vec![ToPlayer::Open(target), ToPlayer::Applied(Ok(()))]
     );
 }
+
+#[test]
+fn a_browser_asked_for_again_on_a_sound_takes_only_what_is_picked_from_then_on() {
+    let _turn = state_file_turn();
+    start_with(start);
+    let open = |preset: &str| {
+        call(
+            "patchBrowser.open",
+            json!({"track":1, "kind":"kit", "cell":false, "current":{"format":"CLAP",
+                "pluginId":"org.surge-synth-team.surge-xt", "plugin":"Surge XT", "preset":preset}}),
+        )
+    };
+    open("Kits/First.sfz");
+    let name = last_launched();
+    let (first_asked, asked) = std::sync::mpsc::channel();
+    let player = std::thread::spawn(move || {
+        let (mut out, mut input) = resident_ipc::connect(&name).unwrap();
+        let mut node = || match input.receive::<ToPlayer>().unwrap() {
+            Some(ToPlayer::OpenNode(node)) => node,
+            other => panic!("{other:?}"),
+        };
+        let first = node();
+        first_asked.send(()).unwrap();
+        let second = node();
+        let targets = [&first, &second].map(|node| node.kit_target().unwrap());
+        // The player closes the browser shown before it shows the one asked for.
+        out.send(&ToEditor::BrowserClosed { target: targets[0] })
+            .unwrap();
+        let mut answers = Vec::new();
+        for (target, patch) in targets
+            .into_iter()
+            .zip(["Kits/Late.sfz", "Kits/Picked.sfz"])
+        {
+            let shared = out.share(b"kit state").unwrap();
+            let mut offer = selected(patch);
+            (offer.target, offer.state) = (target, shared.reference.clone());
+            out.send(&ToEditor::Selected(offer)).unwrap();
+            answers.push(input.receive::<ToPlayer>().unwrap().unwrap());
+        }
+        out.send(&ToEditor::BrowserClosed { target: targets[1] })
+            .unwrap();
+        ([first, second].map(|node| node.preset.unwrap()), answers)
+    });
+    while asked.try_recv().is_err() {
+        assert_eq!(call("patchBrowser.poll", json!({})), json!([]));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    open("Kits/Second.sfz");
+    let events = next_events();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["patch"], "Kits/Picked.sfz");
+    call("patchBrowser.answer", json!({"error":null}));
+    assert_eq!(next_events()[0], json!({"kind":"closed","error":null}));
+    let (presets, answers) = player.join().unwrap();
+    assert_eq!(
+        presets.map(|preset| preset.path.unwrap()),
+        ["Kits/First.sfz", "Kits/Second.sfz"]
+    );
+    assert_eq!(
+        answers,
+        [
+            ToPlayer::Applied(Err(t("patch_browse_01").into())),
+            ToPlayer::Applied(Ok(()))
+        ]
+    );
+}
+
+#[test]
+fn an_effect_browser_opens_on_the_preset_file_and_its_selector() {
+    let current = json!({"format":"CLAP", "pluginId":"id.Effects", "plugin":"Effects",
+        "preset":"Reverb/Room.fx", "value":"Room"});
+    let node = opening_on(Kind::Effect, &current).unwrap().unwrap();
+    assert!(!node.event_input && node.kit_target().is_none());
+    assert_eq!(
+        (&*node.plugin.format, &*node.plugin.id),
+        ("CLAP", "id.Effects")
+    );
+    let preset = node.preset.unwrap();
+    assert_eq!(preset.path.as_deref(), Some("Reverb/Room.fx"));
+    assert_eq!(preset.value.as_deref(), Some("Room"));
+    assert!(opening_on(Kind::Effect, &Value::Null).unwrap().is_none());
+    assert!(opening_on(Kind::Effect, &json!({"format":"CLAP"})).is_err());
+}

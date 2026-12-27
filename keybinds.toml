@@ -16,6 +16,9 @@
 snippets = "Ctrl+Shift+P"
 settings = "Ctrl+,"
 help = "F1"
+# The tabs of the pane group with focus.
+next_tab = "Ctrl+Tab"
+previous_tab = "Ctrl+Shift+Tab"
 # In windows with multiple dock panes.
 fold_pane = "Ctrl+F6"
 focus_next_pane = "F6"

@@ -35,6 +35,7 @@ fn signal_graph_animates_only_measured_wires() {
         let data = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",

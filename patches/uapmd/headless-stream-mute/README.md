@@ -1,6 +1,6 @@
 # Headless stream mute
 
-UAPMD's public audio device exposes its render callback and playback controls. The WASAPI stream belongs to miniaudio, which can replace it when Windows changes the default output. The headless process opts in before constructing the UAPMD model. The WASAPI command that acquires the render service zeros that stream's channel volumes before the stream can start. This command serves both initial open and automatic rerouting. An unsuccessful mute fails the stream setup, and headless playback requires the WASAPI backend.
+UAPMD's public audio device exposes its render callback and playback controls. The WASAPI stream belongs to miniaudio, which can replace it when Windows changes the default output. A headless process, or the editor started with `--silent`, opts in before constructing the UAPMD model. The WASAPI command that acquires the render service zeros that stream's channel volumes before the stream can start. This command serves both initial open and automatic rerouting. An unsuccessful mute fails the stream setup, and headless playback requires the WASAPI backend.
 
 The WASAPI stream volume belongs to one stream. Rendering, channel conversion and the real device clock run through the regular playback path. The output change applies to shared-mode UAPMD playback. Plugins which open independent audio streams are outside its scope.
 

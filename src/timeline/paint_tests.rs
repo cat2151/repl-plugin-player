@@ -48,6 +48,7 @@ fn fixture() -> View {
             denominator: 4,
         }],
         clock: timeline_view::clock::Clock::new(&[], 120.0),
+        arpeggio: None,
     }
 }
 

@@ -2,7 +2,10 @@
 //!
 //! `list` runs synchronously on the UI/control thread, so the catalog is read and classified once
 //! and held for the whole process.
-use cmrt_patches::{PatchRole, PatchRoleIndex, PatchRoleInput};
+use cmrt_patches::{
+    PatchRole, PatchRoleIndex, PatchRoleInput,
+    monophonic::{MONOPHONIC, MonophonicCandidate, monophonic_chord_indices},
+};
 use cmrt_tui_core::patch_catalog_cache;
 use serde_json::{Value, json};
 use std::{
@@ -16,6 +19,8 @@ type Groups = BTreeMap<(String, String), Vec<CatalogPatch>>;
 struct CatalogPatch {
     display: String,
     category: Option<String>,
+    /// Known to play one note at a time; `false` when nobody has judged it.
+    mono: bool,
     drum_kit: bool,
     notes: Vec<(u8, Option<String>)>,
 }
@@ -67,7 +72,7 @@ impl Sources {
         };
         let (snapshot, _) = loaded.into_parts();
         let mut groups = Groups::new();
-        for patch in snapshot.audio_patches() {
+        for (index, patch) in snapshot.audio_patches().iter().enumerate() {
             let plugin = snapshot
                 .patch_plugins()
                 .audio_info_for_ref(&patch.reference)
@@ -84,12 +89,15 @@ impl Sources {
             }
             let display = &patch.reference.display;
             let kit = (snapshot.load_measurements().get(display)).filter(|m| m.drum_kit);
+            // The catalog marks mono patches without `users`; `classify` marks them again.
+            let unmarked = snapshot.known_mono().get(&index);
             groups
                 .entry((id.to_owned(), plugin.name.clone()))
                 .or_default()
                 .push(CatalogPatch {
                     display: display.clone(),
-                    category: patch.selector_category.clone(),
+                    category: unmarked.unwrap_or(&patch.selector_category).clone(),
+                    mono: unmarked.is_some(),
                     drum_kit: kit.is_some(),
                     notes: kit.map_or_else(Vec::new, |m| {
                         let notes = m.drum_kit_notes.as_deref().unwrap_or_default();
@@ -247,8 +255,41 @@ fn fill(
     Ok(entries)
 }
 
+/// Marks the chord patches known to be mono, which the classifier then puts in lead. All plugins
+/// go in one call, because it compiles every rule's pattern.
+fn mark_monophonic(groups: &mut Groups, users: &[(String, String)]) {
+    let moved = {
+        let mono: Vec<_> = groups
+            .iter()
+            .flat_map(|((_, plugin), patches)| patches.iter().map(move |patch| (plugin, patch)))
+            .filter(|(_, patch)| patch.mono)
+            .map(|(plugin, patch)| (plugin, patch, patch.display.to_lowercase()))
+            .collect();
+        let candidates: Vec<_> = mono
+            .iter()
+            .map(|(plugin, patch, normalized)| MonophonicCandidate {
+                mono: true,
+                role: PatchRoleInput {
+                    display: &patch.display,
+                    normalized_display: normalized,
+                    selector_category: patch.category.as_deref(),
+                    plugin: Some(plugin),
+                },
+            })
+            .collect();
+        monophonic_chord_indices(&candidates, users)
+    };
+    let mono = groups.values_mut().flatten().filter(|patch| patch.mono);
+    for (index, patch) in mono.enumerate() {
+        if moved.binary_search(&index).is_ok() {
+            patch.category = Some(MONOPHONIC.into());
+        }
+    }
+}
+
 /// Roles are exclusive within one plugin, so each plugin's patches are classified together.
-fn classify(groups: Groups, users: &[(String, String)]) -> Vec<Entry> {
+fn classify(mut groups: Groups, users: &[(String, String)]) -> Vec<Entry> {
+    mark_monophonic(&mut groups, users);
     let mut entries = Vec::new();
     for ((id, name), patches) in groups {
         let normalized: Vec<_> = patches

@@ -107,9 +107,9 @@ impl Panes<'_> {
         self.apply_widget_focus(ui, Some(tile));
     }
 
-    /// The editor, a step sequencer pane, an event list pane, the Song pane, the Pattern
-    /// list pane and a script surface take the focus with their tile.
-    fn apply_widget_focus(&self, ui: &egui::Ui, tile: Option<TileId>) {
+    /// The editor, a step sequencer pane, a Pattern Sequencer pane, an event list pane, the
+    /// Song pane, the Pattern list pane and a script surface take the focus with their tile.
+    pub(super) fn apply_widget_focus(&self, ui: &egui::Ui, tile: Option<TileId>) {
         let group = tile.and_then(|tile| self.collapse.group(tile));
         let widget = group.and_then(|group| match group.active_pane.extension() {
             _ if group.active_is_editor => Some(editor_id()),
@@ -119,6 +119,10 @@ impl Panes<'_> {
             Some((view, id)) if view == crate::extension::STEP_SEQUENCER => {
                 let key = (view.to_owned(), id.map(str::to_owned));
                 Some(crate::gui::clip_panes::step_sequencer_focus(&key))
+            }
+            Some((view, id)) if view == crate::extension::PATTERN_SEQUENCER => {
+                let key = (view.to_owned(), id.map(str::to_owned));
+                Some(crate::gui::pattern_song::pattern_sequencer_focus(&key))
             }
             Some((view, id)) if view == crate::extension::EVENT_LIST => {
                 Some(crate::gui::clip_panes::event_list_keys::focus_id(view, id))
@@ -161,29 +165,24 @@ impl Panes<'_> {
         ui.ctx().request_repaint();
     }
 
+    /// Whether the keys of the panes of `host` act: nothing covers them and their window
+    /// has the OS focus.
+    pub(super) fn takes_shortcuts(&self, ui: &egui::Ui, host: egui::Id) -> bool {
+        let finder = self.editor.pane_collapse.finder.as_ref();
+        !self.preparing
+            && ui.is_enabled()
+            && !self.editor.script_editor.snippets_open()
+            && finder.is_none_or(|finder| finder.host != host)
+            && ui.input(|input| input.focused)
+            && ui.memory(|memory| memory.top_modal_layer().is_none())
+    }
+
     pub(super) fn fold_shortcuts(
         &mut self,
         ui: &egui::Ui,
         host: egui::Id,
         focus: &mut Option<TileId>,
     ) {
-        if self.preparing || !ui.is_enabled() || self.editor.script_editor.snippets_open() {
-            return;
-        }
-        if self
-            .editor
-            .pane_collapse
-            .finder
-            .as_ref()
-            .is_some_and(|finder| finder.host == host)
-        {
-            return;
-        }
-        if !ui.input(|input| input.focused)
-            || ui.memory(|memory| memory.top_modal_layer().is_some())
-        {
-            return;
-        }
         let command = ui.input_mut(|input| {
             [
                 Command::FoldPane,

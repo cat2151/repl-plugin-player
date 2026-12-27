@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 mod geometry;
 mod keys;
 pub(super) mod saved;
+mod tab_cycle;
 
 use geometry::Group;
 
@@ -37,7 +38,6 @@ pub(super) struct Frame {
     clicked: Option<TileId>,
     header_focus: Option<TileId>,
     toggle: Option<TileId>,
-    hovered_fold: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,10 +65,6 @@ impl Frame {
 
     pub(super) fn clicked_tab(&mut self, tab: TileId) {
         self.clicked = Some(tab);
-    }
-
-    pub(super) fn cycle_tabs(&self) -> bool {
-        !self.hovered_fold
     }
 
     fn group(&self, tile: TileId) -> Option<&Group> {
@@ -115,8 +111,11 @@ impl Panes<'_> {
         }
         self.collapse.sync(self.folded_tabs);
         let mut focus = self.focused_group(host);
-        if self.collapse.groups.len() > 1 && shortcuts {
-            self.fold_shortcuts(ui, host, &mut focus);
+        if shortcuts && self.takes_shortcuts(ui, host) {
+            self.tab_shortcuts(ui, tree, &mut focus);
+            if self.collapse.groups.len() > 1 {
+                self.fold_shortcuts(ui, host, &mut focus);
+            }
         }
         let bar = self.tab_bar_height(ui.style());
         let gap = self.gap_width(ui.style());
@@ -184,7 +183,6 @@ impl Panes<'_> {
             return false;
         }
         let mut rect = ui.max_rect();
-        self.collapse.hovered_fold |= ui.rect_contains_pointer(rect);
         let bar = self.tab_bar_height(ui.style());
         match side {
             Side::Top => rect.set_height(rect.height().min(bar)),
@@ -296,5 +294,7 @@ fn chevron(
     ));
 }
 
+#[cfg(test)]
+mod tab_cycle_tests;
 #[cfg(test)]
 mod tests;

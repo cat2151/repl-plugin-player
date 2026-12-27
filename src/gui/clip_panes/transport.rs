@@ -19,8 +19,15 @@ pub(in crate::gui) struct Ending {
 }
 
 impl Editor {
-    /// Carries out a pane's `Play`, `Stop`, `Repeat` or `ClearRepeat`.
-    pub(super) fn transport(&mut self, ctx: &egui::Context, view: &View, request: Request) {
+    /// Carries out a pane's `Play`, `Stop`, `Repeat` or `ClearRepeat`; a failure is shown
+    /// under `stage`.
+    pub(in crate::gui) fn transport(
+        &mut self,
+        ctx: &egui::Context,
+        view: &View,
+        request: Request,
+        stage: &str,
+    ) {
         let args = match request {
             Request::Play { beat, .. } => json!({"action": "play", "seconds": view.seconds(beat)}),
             Request::Stop => json!({"action": "stop"}),
@@ -32,7 +39,7 @@ impl Editor {
         if let Request::Play { .. } | Request::Stop = request {
             self.clip_panes.ending = None;
         }
-        self.eval_playback(args);
+        self.eval_playback_in(args, stage);
         if let Request::Play {
             beat,
             end: Some(end),

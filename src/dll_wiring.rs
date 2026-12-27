@@ -30,6 +30,19 @@ pub unsafe fn connect(host: &Library) -> Result<Library, String> {
         if !connect_sequence(sequence()) {
             return Err("sequence API ABI mismatch".into());
         }
+        let arpeggio = evolve
+            .get::<unsafe extern "C" fn() -> *const repl_extension_api::arpeggio::Api>(
+                b"repl_arpeggio_api\0",
+            )
+            .map_err(|e| e.to_string())?;
+        let connect_arpeggio = host
+            .get::<unsafe extern "C" fn(*const repl_extension_api::arpeggio::Api) -> bool>(
+                b"repl_set_arpeggio_api\0",
+            )
+            .map_err(|e| e.to_string())?;
+        if !connect_arpeggio(arpeggio()) {
+            return Err("arpeggio API ABI mismatch".into());
+        }
         let evolve_api = evolve
             .get::<unsafe extern "C" fn() -> *const repl_extension_api::evolve::Api>(
                 b"repl_evolve_api\0",
@@ -75,6 +88,12 @@ pub unsafe fn connect(host: &Library) -> Result<Library, String> {
                 .map_err(|e| e.to_string())?,
             fresh: *host
                 .get::<clap::FreshPlugin>(b"repl_fresh_plugin\0")
+                .map_err(|e| e.to_string())?,
+            hold: *host
+                .get::<clap::FreshPlugin>(b"repl_hold_plugin\0")
+                .map_err(|e| e.to_string())?,
+            release: *host
+                .get::<unsafe extern "C" fn()>(b"repl_release_plugin\0")
                 .map_err(|e| e.to_string())?,
         }));
         type Into = unsafe extern "C" fn(

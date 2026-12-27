@@ -146,6 +146,7 @@ impl Editor {
         let frame = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             audio_comparison: Some(AudioComparison {
                 sources: &comparisons.sources,
                 selected: &selected,

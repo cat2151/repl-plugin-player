@@ -37,11 +37,14 @@ fn track(label: &str, notes: &[(usize, usize)], drums: &[(usize, usize)]) -> Tra
     Track {
         id: String::new(),
         label: label.into(),
+        plugins: String::new(),
+        place: Some(0),
         admitted_to_mix: true,
         clips: vec![Clip {
             start: 0.0,
             end: 1.0,
             muted: false,
+            name: String::new(),
             notes: self::notes(notes, 0).chain(self::notes(drums, 9)).collect(),
             audio: None,
         }],
@@ -51,12 +54,16 @@ fn track(label: &str, notes: &[(usize, usize)], drums: &[(usize, usize)]) -> Tra
 fn playing(tracks: &[Track]) -> Tracks<'_> {
     Tracks {
         tracks,
+        signatures: &[],
+        end: PLAYHEAD,
         playhead: PLAYHEAD,
         playing: true,
         repeat: None,
         tempo: 120.0,
         read_at: std::time::Instant::now(),
         read_playhead: PLAYHEAD,
+        // Clicks on the pane are not looked at.
+        clicks: Box::leak(Box::default()),
     }
 }
 
@@ -78,6 +85,7 @@ fn track_rows_use_the_project_scale_and_show_notes_and_keys_on_hover() {
     let data = Frame {
         step_sequencer: None,
         pattern_song: None,
+        pattern_sequencer: None,
         active_notes: &[],
         range: None,
         language: "ja",
@@ -175,6 +183,7 @@ fn project_row_shows_tied_leaders_only_on_hover() {
     let data = Frame {
         step_sequencer: None,
         pattern_song: None,
+        pattern_sequencer: None,
         active_notes: &[],
         range: None,
         language: "en",
@@ -260,6 +269,7 @@ fn all_diatonic_chords_match_their_scale_steps_and_degree_labels() {
                 let data = Frame {
                     step_sequencer: None,
                     pattern_song: None,
+                    pattern_sequencer: None,
                     active_notes: &[],
                     range: None,
                     language: "en",

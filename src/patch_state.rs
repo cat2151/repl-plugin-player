@@ -15,6 +15,7 @@ mod built;
 pub mod clap;
 mod dexed;
 mod floe;
+pub(crate) mod held;
 mod into;
 mod jc303;
 mod nakst;

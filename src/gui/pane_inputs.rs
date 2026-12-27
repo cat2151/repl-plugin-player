@@ -2,11 +2,10 @@
 use super::{
     Editor,
     clip_panes::{keep_step_view, step_view},
-    dock::{Layout, picker::InputChange},
+    dock::Layout,
 };
 use crate::graph_scopes::Input as ScopeInput;
 use ::step_sequencer::pane_model::view::Kept;
-use eframe::egui;
 use repl_extension_api::audio::Direction;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -237,42 +236,6 @@ impl Editor {
             self.clip_panes.forget_selections();
         }
         self.follow_input_places();
-    }
-
-    pub(super) fn open_layout_preview(&mut self) -> Result<(), String> {
-        self.follow_input_places();
-        if self.uses_auto_layout() {
-            self.layout.inputs = Some(self.input_places(&self.layout));
-        }
-        self.layout_picker
-            .open(&self.layout, self.layout_file.as_ref())?;
-        self.preview_inputs = Some(self.input_selections());
-        Ok(())
-    }
-
-    pub(super) fn cancel_layout_preview(&mut self) {
-        self.layout_picker.cancel(&mut self.layout);
-        if let Some(original) = self.preview_inputs.take() {
-            self.restore_input_selections(original);
-        }
-    }
-
-    pub(super) fn show_layout_preview(&mut self, ctx: &egui::Context) {
-        let Some(file) = &mut self.layout_file else {
-            return;
-        };
-        match self.layout_picker.show(ctx, &mut self.layout, file) {
-            InputChange::Keep => {}
-            InputChange::Preview => self.load_layout_inputs(),
-            InputChange::Restore => {
-                if let Some(original) = self.preview_inputs.clone() {
-                    self.restore_input_selections(original);
-                }
-            }
-        }
-        if !self.layout_picker.active() {
-            self.preview_inputs = None;
-        }
     }
 
     /// Takes the places `path` holds; `None` keeps them in memory only.

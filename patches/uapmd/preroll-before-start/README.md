@@ -2,7 +2,7 @@
 
 ## 原因と適用条件
 
-検証した上流revision: `277aa85468795267d6cf64953af587ea18c7f653`。
+検証した上流revision: `56037f6a55bfe25cd499bc1fc7a689055bd8f7f0`。
 latencyのあるtrackが1つでもあると、再生開始時にengineは描画位置を
 可聴位置よりpreroll分（`alignToQuantum(maxRenderLeadInSamples())`）だけ前、
 つまり負の位置から始める。`TimelineFacadeAudio.cpp` の `processTracksAudio` は

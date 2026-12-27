@@ -38,4 +38,4 @@
 - pattern と Song はアプリを閉じると消える。project 保存（UAPMD の archive）には、Song を書き出した clip だけが入る。
 - Scene はまだ無い。
 - 試聴 clip の作成も UAPMD の履歴に入るので、Undo を重ねると試聴 clip が消えて試聴が終わる。
-- step sequencer は表示小節を丸ごと含む最初の clip を編集するので、試聴する track の先頭の小節に先に置かれた clip があると、試聴 clip でなくそちらが編集される。
+- step sequencer は表示小節を丸ごと含む最初の clip を編集するので、試聴する track の先頭の小節に先に置かれた clip があると、試聴 clip でなくそちらが編集される。pattern 専用の Pattern Sequencer は clip を ID で選ぶ（[0085](0085-pattern-sequencer-edits-pattern-by-clip-id.md)）。

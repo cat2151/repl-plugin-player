@@ -5,14 +5,31 @@ use std::{collections::HashMap, io::Cursor, sync::Arc};
 
 const DRUM_MID: &str = "drum.mid";
 const DRUM_WAV: &str = "drum.wav";
+const DRY_WAV: &str = "drum-dry.wav";
 const SLICE_PREFIX: &str = "slice-";
 const CHOP_MID: &str = "chop.mid";
 const CHOP_SFZ: &str = "chop.sfz";
 const RESULT_WAV: &str = "result.wav";
+/// The names of the effects the render goes through, in order, as a JSON array of strings.
+const EFFECTS_JSON: &str = "effects.json";
 /// What the rows and the buttons ask for, as the script's `repl.buffers.onBrowse` handler gets it.
 pub(super) const KIT: &str = "kit";
+/// The last of the effects.
 pub(super) const EFFECT: &str = "effect";
 pub(super) const PATTERN: &str = "pattern";
+pub(super) const ARRANGE: &str = "arrange";
+pub(super) const DRY: &str = "dry";
+
+/// Asks for another effect in place of number `index`, or for one more at the count of them.
+pub(super) fn effect(index: usize) -> String {
+    format!("effect:{index}")
+}
+
+/// Asks to take the effect number `index` out.
+pub(super) fn effect_off(index: usize) -> String {
+    format!("effect-off:{index}")
+}
+
 /// Columns of a waveform's peaks.
 const BINS: usize = 600;
 
@@ -45,14 +62,17 @@ pub(super) enum Kind {
 pub(super) enum Slot {
     Drum,
     Render,
+    /// The drum phrase without the effects, made only when asked for.
+    Dry,
     Slices,
     Chop,
     Result,
 }
 
-pub(super) const SLOTS: [Slot; 5] = [
+pub(super) const SLOTS: [Slot; 6] = [
     Slot::Drum,
     Slot::Render,
+    Slot::Dry,
     Slot::Slices,
     Slot::Chop,
     Slot::Result,
@@ -64,6 +84,7 @@ impl Slot {
         match self {
             Slot::Drum => Some(DRUM_MID),
             Slot::Render => Some(DRUM_WAV),
+            Slot::Dry => Some(DRY_WAV),
             Slot::Slices => None,
             Slot::Chop => Some(CHOP_MID),
             Slot::Result => Some(RESULT_WAV),
@@ -87,6 +108,8 @@ pub(super) struct Row {
 pub(super) struct Model {
     pub generation: u64,
     pub rows: Vec<Row>,
+    /// The effects by name, in the order the render goes through them.
+    pub effects: Vec<String>,
     /// The longest row: every row is drawn on this one time scale.
     pub seconds: f64,
 }
@@ -263,6 +286,7 @@ pub(super) fn read(generation: u64, buffers: &[(String, Arc<Vec<u8>>)]) -> Model
             slice_at(note.start)
         }),
         wave(Slot::Render, drum, Some(EFFECT), boundaries),
+        wave(Slot::Dry, find(DRY_WAV).and_then(audio), None, vec![]),
     ];
     if !slices.is_empty() {
         rows.push(Some(Row {
@@ -281,9 +305,11 @@ pub(super) fn read(generation: u64, buffers: &[(String, Arc<Vec<u8>>)]) -> Model
     rows.push(wave(Slot::Result, result, None, vec![]));
     let rows: Vec<Row> = rows.into_iter().flatten().collect();
     let seconds = rows.iter().map(|row| row.seconds).fold(0.0, f64::max);
+    let effects = find(EFFECTS_JSON).and_then(|names| serde_json::from_slice(names).ok());
     Model {
         generation,
         rows,
+        effects: effects.unwrap_or_default(),
         seconds,
     }
 }

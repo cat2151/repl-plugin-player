@@ -15,7 +15,7 @@
 //! pattern dropped on the trash is deleted with its clip. Last, the built-in `try-pattern-song`
 //! runs twice without an error, opens its panes, and the Song draws the playhead where its
 //! auditioned pattern is placed; then `+` on track 1 is heard from track 1's instrument and
-//! shown in the snippet's step sequencer, and a C4 held by the pattern on track 0 stops at
+//! shown in the snippet's Pattern Sequencer, and a C4 held by the pattern on track 0 stops at
 //! another `+` on track 1.
 //! The test-owned cells are `tests/e2e/song.js`.
 use super::pattern_list_regression::{plus, wait_pattern};
@@ -274,7 +274,7 @@ fn pick_snippet(harness: &mut Harness, script: &Script) -> Result<(), String> {
     let panes = [
         (crate::extension::PATTERN_LIST, "patterns"),
         (crate::extension::SONG, "song"),
-        (crate::extension::STEP_SEQUENCER, "steps"),
+        (crate::extension::PATTERN_SEQUENCER, "sequencer"),
     ];
     for (name, id) in panes {
         let pane = Pane::ExtensionInstance {
@@ -285,9 +285,13 @@ fn pick_snippet(harness: &mut Harness, script: &Script) -> Result<(), String> {
             return Err(format!("{SNIPPET} did not open {name} {id:?}"));
         }
     }
-    let error = control(harness)?.eval("repl.stepSequencer.state('steps').error", SNIPPET)?;
-    if error != "null" && error != "undefined" {
-        return Err(format!("{SNIPPET} left the step sequencer with {error}"));
+    let state = &harness.editor.pattern_song.state;
+    let first = state.collection.patterns.first().map(|p| p.id);
+    if first.is_none() || harness.editor.pattern_song.sequencers.shown != first {
+        return Err(format!(
+            "{SNIPPET} shows {:?} in the Pattern Sequencer, not {first:?}",
+            harness.editor.pattern_song.sequencers.shown
+        ));
     }
     follows_audition(harness)?;
     new_on_track_1(harness, script)?;
@@ -320,11 +324,14 @@ fn new_on_track_1(harness: &mut Harness, script: &Script) -> Result<(), String> 
     loop {
         listen(harness, 100)?;
         let heard = cell(harness, script, "track 1 after +")?;
-        if heard["steps"] == true && heard["ons"].as_f64() >= Some(1.0) {
+        let made = harness.editor.pattern_song.state.collection.patterns.last();
+        let shown =
+            made.is_some_and(|p| harness.editor.pattern_song.sequencers.shown == Some(p.id));
+        if shown && heard["ons"].as_f64() >= Some(1.0) {
             return Ok(());
         }
         if Instant::now() >= deadline {
-            return Err(format!("After + on track 1: {heard}"));
+            return Err(format!("After + on track 1: {heard}, shown {shown}"));
         }
     }
 }

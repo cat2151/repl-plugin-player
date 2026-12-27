@@ -18,6 +18,8 @@ pub(crate) mod dock;
 mod extension_enables;
 mod global_keys;
 mod help;
+mod install;
+mod layout_preview;
 #[cfg(test)]
 mod lifecycle_tests;
 mod logs;
@@ -37,6 +39,7 @@ pub(crate) mod signal_graph;
 mod snippet_execution;
 mod startup;
 mod timeline_read;
+pub(crate) mod track_overview;
 #[cfg(test)]
 mod track_scales;
 mod tracks;
@@ -45,7 +48,7 @@ pub(crate) mod voicevox_pane;
 /// The main window's title.
 const TITLE: &str = "REPL Plugin Player";
 
-pub fn run() -> Result<(), String> {
+pub fn run(silent_output: bool) -> Result<(), String> {
     let Some(mut instance) = crate::single_instance::start()? else {
         return Ok(());
     };
@@ -87,6 +90,7 @@ pub fn run() -> Result<(), String> {
             crate::i18n::fonts(&cc.egui_ctx);
             let mut editor = Editor::new(config_errors, settings, layout_file, layout);
             editor.main_window = main_window;
+            editor.startup.silent_output = silent_output;
             editor.open_pane_inputs(crate::status::path().ok());
             editor.dialogs = dialog::Dialogs::starting_with(warning);
             Ok(Box::new(editor))
@@ -122,7 +126,7 @@ struct Editor {
     timeline_error: String,
     startup: startup::Startup,
     retention: crate::idle_start::IdleStart,
-    installer: crate::install::Installer,
+    installer: install::Installer,
     script_ui: crate::script_ui::Renderer,
     snippet_execution: snippet_execution::Pending,
     /// The first cell of the startup code, run once the host is ready; only with the easy style.
@@ -181,7 +185,7 @@ impl Editor {
             timeline_error: String::new(),
             startup: startup::Startup::default(),
             retention: Default::default(),
-            installer: crate::install::Installer::default(),
+            installer: install::Installer::new(crate::i18n::language() == "ja"),
             script_ui: crate::script_ui::Renderer::default(),
             snippet_execution: snippet_execution::Pending::default(),
             startup_run,
@@ -210,7 +214,7 @@ impl Editor {
         let result = Log::new().and_then(|log| {
             self.log_path = log.path.clone();
             self.frames = Some(crate::frame_monitor::start(&log.path));
-            let mut control = Control::open(log, INIT, false)?;
+            let mut control = Control::open(log, INIT, self.startup.silent_output)?;
             control.enable_gui();
             control.dock_plugin_uis()?;
             Ok(control)
@@ -330,13 +334,8 @@ impl eframe::App for Editor {
             self.run_key_scripts(&ctx);
             self.run_queued(&ctx);
         }
-        if !closing
-            && !crate::script_ui::choices::active()
-            && crate::script_ui::take_layout_history_request()
-            && !self.layout_picker.active()
-            && let Err(error) = self.open_layout_preview()
-        {
-            self.error(crate::i18n::t("layout_history_title"), error);
+        if !closing && !crate::script_ui::choices::active() {
+            self.open_requested_layout_list();
         }
         self.player_download.update();
         // Present the overlay before synchronous native initialization begins.
@@ -403,7 +402,7 @@ impl eframe::App for Editor {
             self.update_signal_graph();
         }
         recording_monitor::show(&ctx);
-        self.startup.show_overlay(&ctx);
+        self.show_preparation(&ctx);
         self.snippet_execution.show_overlay(&ctx);
         if self.layout_picker.active() {
             self.show_layout_preview(&ctx);

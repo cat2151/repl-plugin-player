@@ -107,18 +107,18 @@ uapmd.timeline.getClips(e2e.trackId(0)).map(clip => clip.clipId)
 
 // %% track 1 after +
 {
-    // Whether the snippet's step sequencer shows track 1, and the Note Ons of C4 at the
-    // instrument of track 1.
+    // The Note Ons of C4 at the instrument of track 1.
     const instrument = include('builtin/lib/plugins.js').instrumentOn(1);
-    ({steps: repl.stepSequencer.state('steps').trackId === e2e.trackId(1), instrument,
+    ({instrument,
         ons: e2e.trace().events.filter(e => e.on && e.note === 60 && e.instance === instrument).length});
 }
 
 // %% hold C4 on track 0
 {
-    // The snippet's pattern, auditioned, holds C4 through the measure in its step sequencer.
+    // The snippet's pattern, auditioned, holds C4 through the measure.
     repl.scope.setTarget(e2e.instrument());
-    repl.stepSequencer.do('steps', {resize: {pitch: 60, step: 0, toStep: 15}});
+    repl.stepSequencer.select('song-e2e', {trackId: e2e.trackId(0), measure: 1});
+    repl.stepSequencer.do('song-e2e', {resize: {pitch: 60, step: 0, toStep: 15}});
     e2e.heldNotes([60]);
 }
 

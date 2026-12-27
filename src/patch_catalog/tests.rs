@@ -8,6 +8,7 @@ fn sample_groups() -> Groups {
     let patch = |display: &str| CatalogPatch {
         display: display.into(),
         category: None,
+        mono: false,
         drum_kit: false,
         notes: vec![],
     };
@@ -36,6 +37,91 @@ fn pad_kind_uses_exclusive_roles_and_keeps_plugin_identity() {
             {"format":"CLAP","pluginId":"beta","plugin":"Beta","patch":"Pads/Soft"}
         ])
     );
+}
+
+/// (`plugin_id`, `patch`) of the entries with `role`.
+fn with_role(entries: &[Entry], role: PatchRole) -> Vec<(&str, &str)> {
+    let entries = entries.iter().filter(|e| e.role == Some(role));
+    entries.map(|e| (e.id.as_str(), e.patch.as_str())).collect()
+}
+
+#[test]
+fn chord_patches_known_to_be_mono_are_lead_unless_a_user_pattern_puts_them_elsewhere() {
+    let patch = |display: &str, category: Option<&str>, mono| CatalogPatch {
+        display: display.into(),
+        category: category.map(str::to_owned),
+        mono,
+        drum_kit: false,
+        notes: vec![],
+    };
+    let groups = || -> Groups {
+        [
+            (
+                ("alpha".into(), "Alpha".into()),
+                vec![
+                    patch("Wide", Some("Brass"), false),
+                    patch("Solo", Some("Brass"), true),
+                    patch("Zebra", None, true),
+                ],
+            ),
+            (
+                ("beta".into(), "Beta".into()),
+                vec![
+                    patch("Solo", Some("Brass"), false),
+                    patch("Sub", Some("Bass"), true),
+                ],
+            ),
+        ]
+        .into()
+    };
+    let plain = classify(groups(), &[]);
+    assert_eq!(with_role(&plain, PatchRole::Lead), [("alpha", "Solo")]);
+    assert_eq!(
+        with_role(&plain, PatchRole::Chord),
+        [("alpha", "Wide"), ("beta", "Solo")]
+    );
+    assert_eq!(with_role(&plain, PatchRole::Bass), [("beta", "Sub")]);
+    assert_eq!(
+        filter(&plain, PatchRole::Lead, MONOPHONIC),
+        json!([{"format":"CLAP","pluginId":"alpha","plugin":"Alpha","patch":"Solo"}])
+    );
+
+    let chord = classify(groups(), &[("chord".into(), "zebra".into())]);
+    assert_eq!(
+        with_role(&chord, PatchRole::Lead),
+        [("alpha", "Solo"), ("alpha", "Zebra")]
+    );
+    let bass = classify(groups(), &[("bass".into(), "brass".into())]);
+    assert!(with_role(&bass, PatchRole::Lead).is_empty());
+    assert!(with_role(&bass, PatchRole::Bass).contains(&("alpha", "Solo")));
+}
+
+#[test]
+#[ignore = "requires the installed cmrt catalog and its Surge XT voicing table"]
+fn installed_chord_role_has_no_patch_known_to_be_mono() {
+    let (catalog, _) = patch_catalog_cache::load().unwrap().into_parts();
+    let known: std::collections::BTreeSet<_> = catalog
+        .known_mono()
+        .keys()
+        .map(|&index| catalog.audio_patches()[index].reference.display.as_str())
+        .collect();
+    let started = std::time::Instant::now();
+    let entries = Sources::current().unwrap().read().unwrap();
+    println!("read and classified in {:?}", started.elapsed());
+    let mono_chords: Vec<_> = with_role(&entries, PatchRole::Chord)
+        .into_iter()
+        .filter(|(_, patch)| known.contains(patch))
+        .collect();
+    assert!(mono_chords.is_empty(), "{mono_chords:?}");
+    let moved = filter(&entries, PatchRole::Lead, MONOPHONIC).to_string();
+    println!(
+        "{} moved",
+        entries
+            .iter()
+            .filter(|e| e.kind == Some(MONOPHONIC))
+            .count()
+    );
+    assert!(moved.contains("Bright Mono Brass") && moved.contains("Solo Violin"));
 }
 
 #[test]

@@ -1,0 +1,71 @@
+# The layout presets, in the order the list shows them. An exe inside this repository
+# reads this file once, so a change needs only a restart, not a build.
+#
+# Each [[preset]] is a name and a layout in the form of layout-auto.toml
+# (%LOCALAPPDATA%\repl-plugin-player\): copy the text of that file here, with
+# [root] as [preset.root], [[window]] as [[preset.window]] and so on. Without
+# [preset.main] the main window stays where it is.
+#
+# An instance is the name the snippets open the pane with, so that a snippet chosen
+# later uses the pane already there instead of adding one beside it.
+
+[[preset]]
+name = "エディタだけ"
+[preset.root]
+view = "editor"
+
+[[preset]]
+name = "エディタと Console"
+[preset.root]
+column = [{ height = 3, view = "editor" }, { height = 1, view = "console" }]
+
+[[preset]]
+name = "エディタと鍵盤"
+[preset.root]
+column = [{ height = 3, view = "editor" }, { height = 1, view = "builtin/keyboard" }]
+
+[[preset]]
+name = "Step Sequencer だけ"
+[preset.root]
+view = "builtin/step-sequencer"
+instance = "steps"
+
+[[preset]]
+name = "エディタと Step Sequencer"
+[preset.root]
+row = [
+    { width = 1, view = "editor" },
+    { width = 1, view = "builtin/step-sequencer", instance = "steps" },
+]
+
+[[preset]]
+name = "エディタと Event List"
+[preset.root]
+row = [
+    { width = 1, view = "editor" },
+    { width = 1, view = "builtin/event-list", instance = "events" },
+]
+
+[[preset]]
+name = "曲を組む"
+[preset.root]
+row = [
+    { width = 1, view = "editor" },
+    { width = 1, column = [
+        { height = 1, view = "builtin/song", instance = "song" },
+        { height = 1, view = "builtin/pattern-list", instance = "patterns" },
+        { height = 1, view = "builtin/step-sequencer", instance = "steps" },
+    ] },
+]
+
+[[preset]]
+name = "音の流れと波形"
+[preset.root]
+row = [
+    { width = 1, view = "editor" },
+    { width = 1, column = [
+        { height = 1, view = "builtin/signal-graph", instance = "signal-graph" },
+        { height = 1, view = "scope" },
+        { height = 1, view = "builtin/spectrum" },
+    ] },
+]

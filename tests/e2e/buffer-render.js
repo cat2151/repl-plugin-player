@@ -82,6 +82,30 @@ globalThis.bufferRender = (() => {
     return {db, ...result};
 })();
 
+// %% a kit read whole is held by one instance off the tracks and the history
+(() => {
+    const {assert, snapshot, render, unchanged, kit, patch} = bufferRender;
+    const before = snapshot();
+    const holds = [];
+    const {hold} = repl.heldInstance;
+    repl.heldInstance.hold = options => { const read = hold(options); holds.push(read); return read; };
+    const held = [];
+    try {
+        for (let i = 0; i < 2; ++i) {
+            render({midi:'e2e-drum.mid', output:'e2e-whole.wav', endSample:uapmd.sequencer.getSampleRate(),
+                waitAudible:true, setup(track) { patch.use({...kit, track, wholeFor:'e2e'}); }});
+            const {instances, ...others} = snapshot();
+            unchanged({...others, tracks:before.tracks, clips:before.clips, history:before.history}, 'The kit held');
+            held.push(instances.filter(id => !before.instances.includes(id)));
+        }
+    } finally { repl.heldInstance.hold = hold; }
+    assert(e2e.same(holds, [true, false]), 'Holds that read the samples: ' + holds);
+    assert(held[0].length === 1 && e2e.same(held[0], held[1]), 'Held: ' + JSON.stringify(held));
+    repl.heldInstance.release();
+    unchanged(before, 'The kit let go');
+    return {holds, held};
+})();
+
 // %% a slice played by sforzando renders and leaves no trace
 (() => {
     const {assert, snapshot, rmsDb, render, unchanged, patch} = bufferRender;

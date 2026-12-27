@@ -74,6 +74,7 @@ public:
     uint32_t latencyInSamples() const override { return kLatency; }
     double tailLengthInSeconds() const override { return 0; }
     bool requiresReplacingProcess() const override { return false; }
+    bool requiresRealTimeProcessing() const override { return false; }
     std::vector<ParameterMetadata> parameterMetadataList() override { return {}; }
     std::vector<ParameterMetadata> perNoteControllerMetadataList(remidy::PerNoteControllerContextTypes, uint32_t) override {
         return {};
@@ -133,6 +134,9 @@ public:
         callback(id, {});
     }
     void deletePluginInstance(int32_t id) override { instances_.erase(id); }
+    void recreatePluginInstance(int32_t, uint32_t, uint32_t, std::optional<uint32_t>, std::optional<uint32_t>, bool,
+                                const std::string&, const std::string&,
+                                std::function<void(std::string)> callback) override { callback({}); }
     AudioPluginInstanceAPI* getInstance(int32_t id) override {
         const auto it = instances_.find(id);
         return it == instances_.end() ? nullptr : it->second.get();

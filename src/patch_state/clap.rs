@@ -14,7 +14,8 @@ pub type ClapSysEx = unsafe extern "C" fn(*const c_void, *const u8, usize);
 pub type FreshUse = unsafe extern "C" fn(user: *mut c_void, plugin: *const c_void);
 /// `repl_fresh_plugin(format, pluginId, use, user, error, capacity)`: calls
 /// `use` with a new instance of the plugin that no track holds, then destroys
-/// the instance; false fails with a NUL-terminated `error`.
+/// the instance; false fails with a NUL-terminated `error`. `repl_hold_plugin` keeps the
+/// instance instead, in place of the one it kept before.
 pub type FreshPlugin = unsafe extern "C" fn(
     *const c_char,
     *const c_char,
@@ -29,6 +30,9 @@ pub struct HostCalls {
     pub plugin: ClapPlugin,
     pub sysex: ClapSysEx,
     pub fresh: FreshPlugin,
+    pub hold: FreshPlugin,
+    /// `repl_release_plugin`: destroys the instance that `hold` keeps, if any.
+    pub release: unsafe extern "C" fn(),
 }
 
 thread_local! {
@@ -38,6 +42,7 @@ thread_local! {
 
 pub fn connect(host: Option<HostCalls>) {
     HOST.set(host);
+    super::held::forget();
 }
 
 /// Reads the descriptor of the live instance on the control thread.
@@ -71,13 +76,50 @@ pub(crate) fn is_effect(instance: i32) -> Option<bool> {
 /// The state a new instance of the plugin saves, from an instance made and
 /// destroyed for this call. Runs on the control (CLAP main) thread.
 pub(super) fn fresh_state(format: &str, plugin_id: &str) -> Result<Vec<u8>, String> {
-    type Saved = Option<Result<Vec<u8>, String>>;
-    unsafe extern "C" fn save(user: *mut c_void, plugin: *const c_void) {
-        // SAFETY: `user` is `saved` below, alive for the whole call.
-        let saved = unsafe { &mut *user.cast::<Saved>() };
-        *saved = Some(match plugin.is_null() {
+    let mut saved = Vec::new();
+    new_instance(|host| host.fresh, format, plugin_id, &mut |plugin| {
+        saved = plugin.save()?;
+        Ok(())
+    })?;
+    Ok(saved)
+}
+
+/// Keeps a new instance of the plugin that loaded `state`, in place of the one kept before,
+/// until [`release`]. Without one kept when it fails. Runs on the control thread.
+pub(super) fn hold(format: &str, plugin_id: &str, state: &[u8]) -> Result<(), String> {
+    let held = new_instance(|host| host.hold, format, plugin_id, &mut |plugin| {
+        plugin.load(state)
+    });
+    if held.is_err() {
+        release();
+    }
+    held
+}
+
+pub(super) fn release() {
+    if let Some(host) = HOST.get() {
+        // SAFETY: called on the control thread, where plugins are destroyed.
+        unsafe { (host.release)() };
+    }
+}
+
+/// Makes an instance with the entry point `make` chooses, and gives it to `act`.
+fn new_instance(
+    make: impl FnOnce(&HostCalls) -> FreshPlugin,
+    format: &str,
+    plugin_id: &str,
+    act: &mut dyn FnMut(Plugin) -> Result<(), String>,
+) -> Result<(), String> {
+    struct Given<'a> {
+        act: &'a mut dyn FnMut(Plugin) -> Result<(), String>,
+        done: Option<Result<(), String>>,
+    }
+    unsafe extern "C" fn give(user: *mut c_void, plugin: *const c_void) {
+        // SAFETY: `user` is `given` below, alive for the whole call.
+        let given = unsafe { &mut *user.cast::<Given>() };
+        given.done = Some(match plugin.is_null() {
             true => Err("The new instance is not a CLAP plugin".into()),
-            false => Plugin(plugin).save(),
+            false => (given.act)(Plugin(plugin)),
         });
     }
     let host = HOST
@@ -85,15 +127,15 @@ pub(super) fn fresh_state(format: &str, plugin_id: &str) -> Result<Vec<u8>, Stri
         .ok_or("uapmd_host.dll is not loaded on this thread")?;
     let text = |s: &str| CString::new(s).map_err(|e| e.to_string());
     let (format, plugin_id) = (text(format)?, text(plugin_id)?);
-    let mut saved: Saved = None;
+    let mut given = Given { act, done: None };
     let mut error = [0 as c_char; 256];
     // SAFETY: every pointer outlives the call, made on the control thread.
     let made = unsafe {
-        (host.fresh)(
+        make(&host)(
             format.as_ptr(),
             plugin_id.as_ptr(),
-            save,
-            (&mut saved as *mut Saved).cast(),
+            give,
+            (&mut given as *mut Given).cast(),
             error.as_mut_ptr(),
             error.len(),
         )
@@ -104,7 +146,7 @@ pub(super) fn fresh_state(format: &str, plugin_id: &str) -> Result<Vec<u8>, Stri
             .to_string_lossy()
             .into_owned());
     }
-    saved.unwrap_or_else(|| Err("The new instance was not given".into()))
+    (given.done).unwrap_or_else(|| Err("The new instance was not given".into()))
 }
 
 /// A live CLAP plugin, used on the control (CLAP main) thread within the call
@@ -208,6 +250,49 @@ impl Plugin {
                 return Err("The plugin failed to save its state".into());
             }
             Ok(saved)
+        }
+    }
+
+    /// Loads `state` through the plugin's `clap.state` extension.
+    fn load(self, state: &[u8]) -> Result<(), String> {
+        use clap_sys::{
+            ext::state::{CLAP_EXT_STATE, clap_plugin_state},
+            plugin::clap_plugin,
+            stream::clap_istream,
+        };
+        unsafe extern "C" fn read(
+            stream: *const clap_istream,
+            buffer: *mut c_void,
+            size: u64,
+        ) -> i64 {
+            // SAFETY: `ctx` is the slice below, alive for the whole load; `buffer` takes `size` bytes.
+            unsafe {
+                let rest = &mut *(*stream).ctx.cast::<&[u8]>();
+                let (now, later) = rest.split_at(rest.len().min(size as usize));
+                std::ptr::copy_nonoverlapping(now.as_ptr(), buffer.cast::<u8>(), now.len());
+                *rest = later;
+                now.len() as i64
+            }
+        }
+        let plugin = self.0.cast::<clap_plugin>();
+        let missing = || "The plugin has no clap.state extension".to_string();
+        let mut rest = state;
+        let stream = clap_istream {
+            ctx: (&mut rest as *mut &[u8]).cast(),
+            read: Some(read),
+        };
+        // SAFETY: `Plugin` is a live instance, used on the control (CLAP main) thread.
+        unsafe {
+            let get_extension = (*plugin).get_extension.ok_or_else(missing)?;
+            let load = get_extension(plugin, CLAP_EXT_STATE.as_ptr())
+                .cast::<clap_plugin_state>()
+                .as_ref()
+                .and_then(|state| state.load)
+                .ok_or_else(missing)?;
+            match load(plugin, &stream) {
+                true => Ok(()),
+                false => Err("The plugin failed to load its state".into()),
+            }
         }
     }
 }

@@ -93,6 +93,7 @@ fn draw(name: &str, at: Option<f32>, auditioning: Option<u64>) -> Vec<Shape> {
                 clips: None,
                 tracks: None,
                 signal_graph: None,
+                pattern_sequencer: None,
                 voicevox: None,
                 buffers: None,
             };

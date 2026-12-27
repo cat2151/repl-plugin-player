@@ -121,12 +121,23 @@
 
     const loops = ['arpeggio', 'song'];
 
+    // A song's master tempo clips, when the project has any, set the timeline's tempo;
+    // `setTempo` would last only until UAPMD applies them again.
+    const hasSongTempo = () => uapmd.timeline.getClips(uapmd.timeline.getMasterTrackId()).length > 0;
+
+    function startTransport(track) {
+        const instrument = include('builtin/lib/plugins.js').instrumentOn(track);
+        if (instrument >= 0) uapmd.sequencer.setPluginBypassed(instrument, false);
+        uapmd.audio.setEngineEnabled(true);
+        if (!uapmd.timeline.getState().isPlaying) uapmd.sequencer.startPlayback();
+    }
+
     // Loops the notes of `settings` (the `notes` settings, `bpm` and `loop`) as one MIDI clip
     // at 0 on track number `track`, which UAPMD's sequencer plays. `loop` 'arpeggio' loops
     // one cycle; 'song' loops to the end of the other clips, the cycle repeated to fill it,
     // or one cycle when there are none. `update` replaces the notes while playing. The clip
     // plays at `bpm`, or at the song's tempo when the project's song has master tempo clips.
-    function play(track, settings) {
+    function playTimeline(track, settings) {
         const trackId = include('builtin/lib/tracks.js').idOf(track);
         const sampleRate = uapmd.sequencer.getSampleRate();
         let clipId, clipTempo;
@@ -134,9 +145,7 @@
         function update(next, cycle = notes(next)) {
             check(Number.isFinite(next.bpm) && next.bpm > 0, 'bpm must be positive');
             check(loops.includes(next.loop), 'unknown loop: ' + next.loop);
-            // A song's master tempo clips, when the project has any, set the timeline's tempo;
-            // `setTempo` would last only until UAPMD applies them again.
-            const songTempo = uapmd.timeline.getClips(uapmd.timeline.getMasterTrackId()).length > 0;
+            const songTempo = hasSongTempo();
             if (!songTempo) uapmd.timeline.setTempo(next.bpm);
             const tempo = songTempo ? uapmd.timeline.getState().tempo : next.bpm;
             const song = next.loop === 'song'
@@ -168,11 +177,48 @@
         }
 
         update(settings);
-        const instrument = include('builtin/lib/plugins.js').instrumentOn(track);
-        if (instrument >= 0) uapmd.sequencer.setPluginBypassed(instrument, false);
-        uapmd.audio.setEngineEnabled(true);
-        if (!uapmd.timeline.getState().isPlaying) uapmd.sequencer.startPlayback();
+        startTransport(track);
         return {update, stop, clipId:() => clipId};
+    }
+
+    // Plays the notes of `settings` (the `notes` settings and `bpm`) on track number `track` on
+    // the audio clock, without a clip. With master tempo clips in the project they keep the
+    // song's tempo and beat, and the transport loops to the song's end. `update` changes them from the next line of the new note
+    // value on, with no silence before it. `stopped` tells whether another performance ended
+    // this one, whose transport `stop` then leaves alone.
+    function playRealtime(track, settings) {
+        const trackId = include('builtin/lib/tracks.js').idOf(track);
+        let view;
+
+        function update(next, cycle = notes(next)) {
+            check(Number.isFinite(next.bpm) && next.bpm > 0, 'bpm must be positive');
+            const index = uapmd.sequencer.getTrackInfos().findIndex(info => info.trackId === trackId);
+            check(index >= 0, 'the track was removed');
+            const song = hasSongTempo();
+            if (!song) uapmd.timeline.setTempo(next.bpm);
+            const songEnd = song && Math.ceil(include('builtin/lib/song.js').end()) || undefined;
+            repl.arpeggio.set({track:index, notes:cycle.notes, loopTicks:cycle.loopTicks, bpm:next.bpm, songEnd});
+            view = repl.arpeggio.view;
+        }
+        const stopped = () => repl.arpeggio.view !== view;
+        function stop() {
+            if (stopped()) return;
+            repl.arpeggio.clear();
+            uapmd.sequencer.stopPlayback();
+        }
+
+        const cycle = notes(settings);
+        repl.sequence.clear();
+        update(settings, cycle);
+        startTransport(track);
+        return {update, stop, stopped};
+    }
+
+    // How the notes sound: 'timeline' as a clip, 'realtime' without a gap at a change.
+    const players = {timeline:playTimeline, realtime:playRealtime};
+    function play(track, settings, player = 'timeline') {
+        check(Object.hasOwn(players, player), 'unknown player: ' + player);
+        return players[player](track, settings);
     }
 
     const bases = [...Object.keys(scales), 'progression'];
@@ -206,12 +252,13 @@
         ];
     }
 
-    // Plays `settings` (as `play` takes them) on track number `track` and opens a dockable
-    // pane whose choices change them while playing. Closing the pane or the app stops it;
-    // opening again replaces the running one.
-    function open(track, settings) {
+    // Plays `settings` (as `play` takes them, with `player`) on track number `track` and opens
+    // a dockable pane whose choices change them while playing. Closing the pane or the app stops
+    // it; opening again replaces the running one, whichever `player` it has. The realtime pane
+    // has no `loop` choice, as it puts no clip on the timeline.
+    function open(track, settings, player = 'timeline') {
         globalThis.arpeggiator?.close();
-        const list = controls();
+        const list = controls().filter(({id}) => player === 'timeline' || id !== 'loop');
         const widgets = list.map(({id, label, values, options, segmented}) => {
             const value = values.indexOf(settings[id]);
             check(value >= 0, `${id} is not one of the pane's choices: ${settings[id]}`);
@@ -220,21 +267,22 @@
         let current = {...settings, progression:settings.progression ?? ''};
         widgets.splice(2, 0, {id:'progression', type:'text',
             label:repl.text('arp_progression_input'), value:current.progression});
-        const player = play(track, current);
+        const playing = play(track, current, player);
         let lastValues;
         const controller = {
-            id:pane, track, clipId:player.clipId, settings:() => current,
+            id:pane, track, clipId:playing.clipId, settings:() => current,
             close() {
                 repl.tasks.cancel(pane);
                 repl.app.onExit(pane, null);
                 if (globalThis.arpeggiator === controller) delete globalThis.arpeggiator;
-                try { player.stop(); }
+                try { playing.stop(); }
                 finally { repl.ui.close(pane); }
             }
         };
         globalThis.arpeggiator = controller;
         try {
-            repl.ui.show({id:pane, title:repl.text('arp_title'), widgets});
+            const title = repl.text(player === 'realtime' ? 'arp_title_realtime' : 'arp_title');
+            repl.ui.show({id:pane, title, widgets});
             repl.app.onExit(pane, controller.close);
         } catch (error) {
             controller.close();
@@ -243,7 +291,7 @@
         repl.tasks.every(pane, 16, () => {
             try {
                 const {open, values} = repl.ui.poll(pane);
-                if (!open) return controller.close();
+                if (!open || playing.stopped?.()) return controller.close();
                 const textChanged = values.progression !== (lastValues?.progression ?? current.progression);
                 const choicesChanged = list.some(({id}) => values[id] !== lastValues?.[id]);
                 if (!textChanged && !choicesChanged) return;
@@ -272,7 +320,7 @@
                             return;
                         }
                     }
-                    player.update(next, cycle);
+                    playing.update(next, cycle);
                 }
                 current = next;
             } catch (error) {

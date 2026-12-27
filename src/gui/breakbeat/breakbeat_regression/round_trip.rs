@@ -48,8 +48,7 @@ fn smf(mml: &str) -> Result<(Vec<Note>, Vec<Tempo>), String> {
     Ok((notes, tempos))
 }
 
-/// Adds a clip for each phrase and leaves the tempos of the last one on the timeline, so it
-/// comes after the checks that play.
+/// Every phrase goes there and back.
 pub(super) fn check(harness: &mut Harness, script: &Script) -> Result<(), String> {
     let phrases = cell(harness, script, "round trip")?;
     let phrases = phrases.as_array().filter(|phrases| !phrases.is_empty());

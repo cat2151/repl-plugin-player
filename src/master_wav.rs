@@ -1,6 +1,6 @@
 //! `repl.test.recordWav`: the final master mix, as the scope's master tap passes it, written
 //! to a 32-bit float stereo WAV file. The tap reaches here only while the scope's target is
-//! the master (-2), which `repl.test.recordWav` sets.
+//! the master (-2), which `repl.test.recordWav` sets. `repl.test.wavLevels` reads such a file.
 use crate::scope_capture::{Queue, Sample};
 use std::{
     fs::File,
@@ -109,4 +109,35 @@ pub fn stop() -> Result<(String, u64), String> {
     writer.stop.store(true, Ordering::Release);
     let frames = (writer.thread.join()).map_err(|_| "The WAV writer panicked".to_owned())??;
     Ok((writer.path.display().to_string(), frames))
+}
+
+/// The RMS over both channels of each `frames` frames of a file `start` wrote.
+pub fn levels(path: &str, frames: usize) -> Result<Vec<f64>, String> {
+    let path = crate::resources::user_directory()?.join(path);
+    let failed = |e: hound::Error| format!("{}: {e}", path.display());
+    let samples: Vec<f32> = hound::WavReader::open(&path)
+        .map_err(failed)?
+        .into_samples::<f32>()
+        .collect::<Result<_, _>>()
+        .map_err(failed)?;
+    Ok(rms(&samples, frames))
+}
+
+fn rms(stereo: &[f32], frames: usize) -> Vec<f64> {
+    let energy = |window: &[f32]| window.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>();
+    stereo
+        .chunks_exact(frames * 2)
+        .map(|window| (energy(window) / window.len() as f64).sqrt())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn levels_cover_both_channels_of_whole_windows() {
+        let stereo = [0.5, -0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0];
+        assert_eq!(rms(&stereo, 2), [0.5, 0.0]);
+    }
 }

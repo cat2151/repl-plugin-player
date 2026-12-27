@@ -7,12 +7,14 @@ use std::any::TypeId;
 use std::collections::BTreeMap;
 
 pub const TRACK_SCALES: &str = "builtin/track-scales";
+pub const TRACK_OVERVIEW: &str = "builtin/track-overview";
 pub const SIGNAL_GRAPH: &str = "builtin/signal-graph";
 pub const SPECTRUM: &str = "builtin/spectrum";
 pub const EVENT_LIST: &str = "builtin/event-list";
 pub const STEP_SEQUENCER: &str = "builtin/step-sequencer";
 pub const PATTERN_LIST: &str = "builtin/pattern-list";
 pub const SONG: &str = "builtin/song";
+pub const PATTERN_SEQUENCER: &str = "builtin/pattern-sequencer";
 pub const MASCOT: &str = "builtin/mascot";
 pub const VOICEVOX: &str = "builtin/voicevox";
 pub const BREAKBEAT: &str = "builtin/breakbeat";
@@ -56,7 +58,9 @@ pub fn title(name: &str) -> &str {
         "builtin/note-flow" => crate::i18n::t("pane_note_flow"),
         EVENT_LIST => crate::i18n::t("pane_event_list"),
         STEP_SEQUENCER => crate::i18n::t("pane_step_sequencer"),
+        PATTERN_SEQUENCER => crate::i18n::t("pane_pattern_sequencer"),
         TRACK_SCALES => crate::i18n::t("pane_track_scales"),
+        TRACK_OVERVIEW => crate::i18n::t("pane_track_overview"),
         SIGNAL_GRAPH => crate::i18n::t("pane_signal_graph"),
         SPECTRUM => crate::i18n::t("pane_spectrum"),
         "builtin/spectrum-overlay" => crate::i18n::t("pane_spectrum_overlay"),
@@ -77,7 +81,9 @@ pub fn settings_label(name: &str) -> &str {
         | "builtin/note-flow"
         | EVENT_LIST
         | STEP_SEQUENCER
+        | PATTERN_SEQUENCER
         | TRACK_SCALES
+        | TRACK_OVERVIEW
         | SIGNAL_GRAPH
         | SPECTRUM
         | "builtin/spectrum-overlay"

@@ -35,7 +35,10 @@ impl Editor {
             } => (notes, start, length),
             Request::Edit(changes) => return self.edit(view, track_id, changes),
             Request::Undo => return self.undo(),
-            transport => return self.transport(ctx, view, transport),
+            transport => {
+                let stage = crate::i18n::t("pane_event_list");
+                return self.transport(ctx, view, transport, stage);
+            }
         };
         self.stop_audition();
         let Some(track) = view.tracks.iter().find(|track| track.id == track_id) else {

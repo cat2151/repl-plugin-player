@@ -61,18 +61,23 @@ fn checked(harness: &mut Harness, script: &Script, args: Value) -> Result<Value,
 }
 
 pub(super) fn select(harness: &mut Harness) -> Result<(), String> {
+    select_snippet(harness, SNIPPET)
+}
+
+/// Runs the built-in snippet `name` as picking it in the list does.
+pub(super) fn select_snippet(harness: &mut Harness, name: &str) -> Result<(), String> {
     let snippet = Library::default()
         .load()?
         .into_iter()
-        .find(|snippet| snippet.group == "Built-in" && snippet.name == SNIPPET)
-        .ok_or(format!("no built-in {SNIPPET}"))?;
+        .find(|snippet| snippet.group == "Built-in" && snippet.name == name)
+        .ok_or(format!("no built-in {name}"))?;
     let request = crate::snippet_insert::insert(&mut String::new(), 0, &snippet);
     control(harness)?.run_request_result(&request)?;
     harness.settle(DEFAULT);
     Ok(())
 }
 
-fn pane_rect(harness: &Harness) -> Result<Rect, String> {
+pub(super) fn pane_rect(harness: &Harness) -> Result<Rect, String> {
     let tiles = &harness.editor.layout.tree.tiles;
     tiles
         .find_pane(&Pane::Script(ID.into()))
@@ -125,7 +130,7 @@ fn in_band(rect: &Rect, (start, end): (f32, f32)) -> bool {
     rect.top() >= start && rect.top() < end
 }
 
-fn scroll(harness: &mut Harness, delta: f32) -> Result<(), String> {
+pub(super) fn scroll(harness: &mut Harness, delta: f32) -> Result<(), String> {
     let pane = pane_rect(harness)?;
     let at = egui::pos2(pane.right() - 24.0, pane.center().y);
     harness.frame(DEFAULT, vec![Event::PointerMoved(at)]);
@@ -147,7 +152,7 @@ fn scroll(harness: &mut Harness, delta: f32) -> Result<(), String> {
 
 /// Picks option `target`, or in a dropdown that does not show it the first other option
 /// it shows; returns the index picked.
-fn pick(harness: &mut Harness, index: usize, target: usize) -> Result<usize, String> {
+pub(super) fn pick(harness: &mut Harness, index: usize, target: usize) -> Result<usize, String> {
     let window = crate::script_ui::snapshot()
         .into_iter()
         .find(|window| window.id == ID)
@@ -186,7 +191,7 @@ fn pick(harness: &mut Harness, index: usize, target: usize) -> Result<usize, Str
     Ok(option)
 }
 
-fn key(key: Key, modifiers: Modifiers) -> Event {
+pub(super) fn key(key: Key, modifiers: Modifiers) -> Event {
     Event::Key {
         key,
         physical_key: None,
@@ -196,7 +201,11 @@ fn key(key: Key, modifiers: Modifiers) -> Event {
     }
 }
 
-fn type_progression(harness: &mut Harness, before: &str, after: &str) -> Result<(), String> {
+pub(super) fn type_progression(
+    harness: &mut Harness,
+    before: &str,
+    after: &str,
+) -> Result<(), String> {
     harness.click_text(before, PointerButton::Primary)?;
     harness.frame(
         DEFAULT,

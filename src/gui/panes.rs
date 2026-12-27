@@ -41,7 +41,7 @@ impl Editor {
         }
     }
 
-    /// Results, errors, the installer, the run count and the load of each track.
+    /// Results, errors, the way back to the installer, the run count and the load of each track.
     pub(super) fn main_pane(
         &mut self,
         ui: &mut egui::Ui,
@@ -59,13 +59,8 @@ impl Editor {
             ui.colored_label(egui::Color32::LIGHT_RED, &*mask(&file.error));
         }
         let missing = self.control.as_ref().is_some_and(|c| c.missing_surge);
-        if self.installer.show(ui, missing) {
-            self.error.clear();
-            if let Some(control) = &mut self.control
-                && let Err(error) = control.retry_surge()
-            {
-                self.error = error;
-            }
+        if self.installer.buttons(ui, missing) {
+            self.rescan_surge();
         }
         if !self.error.is_empty() {
             ui.colored_label(egui::Color32::LIGHT_RED, &*mask(&self.error));
@@ -163,6 +158,7 @@ impl Editor {
         let frame = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: notes,
             range: view.and_then(View::pitch_range),
             language: crate::i18n::language(),
@@ -192,6 +188,10 @@ impl Editor {
         }
         if self.extensions.uses_clips(name) {
             self.clip_pane(ui, name, id, frame, view);
+            return;
+        }
+        if name == crate::extension::PATTERN_SEQUENCER {
+            self.pattern_sequencer_pane(ui, name, id, frame, view);
             return;
         }
         if self.extensions.uses_step_sequencer(name) {

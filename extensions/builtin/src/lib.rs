@@ -17,6 +17,7 @@ mod mascot;
 mod note_flow;
 mod pattern_card;
 mod pattern_list;
+mod pattern_sequencer;
 mod scope;
 mod signal_graph;
 mod song;
@@ -24,13 +25,14 @@ mod spectrogram;
 mod spectrum;
 mod spectrum_comparison;
 mod step_sequencer;
+mod track_overview;
 mod track_scales;
 mod voicevox;
 
-const _: List = repl_extensions_v29;
+const _: List = repl_extensions_v32;
 
 #[no_mangle]
-pub fn repl_extensions_v29() -> &'static [Extension] {
+pub fn repl_extensions_v32() -> &'static [Extension] {
     &[
         Extension {
             name: "keyboard",
@@ -68,6 +70,17 @@ pub fn repl_extensions_v29() -> &'static [Extension] {
         Extension {
             name: "track-scales",
             show: track_scales::show,
+            audio: false,
+            clips: false,
+            tracks: true,
+            step_sequencer: false,
+            pattern_song: false,
+            update: None,
+            exit: None,
+        },
+        Extension {
+            name: "track-overview",
+            show: track_overview::show,
             audio: false,
             clips: false,
             tracks: true,
@@ -228,6 +241,17 @@ pub fn repl_extensions_v29() -> &'static [Extension] {
             tracks: false,
             step_sequencer: false,
             pattern_song: true,
+            update: None,
+            exit: None,
+        },
+        Extension {
+            name: "pattern-sequencer",
+            show: pattern_sequencer::show,
+            audio: false,
+            clips: false,
+            tracks: false,
+            step_sequencer: false,
+            pattern_song: false,
             update: None,
             exit: None,
         },

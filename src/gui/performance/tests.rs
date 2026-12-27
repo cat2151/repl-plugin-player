@@ -49,6 +49,8 @@ fn harness(count: usize) -> Harness {
         })
         .collect();
     harness.editor.timeline = Some(json!({"tracks": tracks}).into());
+    // The first frames load the DLLs and may outlast `WINDOW`, which drops the loads.
+    harness.settle(DEFAULT);
     harness
 }
 

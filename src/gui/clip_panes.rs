@@ -179,7 +179,7 @@ pub(super) fn notes(view: &View, track_id: &str) -> Vec<Note> {
         .collect()
 }
 
-fn signatures(view: Option<&View>) -> Vec<Signature> {
+pub(super) fn signatures(view: Option<&View>) -> Vec<Signature> {
     let signatures = view.map_or(&[][..], |view| &view.signatures[..]);
     signatures
         .iter()
@@ -277,6 +277,7 @@ impl Editor {
         let frame = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: frame.active_notes,
             range: frame.range,
             language: frame.language,

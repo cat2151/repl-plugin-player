@@ -306,6 +306,8 @@ repl.project = {
         globalThis.performancePadSession?.();
         include('builtin/lib/evolve-mode.js').end();
         repl.sequence.clear();
+        // UAPMD takes every instance of the host for one of the project.
+        repl.heldInstance.release();
         const previousId = repl.scope.target();
         const previousTracks = uapmd.sequencer.getTrackInfos();
         const previousTrack = previousId < 0 ? undefined
@@ -444,7 +446,10 @@ repl.test = {
         repl.scope.setTarget(-2);
         return __replCall('test.recordWav', {path});
     },
-    stopWav() { return __replCall('test.stopWav', {}); }
+    stopWav() { return __replCall('test.stopWav', {}); },
+    // wavLevels(path, frames): the RMS over both channels of each `frames` frames of a WAV that
+    // recordWav wrote, in order; frames left over at the end are dropped.
+    wavLevels(path, frames) { return __replCall('test.wavLevels', {path, frames}); }
 };
 // The player's catalog patch `patch` (its display path) for `pluginId`. Given `instance`
 // (a track instance of the plugin; `created:true` when it is new), the patch goes into
@@ -455,6 +460,21 @@ repl.test = {
 repl.patchState = function(options) {
     return __replCall('patchState', {format:options.format, pluginId:options.pluginId, patch:options.patch,
         instance:options.instance, created:options.created === true});
+};
+// A state file like `stateFile` with which sforzando reads every sample whole before it plays
+// (`streaming="0"`), as a render faster than realtime needs; `stateFile` itself when it is not
+// sforzando's. An instance of the same sfz that streams makes the others stream too.
+repl.wholeSamples = function(stateFile) { return __replCall('wholeSamples', {stateFile}); };
+// One sforzando instance that no track holds: while it lives, others of the same sfz share the
+// samples it read (ADR 0088). hold({format, pluginId, stateFile, snippet}) loads the state into
+// a new one in place of the one held; one with the same sfz stays, returning false. release()
+// lets it go, as do the run of a picked snippet other than `snippet`, a project load and the
+// app's end.
+repl.heldInstance = {
+    hold({format, pluginId, stateFile, snippet}) {
+        return __replCall('heldInstance.hold', {format, pluginId, stateFile, snippet});
+    },
+    release() { __replCall('heldInstance.release', {}); }
 };
 // Fails on a patch ({format, pluginId, patch}) or effect preset ({format, pluginId,
 // preset, value}) that repl.patchState or repl.effectState could not read.
@@ -504,11 +524,14 @@ repl.effectState = function(options) {
 // cat-plugin-player's patch, effect or drum kit browser. poll() returns what arrived since the last call:
 // {kind:'selected', format, pluginId, plugin, patch, stateFile} or {kind:'closed', error}.
 // answer(error) replies to the last selected; the player offers the next one after it.
-// open({track, kind, cell}) names the browsed track, which the cell of the chosen preset
-// sets; kind is 'patch' (the default), 'effect' or 'kit'; cell:false writes no cell.
+// open({track, kind, cell, current}) names the browsed track, which the cell of the chosen preset
+// sets; kind is 'patch' (the default), 'effect' or 'kit'; cell:false writes no cell. `current`,
+// {format, pluginId, plugin, preset, value}, is the sound to open on: `preset` a patch or a kit
+// (a selection's `patch`), or an effect preset file with the selector `value` in it.
 repl.patchBrowser = {
     open: function(options) {
-        return __replCall('patchBrowser.open', {track:options.track, kind:options.kind, cell:options.cell});
+        return __replCall('patchBrowser.open', {track:options.track, kind:options.kind,
+            cell:options.cell, current:options.current});
     },
     poll: function() { return __replCall('patchBrowser.poll', {}); },
     answer: function(error) { return __replCall('patchBrowser.answer', {error:error === undefined ? null : error}); }
@@ -542,6 +565,8 @@ repl.editor = {
 
 repl.ui = {
     showLayoutHistory() { __replCall('ui.layoutHistory.show', {}); },
+    // Choose from the layouts of layout-presets.toml, each shown in place while selected.
+    showLayoutPresets() { __replCall('ui.layoutPresets.show', {}); },
     // Bring a pane to the front by its layout view ('editor', 'main', 'timeline', 'console',
     // 'scope', 'log', 'reference' or an enabled extension's view such as 'builtin/keyboard'),
     // docking it if no tree has it (a closed pane opens again). Without the GUI it does nothing.
@@ -641,12 +666,14 @@ repl.sequence = {
     // How many steps have begun since clear(); those of an evolving loop don't count.
     steps: function() { return __replCall('sequence.steps', {}); },
     set: function(plan) {
+        if (repl.arpeggio.view) repl.arpeggio.clear();
         const result = __replCall('sequence.set', plan);
         repl.sequence.view = JSON.parse(JSON.stringify(plan));
         return result;
     },
     clear: function() {
         if (globalThis.evolveLoop) globalThis.evolveLoop.stop();
+        if (repl.arpeggio.view) repl.arpeggio.clear();
         const result = __replCall('sequence.clear', {});
         delete repl.sequence.view;
         return result;
@@ -655,6 +682,42 @@ repl.sequence = {
         return __replCall('sequence.choose', {candidates, previous, maxLeap, pin});
     }
 };
+
+// One voice on a track beside its clips, on the audio clock while the transport plays. Not part
+// of project save. repl.sequence's set and clear end it.
+// set({track, notes:[{tick, length, pitch, velocity:1..127}], loopTicks, bpm}) loops the notes
+// (480 ticks a beat, in order, one at a tick). When the master track holds the tempos of a song,
+// they and the transport's position decide the speed and the place instead of `bpm`; `songEnd`
+// (samples) then loops the transport from 0 to there.
+// While it plays, set goes on from the same place: the sounding note lasts until the first of
+// the new notes begins, without a gap.
+// clear() ends the sounding note, and the loop of `songEnd` unless another range replaced it;
+// the next set starts from the beginning.
+// view: a copy of what plays, or undefined.
+// place(): {sample, tick}, the tick of the notes at the track's timeline sample where the last
+// block that played them ended; null before one did.
+repl.arpeggio = (() => {
+    function endLoop() {
+        const {loopEnabled, loopStartSamples, loopEndSamples} = uapmd.timeline.getState();
+        if (loopEnabled && loopStartSamples === 0 && loopEndSamples === repl.arpeggio.view?.songEnd)
+            repl.timeline.clearLoop();
+    }
+    function set({track, notes, loopTicks, bpm, songEnd}) {
+        __replCall('arpeggio.set', {track, notes, loopTicks, bpm});
+        if (songEnd !== repl.arpeggio.view?.songEnd) {
+            endLoop();
+            if (songEnd !== undefined) repl.timeline.setLoop(0, songEnd);
+        }
+        repl.arpeggio.view = JSON.parse(JSON.stringify({track, notes, loopTicks, bpm, songEnd}));
+    }
+    function clear() {
+        endLoop();
+        delete repl.arpeggio.view;
+        __replCall('arpeggio.clear', {});
+    }
+    const place = () => __replCall('arpeggio.place', {});
+    return {set, clear, place};
+})();
 
 // Notes of the clip `clipId` (a uapmd.timeline clip id), named by getClipNotes' noteId.
 // cut returns how many notes it cut; paste puts the clipboard's first note at `tick`

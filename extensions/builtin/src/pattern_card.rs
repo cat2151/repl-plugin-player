@@ -14,9 +14,15 @@ const ONSET_WIDTH: f32 = 2.0;
 /// Opacity of a note past its Note On, so repeated notes read apart from a held one.
 const HELD_OPACITY: f32 = 0.45;
 
+/// The color of the track `track_id` among `tracks`, by [`color`].
+pub fn track_color(tracks: &[Track], track_id: &str) -> Option<Color32> {
+    let index = tracks.iter().position(|t| t.track_id == track_id)?;
+    Some(color(index))
+}
+
 /// One Monokai accent per track, by its place among the tracks; cat-smf-editor's colors. Its
 /// first track is the conductor, without notes, so the first track here takes the second.
-pub fn track_color(tracks: &[Track], track_id: &str) -> Option<Color32> {
+pub fn color(place: usize) -> Color32 {
     const COLORS: [Color32; 6] = [
         Color32::from_rgb(0x66, 0xd9, 0xef),
         Color32::from_rgb(0xf9, 0x26, 0x72),
@@ -25,8 +31,7 @@ pub fn track_color(tracks: &[Track], track_id: &str) -> Option<Color32> {
         Color32::from_rgb(0xae, 0x81, 0xff),
         Color32::from_rgb(0xe6, 0xdb, 0x74),
     ];
-    let index = tracks.iter().position(|t| t.track_id == track_id)?;
-    Some(COLORS[(index + 1) % COLORS.len()])
+    COLORS[(place + 1) % COLORS.len()]
 }
 
 /// Measures `first..end` of `pattern` in `rect`: ground, frame and notes, and the name when

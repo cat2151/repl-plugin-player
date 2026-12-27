@@ -1,6 +1,8 @@
 //! `builtin/breakbeat` drawn headless through the app's loader, with buffers made here: the
 //! rows it draws, a click area per slice and the buffer each click asks to preview.
 mod asks;
+mod dry;
+mod making;
 
 use super::{Asked, Buffers, show};
 use crate::extension::{
@@ -88,6 +90,8 @@ fn buffers() -> Vec<(String, Arc<Vec<u8>>)> {
         ("chop.sfz".to_owned(), sfz.into_bytes()),
         ("drum.mid".to_owned(), smf(&[36, 38, 42, 38], 500_000)),
         ("drum.wav".to_owned(), wav(2000)),
+        ("effects.json".to_owned(), br#"["Room","Tape"]"#.to_vec()),
+        ("drum-dry.wav".to_owned(), wav(2000)),
         ("result.wav".to_owned(), wav(1667)),
     ];
     buffers.extend((0..4).map(|i| (format!("slice-0{i}.wav"), wav(500))));
@@ -102,6 +106,7 @@ fn base() -> Frame<'static> {
     Frame {
         step_sequencer: None,
         pattern_song: None,
+        pattern_sequencer: None,
         active_notes: &[],
         range: None,
         language: "ja",
@@ -128,6 +133,14 @@ impl Pane {
             extensions: Extensions::default(),
             buffers: buffers(),
         }
+    }
+
+    /// Its buttons take one line, which leaves every row in the window.
+    fn without_effects() -> Self {
+        let mut pane = Self::new();
+        let effects = (pane.buffers.iter_mut()).find(|(name, _)| name == "effects.json");
+        effects.unwrap().1 = Arc::new(b"[]".to_vec());
+        pane
     }
 
     /// One frame; the shapes and what the frame's click asks.
@@ -232,10 +245,14 @@ fn the_rows_slices_and_reordered_notes_are_drawn_and_a_click_asks_for_a_preview(
         names,
         [
             "drum kit",
-            "effect",
             "drum pattern",
+            "to timeline",
+            "Room",
+            "Tape",
+            "+",
             "drum.mid",
             "drum.wav",
+            "drum-dry.wav",
             "chop.mid",
             "result.wav"
         ]
@@ -280,10 +297,16 @@ fn the_rows_slices_and_reordered_notes_are_drawn_and_a_click_asks_for_a_preview(
         Some("drum.wav")
     );
     assert_eq!(pane.click(below(chop)).as_deref(), Some("result.wav"));
-    assert_eq!(
-        pane.click(below(label(&shapes, "result.wav"))).as_deref(),
-        Some("result.wav")
-    );
+}
+
+#[test]
+fn a_click_on_the_result_asks_for_its_preview() {
+    let mut pane = Pane::without_effects();
+    pane.draw(None, vec![]);
+    let (shapes, _) = pane.draw(None, vec![]);
+    // The window ends a little below the last row's name.
+    let result = label(&shapes, "result.wav") + egui::vec2(60.0, 8.0);
+    assert_eq!(pane.click(result).as_deref(), Some("result.wav"));
 }
 
 #[test]
@@ -327,79 +350,6 @@ fn colors(frames: &[(Rect, Color32)]) -> Vec<Color32> {
     frames.iter().map(|(_, color)| *color).collect()
 }
 
-#[test]
-fn while_making_every_row_has_a_frame_of_its_own_color() {
-    let mut pane = Pane::new();
-    pane.draw(None, vec![]);
-    let (shapes, _) = pane.draw(None, vec![]);
-    let idle = colors(&row_frames(&shapes));
-    assert_eq!(idle.len(), 4, "the slices have no row frame: {idle:?}");
-    assert!(idle.iter().all(|c| *c == idle[0]));
-
-    // Everything made again: the slices' row framed too, every frame in the making's color.
-    let (shapes, _) = pane.draw_making(None, Some(&[]), vec![]);
-    let made = colors(&row_frames(&shapes));
-    assert_eq!(made.len(), 5, "{made:?}");
-    assert!(made.iter().all(|c| *c == made[0] && *c != idle[0]));
-    assert_eq!(blocks(&shapes, 24.0).len(), 4);
-
-    // Only the drum phrase made again: the rest are frames of a third color with no contents.
-    let unmade: Vec<String> = pane
-        .buffers
-        .iter()
-        .map(|(name, _)| name.clone())
-        .filter(|name| name != "drum.mid")
-        .collect();
-    let (shapes, _) = pane.draw_making(None, Some(&unmade), vec![]);
-    let frames = colors(&row_frames(&shapes));
-    assert_eq!(frames[0], made[0]);
-    assert_eq!(frames.len(), 5, "{frames:?}");
-    assert!(frames[1..].iter().all(|c| *c == frames[1]));
-    assert!(frames[1] != idle[0] && frames[1] != made[0]);
-    assert!(blocks(&shapes, 24.0).is_empty());
-    let lines = shapes
-        .iter()
-        .filter(|s| matches!(s, Shape::LineSegment { .. }))
-        .count();
-    assert_eq!(lines, 0, "no waveform is drawn");
-    let names: Vec<String> = labels(&shapes).into_iter().map(|(text, _)| text).collect();
-    assert_eq!(
-        names,
-        [
-            "drum kit",
-            "effect",
-            "drum pattern",
-            "drum.mid",
-            "drum.wav",
-            "chop.mid",
-            "result.wav"
-        ]
-    );
-
-    // A preview still has its frame.
-    let (shapes, _) = pane.draw_making(Some("result.wav"), Some(&[]), vec![]);
-    assert_eq!(framed(&shapes).len(), 2);
-}
-
-#[test]
-fn rows_not_made_yet_have_their_places_while_making() {
-    let mut pane = Pane::new();
-    pane.buffers.retain(|(name, _)| name == "drum.mid");
-    pane.draw(None, vec![]);
-    let (shapes, _) = pane.draw(None, vec![]);
-    assert_eq!(row_frames(&shapes).len(), 1);
-    let (shapes, _) = pane.draw_making(None, Some(&[]), vec![]);
-    let frames = row_frames(&shapes);
-    let heights: Vec<f32> = frames.iter().map(|(rect, _)| rect.height()).collect();
-    assert_eq!(heights, [40.0, 56.0, 24.0, 40.0, 56.0]);
-    let colors = colors(&frames);
-    assert!(
-        colors[1..]
-            .iter()
-            .all(|c| *c == colors[1] && *c != colors[0])
-    );
-}
-
 /// The buffers a run of the snippet left in a `debug-buffers` dir, drawn: a block per slice
 /// file and the four named rows.
 #[test]
@@ -419,15 +369,20 @@ fn buffers_the_snippet_wrote_are_drawn() {
         .iter()
         .filter(|(name, _)| name.starts_with("slice-"))
         .count();
-    let expected = [
-        "drum kit",
-        "effect",
-        "drum pattern",
+    let effects = (buffers.iter())
+        .find(|(name, _)| name == "effects.json")
+        .map(|(_, names)| serde_json::from_slice::<Vec<String>>(names).unwrap())
+        .unwrap();
+    let mut expected = vec!["drum kit", "drum pattern", "to timeline"];
+    expected.extend(effects.iter().map(String::as_str));
+    expected.extend([
+        "+",
         "drum.mid",
         "drum.wav",
+        "drum-dry.wav",
         "chop.mid",
         "result.wav",
-    ];
+    ]);
     let mut pane = Pane {
         buffers,
         ..Pane::new()

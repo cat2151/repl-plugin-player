@@ -274,3 +274,25 @@ fn named_extension_is_saved_only_in_the_manual_layout() {
     crate::script_ui::enable(false);
     std::fs::remove_dir_all(&directory).unwrap();
 }
+
+#[test]
+fn a_kept_layout_held_by_another_process_for_a_moment_is_still_pinned() {
+    use super::super::history;
+    use std::os::windows::fs::OpenOptionsExt;
+    let directory = directory("layout-history-held");
+    history::save(&directory, &Layout::default()).unwrap();
+    let entry = history::entries(&directory).unwrap().remove(0);
+    // Shared for reading and writing, not for deleting.
+    let held = (std::fs::OpenOptions::new().read(true).share_mode(3))
+        .open(&entry.path)
+        .unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        drop(held);
+    });
+    let pinned = history::set_pinned(&directory, &entry, true);
+    release.join().unwrap();
+    pinned.unwrap();
+    assert!(history::entries(&directory).unwrap()[0].pinned());
+    std::fs::remove_dir_all(&directory).unwrap();
+}

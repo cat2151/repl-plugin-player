@@ -121,6 +121,7 @@ fn with_clips<R>(
         let data = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",

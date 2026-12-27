@@ -12,6 +12,13 @@ pub(super) mod keys;
 mod keys_tests;
 pub(crate) mod pattern_list_regression;
 pub(crate) mod requests;
+mod sequencer;
+#[cfg(test)]
+mod sequencer_draw_tests;
+pub(crate) mod sequencer_flow_regression;
+pub(crate) mod sequencer_regression;
+#[cfg(test)]
+mod sequencer_tests;
 mod song;
 pub(crate) mod song_regression;
 pub(crate) mod source_regression;
@@ -21,6 +28,9 @@ use crate::resources::Source;
 use eframe::egui;
 use pattern_song::{MEASURE_TICKS, State, TICKS_PER_BEAT};
 use repl_extension_api::{Frame, pattern_song as api};
+pub(super) use sequencer::{
+    focus_id as pattern_sequencer_focus, focused as pattern_sequencer_focused,
+};
 use serde_json::{Value, json};
 use std::{cell::Cell, collections::HashMap};
 use timeline_view::projection::View;
@@ -43,6 +53,7 @@ const STAGE: &str = "Pattern list";
 #[derive(Default)]
 pub(super) struct PatternSong {
     pub(super) state: State,
+    pub(super) sequencers: sequencer::Sequencers,
     /// The focus id of each pane, by name, as last drawn, with the pass it was drawn in.
     drawn: HashMap<String, (egui::Id, u64)>,
 }
@@ -186,14 +197,15 @@ impl Editor {
         }
     }
 
-    /// Auditions `pattern` and shows its track in every open step sequencer from the first
-    /// measure, where the audition clip is.
+    /// Auditions `pattern`, shows it in every Pattern Sequencer, and shows its track in every
+    /// open step sequencer from the first measure, where the audition clip is.
     fn open_pattern(&mut self, pattern: u64) {
         self.audition(pattern);
         let Some(p) = self.pattern_song.state.collection.pattern(pattern) else {
             return;
         };
         let track_id = p.container.clone();
+        self.pattern_song.sequencers.shown = Some(pattern);
         let keys: Vec<_> = (self.clip_panes.selections.keys())
             .filter(|(name, _)| name == crate::extension::STEP_SEQUENCER)
             .cloned()

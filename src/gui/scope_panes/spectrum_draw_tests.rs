@@ -30,6 +30,7 @@ fn draw(peak_hz: usize) -> Vec<Shape> {
         let data = Frame {
             step_sequencer: None,
             pattern_song: None,
+            pattern_sequencer: None,
             active_notes: &[],
             range: None,
             language: "en",

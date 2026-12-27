@@ -30,11 +30,13 @@
         for (const clip of timeline.getClips(trackId)) {
             if (!timeline.removeClip(clip.clipId)) throw new Error('Could not remove clip ' + clip.clipId);
         }
+        const song = include('builtin/lib/song.js');
+        song.removeOutsideTempos();
         timeline.setTempo(120);
         const end = Math.ceil(ticks / 1920) * 1920;
         const measure = measureFrom(seconds(end));
         const midi = include('builtin/lib/midi.js').writeMml(mml.replace(/(?<!k)t\d+/gi, ''),
-            include('builtin/lib/song.js').outside(getGeneratedMidiPath()));
+            song.outside(getGeneratedMidiPath()));
         const added = timeline.addMidiClip(trackId, Math.round(head(measure) * rate()), midi);
         if (!added.success) throw new Error(added.error);
         const [{name}] = timeline.getClips(trackId);

@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 NAME = 'preroll-before-start'
-REVISION = '277aa85468795267d6cf64953af587ea18c7f653'
+REVISION = '56037f6a55bfe25cd499bc1fc7a689055bd8f7f0'
 # A render position before the song start stays negative; the clip windows then skip it.
 CLAMP = '''            if (renderStartSample < 0)
                 renderStartSample = 0;

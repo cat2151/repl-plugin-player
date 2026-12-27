@@ -60,6 +60,12 @@ impl Track {
     pub fn audio_only(&self) -> bool {
         !self.clips.is_empty() && self.clips.iter().all(|clip| clip.audio.is_some())
     }
+
+    /// The plugins' names on one line, joined as they are wired.
+    pub fn plugin_names(&self) -> String {
+        let separator = if self.plugins_serial { " → " } else { ", " };
+        self.plugins.join(separator)
+    }
 }
 
 /// The sound an evolve slot holds on this track; `gain` is linear, 0 when silent.
@@ -102,6 +108,8 @@ pub struct View {
     pub loop_end: Option<f64>,
     pub signatures: Vec<Signature>,
     pub clock: Clock,
+    /// The track whose last clip is the realtime arpeggio's, placed again at every refresh.
+    pub arpeggio: Option<usize>,
 }
 
 impl View {
@@ -223,6 +231,7 @@ pub(crate) fn refresh(view: &mut View, snapshot: &Value) {
     view.playing = state["isPlaying"] == true;
     view.playhead = view.clock.beat(playhead);
     view.tempo = view.clock.bpm(playhead);
+    crate::arpeggio_clip::refresh(view, snapshot, sr);
     let tracks = array(&snapshot["tracks"]);
     let any_solo = tracks.iter().any(|track| track["mix"]["solo"] == true);
     for (shown, track) in view.tracks.iter_mut().zip(tracks) {
@@ -253,6 +262,8 @@ pub(crate) fn build<'a>(
         && number(&state["loopEndSamples"], 0.0) > number(&state["loopStartSamples"], 0.0);
     let loop_start = looping.then(|| clock.beat(number(&state["loopStartSamples"], 0.0) / sr));
     let loop_end = looping.then(|| clock.beat(number(&state["loopEndSamples"], 0.0) / sr));
+    let playhead = clock.beat(number(&state["playheadSamples"], 0.0) / sr);
+    let mut arpeggio = None;
     let mut tracks = Vec::new();
     let mut end: f64 = loop_end.unwrap_or(4.0);
     let snapshot_tracks = array(&snapshot["tracks"]);
@@ -307,6 +318,13 @@ pub(crate) fn build<'a>(
             });
         }
         clips.extend(crate::sequence_clip::clip(&snapshot["sequence"], track));
+        let repeat = loop_start.zip(loop_end);
+        let live =
+            crate::arpeggio_clip::clip(&snapshot["arpeggio"], track, &clock, sr, playhead, repeat);
+        if live.is_some() {
+            arpeggio = Some(tracks.len());
+        }
+        clips.extend(live);
         let (plugins, plugins_serial) = crate::plugin_names::project(track);
         end = clips.iter().map(|c| c.end).fold(end, f64::max);
         let low = clips
@@ -415,10 +433,11 @@ pub(crate) fn build<'a>(
         playing: state["isPlaying"] == true,
         loop_end,
         loop_start,
-        playhead: clock.beat(number(&state["playheadSamples"], 0.0) / sr),
+        playhead,
         tempo: clock.bpm(number(&state["playheadSamples"], 0.0) / sr),
         signatures,
         clock,
+        arpeggio,
     }
 }
 

@@ -7,23 +7,28 @@
 //! about the result's length. The `drum pattern` button shows the phrase in the Step Sequencer
 //! while the result loops (`pattern.rs`), and a step placed there is written to the cell and
 //! makes everything again (`write_back.rs`, `round_trip.rs`), also while the renders run
-//! (`while_making.rs`, `grid_kept.rs`), each edit heard first (`heard.rs`), and after the cell is run again (`rerun.rs`). Then the drum kit browser
+//! (`while_making.rs`, `grid_kept.rs`), each edit heard first (`heard.rs`), in a later measure (`later_measure.rs`), and after the cell is run again (`rerun.rs`). A click on its `drum-dry.wav` row makes that one and previews it (`dry.rs`). Then the drum kit browser
 //! and the effect browser are opened from the pane with the mouse, one at a time, and the pick a stand-in player offers makes
-//! everything again (`browse.rs`). The Step Sequencer's rows are the kit's sounds throughout (`kit_rows.rs`). At last the snippet is picked twice (`picked_twice.rs`). The test-owned cells are `tests/e2e/amen-break.js`.
+//! everything again (`browse.rs`). The buttons open them on what is in use, and change, add and take out each of the effects (`buttons.rs`). The Step Sequencer's rows are the kit's sounds throughout (`kit_rows.rs`). At last the snippet is picked twice (`picked_twice.rs`), and the drums made on the way are compared with the kit's samples read whole (`whole.rs`). The test-owned cells are `tests/e2e/amen-break.js`.
+mod arrange;
 mod browse;
+mod buttons;
+mod dry;
 mod flow;
 mod grid_kept;
 mod heard;
 mod kit_rows;
+mod later_measure;
 mod overlap;
 mod pattern;
 mod picked_twice;
 mod rerun;
 mod round_trip;
 mod while_making;
+mod whole;
 mod write_back;
 
-pub(crate) use {flow::run as run_flow, overlap::run as run_overlap};
+pub(crate) use {arrange::run as run_arrange, flow::run as run_flow, overlap::run as run_overlap};
 
 use crate::gui::dock::{
     Pane,
@@ -31,10 +36,7 @@ use crate::gui::dock::{
     harness::{DEFAULT, Harness},
 };
 use crate::{control::Control, e2e_script::Script, extension::BREAKBEAT};
-use eframe::egui::{
-    Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, Rect, Shape,
-    TouchPhase, vec2,
-};
+use eframe::egui::{PointerButton, Pos2, Rect, Shape};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -234,16 +236,24 @@ struct Wav {
 
 impl Wav {
     fn read(path: &Path) -> Result<Self, String> {
-        let mut reader =
-            hound::WavReader::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let of = |e: String| format!("{}: {e}", path.display());
+        let bytes = std::fs::read(path).map_err(|e| of(e.to_string()))?;
+        Self::decode(&bytes).map_err(of)
+    }
+
+    /// The format and the samples of a float WAV, its channels interleaved.
+    fn samples(bytes: &[u8]) -> Result<(hound::WavSpec, Vec<f32>), String> {
+        let mut reader = hound::WavReader::new(bytes).map_err(|e| e.to_string())?;
         let spec = reader.spec();
         if spec.sample_format != hound::SampleFormat::Float {
-            return Err(format!("{}: {spec:?} is not float", path.display()));
+            return Err(format!("{spec:?} is not float"));
         }
-        let samples: Vec<f32> = reader
-            .samples::<f32>()
-            .collect::<Result<_, _>>()
-            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let samples = reader.samples::<f32>().collect::<Result<_, _>>();
+        Ok((spec, samples.map_err(|e| e.to_string())?))
+    }
+
+    fn decode(bytes: &[u8]) -> Result<Self, String> {
+        let (spec, samples) = Self::samples(bytes)?;
         let frames = (samples.chunks(usize::from(spec.channels)))
             .map(|frame| frame.iter().fold(0.0_f32, |loud, s| loud.max(s.abs())))
             .collect();
@@ -276,44 +286,6 @@ impl Wav {
     }
 }
 
-/// A point inside the `result.wav` row below its name (where the pane's own test clicks),
-/// scrolled into the pane's view with the wheel as a user would: the dock gives the pane
-/// a section shorter than its rows.
-fn scroll_to_result(harness: &mut Harness) -> Result<Pos2, String> {
-    let mut seen = String::new();
-    for _ in 0..40 {
-        let shown = harness
-            .shapes()
-            .iter()
-            .find_map(|shape| match &shape.shape {
-                Shape::Text(text) if text.galley.text() == "result.wav" => {
-                    Some((text.pos + vec2(60.0, 20.0), shape.clip_rect))
-                }
-                _ => None,
-            });
-        let (at, view) = shown.ok_or("No result.wav row")?;
-        seen = format!("{at:?} in {view:?}");
-        if view.shrink(4.0).contains(at) {
-            return Ok(at);
-        }
-        // The row's clip is empty while it is below the view; its bottom is the view's.
-        let over = Pos2::new(view.center().x, view.bottom() - 8.0);
-        harness.frame(DEFAULT, vec![Event::PointerMoved(over)]);
-        let wheel = Event::MouseWheel {
-            unit: MouseWheelUnit::Point,
-            delta: vec2(0.0, -24.0),
-            phase: TouchPhase::Move,
-            modifiers: Modifiers::NONE,
-            source: MouseWheelSource::Wheel,
-        };
-        harness.frame(DEFAULT, vec![wheel]);
-        harness.settle(DEFAULT);
-    }
-    Err(format!(
-        "The wheel did not bring the result.wav row into view: {seen}"
-    ))
-}
-
 /// Back to the app's state at Ready: the transport and the engine stopped.
 fn stop(harness: &mut Harness, script: &Script) -> Result<(), String> {
     cell(harness, script, "stop playback")?;
@@ -326,6 +298,7 @@ fn check(harness: &mut Harness, script: &Script, recordings: &[PathBuf; 2]) -> R
     harness.settle(DEFAULT);
     control(harness)?.run(&script.lib)?;
     browse::stand_in();
+    let mut whole = whole::watch(harness, script)?;
     let picked = pick_with_keys(harness);
     let progress = wait_for_result(harness, script, picked)?;
     if !harness.in_tree(&Pane::Extension(BREAKBEAT.into())) {
@@ -346,18 +319,26 @@ fn check(harness: &mut Harness, script: &Script, recordings: &[PathBuf; 2]) -> R
     if !returned_early || progress.drum_drawn_early.is_none() || looped.rms_db() <= SILENT_DB {
         return Err(format!("The snippet's steps: {steps}"));
     }
+    whole.first(harness, script)?;
     pattern::check(harness, script, &recordings[0])?;
     kit_rows::check(harness, script)?;
     write_back::check(harness, script, &recordings[0])?;
     while_making::check(harness, script)?;
+    whole.edited(harness, script)?;
+    later_measure::check(harness, script, &recordings[0])?;
     rerun::check(harness, script, &recordings[0])?;
     grid_kept::check(harness, script)?;
     heard::check(harness, script, &recordings[0])?;
+    let mut without_effects = dry::check(harness, script, &recordings[0])?;
     let first_kit = pattern::kit(harness, script)?;
     stop(harness, script)?;
     preview_result(harness, script, recordings, json!(null))?;
     for browsed in browse::BROWSED {
         browse::browse(harness, script, browsed)?;
+        without_effects = dry::after_browse(harness, browsed.0, &without_effects)?;
+        if browsed.0 == "kit" {
+            whole.take(harness, script, "another kit", dry::DRY)?;
+        }
         // The pattern is auditioned with the kit picked.
         let kit = pattern::kit(harness, script)?;
         if kit == first_kit {
@@ -367,8 +348,11 @@ fn check(harness: &mut Harness, script: &Script, recordings: &[PathBuf; 2]) -> R
         stop(harness, script)?;
         preview_result(harness, script, recordings, json!(browsed.0))?;
     }
+    buttons::check(harness, script)?;
+    whole.take(harness, script, "no effects", "drum.wav")?;
     round_trip::check(harness, script)?;
-    picked_twice::check(harness, script)
+    picked_twice::check(harness, script)?;
+    whole.check(harness, script)
 }
 
 /// With the transport and the engine stopped, every row drawn once and a click on the
@@ -408,7 +392,7 @@ fn preview_result(
     if drawn != [1; 4] {
         return Err(format!("The rows {ROWS:?} are drawn {drawn:?} times"));
     }
-    let at = scroll_to_result(harness)?;
+    let at = browse::scroll_to(harness, "result.wav")?;
 
     let quiet = record(harness, script, &recordings[0], 500, |_| Ok(()))?;
     let mut previewed = None;

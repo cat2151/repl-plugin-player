@@ -12,14 +12,15 @@ class GenerateTests(unittest.TestCase):
         result = transform(SOURCE.read_text(encoding='utf-8'))
         start = result.index('void uapmd_app::AppModel::loadProject(')
         load = result[start:result.index('void uapmd_app::AppModel::newProject(', start)]
-        self.assertLess(load.index('UapmdProjectDataReader::read'), load.index('freeze.unfreezeTrack'))
+        self.assertLess(load.index('ProjectLoadSession{}.read('), load.index('freeze.unfreezeTrack'))
         self.assertLess(load.index('historyState().busy'), load.index('freeze.unfreezeTrack'))
         self.assertLess(load.index('engine.offlineRendering()'), load.index('\n    tearDownProjectInstances();'))
         self.assertIn('remidy::EventLoop::processQueuedTasks();', load)
 
     def test_changed_input_fails(self):
         source = SOURCE.read_text(encoding='utf-8')
-        for changed in (source.replace(ANCHOR, ''), source + ANCHOR, transform(source)):
+        for changed in (source.replace(ANCHOR, ''), source + ANCHOR, transform(source),
+                        source.replace('ProjectLoadSession{}.read(', 'OtherReader{}.read(')):
             with self.assertRaises(ValueError):
                 transform(changed)
 
