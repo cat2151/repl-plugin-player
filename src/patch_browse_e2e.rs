@@ -128,6 +128,8 @@ fn ids(plugins: &Value) -> Vec<(i64, bool)> {
 }
 
 const AUDIBLE: f64 = 0.001;
+/// Just above the -12 dBFS the auto gain brings an audition to.
+const LEVELED: f64 = 0.26;
 
 /// Runs the browse cell on track 0 while the stand-in offers `offers`, and
 /// checks that each audition sounds alone beside the bypassed instrument and
@@ -167,6 +169,9 @@ fn browse(app: &mut Control, script: &Script, offers: Vec<Offer>) -> Result<Valu
     }
     if heard.iter().any(|a| a["peak"].as_f64() < Some(AUDIBLE)) {
         return fail("An audition was silent");
+    }
+    if heard.iter().any(|a| a["peak"].as_f64() > Some(LEVELED)) {
+        return fail("An audition was louder than the auto gain lets it be");
     }
     if ids(&result["after"]["plugins"]) != [(original, false)]
         || changed(

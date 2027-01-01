@@ -105,6 +105,16 @@
         finally { reading.release(); }
     });
 
+    // Auto gain for a patch chosen by ear, measured anew for each choice. It stays on after the
+    // browser closes: ending it would make the sound jump. The latest 16 instances have it.
+    function level(instanceId) {
+        const live = uapmd.sequencer.getInstanceIds();
+        const others = (globalThis.leveledPatches ?? []).filter(id => id !== instanceId && live.includes(id)).slice(-15);
+        repl.audio.setPatchAutoGain(others);
+        globalThis.leveledPatches = [...others, instanceId];
+        repl.audio.setPatchAutoGain(globalThis.leveledPatches);
+    }
+
     // The sound being auditioned: one instance, added to the browsed track.
     const audition = (trackIndex, preview, event) => __replPatchSelect('audition', {plugin:event.pluginId, patch:event.patch},
         () => putAudition(trackIndex, preview, event));
@@ -119,6 +129,7 @@
             Object.assign(preview, {instanceId:id, format:event.format, pluginId:event.pluginId});
         }
         loadState(preview.instanceId, event.stateFile, event.patch);
+        level(preview.instanceId);
         uapmd.sequencer.setPluginBypassed(preview.instanceId, false);
     }
 
@@ -164,7 +175,7 @@
         const trackIndex = options.track;
         tracks.info(trackIndex);
         include('builtin/lib/browser.js').run({track:trackIndex, cell:options.cell},
-            event => useSelected({...event, track:trackIndex}));
+            event => level(useSelected({...event, track:trackIndex}).instanceId));
     }
 
     const random = options => __replPatchSelect('random', {}, () => putRandom(options));

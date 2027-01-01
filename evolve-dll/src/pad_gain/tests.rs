@@ -38,8 +38,39 @@ fn hold(id: i32, raw: f64, events: &[u32]) -> (f64, f64) {
     render(id, raw, &[])
 }
 
+/// The slots and the limiter are the process's own.
+static SERIAL: Mutex<()> = Mutex::new(());
+
+#[test]
+fn a_browsed_patch_is_raised_or_lowered_and_keeps_its_balance_beside_the_pads() {
+    let _serial = SERIAL.lock().unwrap();
+    const LOUD: i32 = 41;
+    const QUIET: i32 = 42;
+    const PAD: i32 = 43;
+    let browsed = |ids: &[i32]| assert!(unsafe { repl_patch_gain_set(ids.as_ptr(), ids.len()) });
+    let pads = |ids: &[i32]| assert!(unsafe { repl_pad_gain_set(ids.as_ptr(), ids.len()) });
+    browsed(&[LOUD, QUIET]);
+    // The first loud block is lowered before it reaches the mix.
+    assert!(render(LOUD, 1.0, &ON).0 < TARGET + 0.001);
+    assert!((hold(LOUD, 1.0, &[]).0 - TARGET).abs() < 0.001);
+    assert!((hold(QUIET, 0.05, &ON).0 - TARGET).abs() < 0.003);
+    // A softer note stays softer.
+    render(LOUD, 0.25, &OFF);
+    assert!((hold(LOUD, 0.25, &ON).0 - TARGET / 4.0).abs() < 0.001);
+
+    // Neither list ends the other, and the limiter lasts as long as either.
+    pads(&[PAD]);
+    pads(&[]);
+    assert!((render(QUIET, 0.05, &[]).0 - TARGET).abs() < 0.003);
+    assert!((render(MASTER, 1.8, &[]).0 - CEILING).abs() < 1e-12);
+    browsed(&[]);
+    assert_eq!(render(QUIET, 0.05, &[]).0, 0.05);
+    assert_eq!(render(MASTER, 1.8, &[]).0, 1.8);
+}
+
 #[test]
 fn boosts_the_first_chord_and_readapts_to_a_single_note_per_instance() {
+    let _serial = SERIAL.lock().unwrap();
     const QUIET: i32 = 3;
     const LOUD: i32 = 7;
     const OTHER: i32 = 10;
@@ -110,7 +141,7 @@ fn boosts_the_first_chord_and_readapts_to_a_single_note_per_instance() {
 
 #[test]
 fn release_stops_an_unfinished_gain_increase_and_can_reduce_it() {
-    let mut measurement = Measurement::new(RATE);
+    let mut measurement = Measurement::new(RATE, Reference::Onset);
     measurement.events(&ON);
     assert_eq!(measurement.observe(0.025, FRAMES * 4, 1.0), 1.0);
     assert!(measurement.observe(0.025, FRAMES * 4, 1.0) > 2.0);
@@ -123,7 +154,7 @@ fn release_stops_an_unfinished_gain_increase_and_can_reduce_it() {
 
 #[test]
 fn held_chord_keeps_its_peak_until_the_next_note_on() {
-    let mut measurement = Measurement::new(RATE);
+    let mut measurement = Measurement::new(RATE, Reference::Onset);
     measurement.events(&CHORD_ON);
     assert_eq!(measurement.observe(0.10, FRAMES * 3, 1.0), 1.0);
     assert_eq!(measurement.observe(0.12, FRAMES, 1.0), 1.0);
@@ -155,7 +186,7 @@ fn held_chord_keeps_its_peak_until_the_next_note_on() {
 
 #[test]
 fn noise_and_silence_do_not_raise_gain_after_a_note_on() {
-    let mut measurement = Measurement::new(RATE);
+    let mut measurement = Measurement::new(RATE, Reference::Onset);
     assert_eq!(measurement.observe(0.05, FRAMES * 12, 1.0), 1.0);
     assert_eq!(measurement.observe(0.0005, FRAMES, 1.0), 1.0);
     measurement.events(&ON);
@@ -168,7 +199,7 @@ fn noise_and_silence_do_not_raise_gain_after_a_note_on() {
 #[test]
 fn a_single_note_recovers_under_a_chord_tail_but_a_repeat_does_not_follow_its_decay() {
     let settle = |first: &[u32], off: &[u32]| {
-        let mut measurement = Measurement::new(RATE);
+        let mut measurement = Measurement::new(RATE, Reference::Onset);
         measurement.events(first);
         let mut gain = measurement.observe(0.12, FRAMES * 10, 1.0);
         measurement.events(off);
@@ -239,7 +270,7 @@ fn play(
 /// Four notes that grow in a straight line to `peak` over `seconds`, stay there
 /// for one second, and release within 0.1 s of a 0.3 s rest.
 fn slow_attacks(seconds: f64, peak: f64, frames: usize) -> Vec<Attack> {
-    let mut instance = Instance::new(1, RATE);
+    let mut instance = Instance::new(1, RATE, Reference::Onset);
     (0..4)
         .map(|_| {
             let onset = instance.gain;
@@ -280,7 +311,7 @@ fn gain_does_not_rise_while_a_slow_attack_grows() {
 #[test]
 fn short_repeated_notes_are_raised() {
     for frames in [480, 1024] {
-        let mut instance = Instance::new(1, RATE);
+        let mut instance = Instance::new(1, RATE, Reference::Onset);
         for _ in 0..16 {
             play(&mut instance, frames, 0.08, &ON, |t| {
                 0.05 * (-5.0 * t).exp()
@@ -294,7 +325,7 @@ fn short_repeated_notes_are_raised() {
 
 #[test]
 fn a_decaying_note_under_a_chord_tail_keeps_the_gain_of_the_chord() {
-    let mut instance = Instance::new(1, RATE);
+    let mut instance = Instance::new(1, RATE, Reference::Onset);
     play(&mut instance, FRAMES, 1.0, &CHORD_ON, |_| 0.2);
     play(&mut instance, FRAMES, 0.02, &CHORD_OFF, |_| 0.2);
     let chord = instance.gain;
@@ -312,7 +343,7 @@ fn a_slow_attack_hidden_under_a_chord_tail_is_not_raised_past_its_own_level() {
         .flat_map(|release| [1.0, 3.0].map(|seconds| (release, seconds)))
         .flat_map(|(release, seconds)| [480, 1024].map(|frames| (release, seconds, frames)))
     {
-        let mut instance = Instance::new(1, RATE);
+        let mut instance = Instance::new(1, RATE, Reference::Onset);
         play(&mut instance, frames, 1.0, &CHORD_ON, |_| 0.2);
         play(&mut instance, frames, 0.02, &CHORD_OFF, |_| 0.2);
         let gains = play(&mut instance, frames, 5.0, &ON, |t| {

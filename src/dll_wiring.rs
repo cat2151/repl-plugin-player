@@ -75,6 +75,9 @@ pub unsafe fn connect(host: &Library) -> Result<Library, String> {
         let set_gain = *evolve
             .get(b"repl_pad_gain_set\0")
             .map_err(|e| e.to_string())?;
+        let set_patch_gain = *evolve
+            .get(b"repl_patch_gain_set\0")
+            .map_err(|e| e.to_string())?;
         let read_gain = *evolve
             .get(b"repl_pad_gain_read\0")
             .map_err(|e| e.to_string())?;
@@ -125,6 +128,7 @@ pub unsafe fn connect(host: &Library) -> Result<Library, String> {
         register_gain(process_gain);
         crate::script_api::connect_pad_gain(Some(crate::script_api::PadGain {
             set: set_gain,
+            set_patches: set_patch_gain,
             read: read_gain,
         }));
         Ok(evolve)

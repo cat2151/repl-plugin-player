@@ -1,10 +1,10 @@
-//! Peak correction at the pad instances and limiting at the final mix.
+//! Peak correction at the pad instances and those of browsed patches, and limiting at the final mix.
 mod measurement;
 #[cfg(test)]
 mod tests;
 
 use crate::level::{Level, Sample, MAX_CHANNELS};
-use measurement::Measurement;
+use measurement::{Measurement, Reference};
 use std::{
     cell::RefCell,
     ffi::c_void,
@@ -26,13 +26,19 @@ struct Slot {
     meter: Meter,
 }
 
-static SLOTS: [Slot; MAX_INSTANCES] = [const {
-    Slot {
-        key: AtomicU64::new(0),
-        state: Mutex::new(None),
-        meter: Meter::new(),
-    }
-}; MAX_INSTANCES];
+type Slots = [Slot; MAX_INSTANCES];
+const fn free() -> Slots {
+    [const {
+        Slot {
+            key: AtomicU64::new(0),
+            state: Mutex::new(None),
+            meter: Meter::new(),
+        }
+    }; MAX_INSTANCES]
+}
+static PADS: Slots = free();
+/// The instances whose patch was chosen in the browser.
+static PATCHES: Slots = free();
 /// The last revision given out. Only the control thread counts it up.
 static REVISION: AtomicU32 = AtomicU32::new(0);
 /// The master limiter's revision; 0 is off.
@@ -48,11 +54,21 @@ fn revision_of(key: u64) -> u32 {
 }
 
 /// The slot of an instance and the key it has now.
-fn find(instance: i32) -> Option<(&'static Slot, u64)> {
-    SLOTS.iter().find_map(|slot| {
+fn find(instance: i32) -> Option<(&'static Slot, u64, Reference)> {
+    find_in(&PADS, instance)
+        .map(|(slot, key)| (slot, key, Reference::Onset))
+        .or_else(|| find_in(&PATCHES, instance).map(|(slot, key)| (slot, key, Reference::Loudest)))
+}
+
+fn find_in(slots: &'static Slots, instance: i32) -> Option<(&'static Slot, u64)> {
+    slots.iter().find_map(|slot| {
         let key = slot.key.load(SeqCst);
         (key != 0 && key as u32 == instance as u32).then_some((slot, key))
     })
+}
+
+fn unused(slots: &Slots) -> bool {
+    slots.iter().all(|slot| slot.key.load(SeqCst) == 0)
 }
 
 // Publish a block's applied gain and its revision together so a reader cannot
@@ -85,7 +101,7 @@ pub extern "C" fn repl_pad_gain_read(instance: i32) -> f32 {
     if instance == MASTER {
         MASTER_METER.read(MASTER_REVISION.load(SeqCst))
     } else if instance >= 0 {
-        find(instance).map_or(f32::NAN, |(slot, key)| slot.meter.read(revision_of(key)))
+        find(instance).map_or(f32::NAN, |(slot, key, _)| slot.meter.read(revision_of(key)))
     } else {
         f32::NAN
     }
@@ -99,6 +115,17 @@ thread_local! {
 /// that the pads already playing don't jump when another joins. An empty list turns it off.
 #[no_mangle]
 pub unsafe extern "C" fn repl_pad_gain_set(ids: *const i32, count: usize) -> bool {
+    unsafe { set(&PADS, ids, count) }
+}
+
+/// [`repl_pad_gain_set`] for the instances of browsed patches, a list of its own. These are
+/// also lowered, and keep the balance of their notes.
+#[no_mangle]
+pub unsafe extern "C" fn repl_patch_gain_set(ids: *const i32, count: usize) -> bool {
+    unsafe { set(&PATCHES, ids, count) }
+}
+
+unsafe fn set(slots: &'static Slots, ids: *const i32, count: usize) -> bool {
     if count > MAX_INSTANCES || (count != 0 && ids.is_null()) {
         return false;
     }
@@ -123,20 +150,20 @@ pub unsafe extern "C" fn repl_pad_gain_set(ids: *const i32, count: usize) -> boo
     if !ids.is_empty() && MASTER_REVISION.load(SeqCst) == 0 {
         MASTER_REVISION.store(next(), SeqCst);
     }
-    for slot in &SLOTS {
+    for slot in slots {
         let key = slot.key.load(SeqCst);
         if key != 0 && !ids.contains(&(key as u32 as i32)) {
             slot.key.store(0, SeqCst);
         }
     }
     for &id in ids {
-        if find(id).is_none() {
-            if let Some(free) = SLOTS.iter().find(|slot| slot.key.load(SeqCst) == 0) {
+        if find_in(slots, id).is_none() {
+            if let Some(free) = slots.iter().find(|slot| slot.key.load(SeqCst) == 0) {
                 free.key.store(key(next(), id), SeqCst);
             }
         }
     }
-    if ids.is_empty() {
+    if unused(&PADS) && unused(&PATCHES) {
         MASTER_REVISION.store(0, SeqCst);
     }
     true
@@ -150,11 +177,11 @@ struct Instance {
 }
 
 impl Instance {
-    fn new(revision: u32, rate: f64) -> Self {
+    fn new(revision: u32, rate: f64, reference: Reference) -> Self {
         Self {
             revision,
             rate,
-            measurement: Measurement::new(rate),
+            measurement: Measurement::new(rate, reference),
             gain: 1.0,
         }
     }
@@ -216,7 +243,7 @@ struct Block<'a> {
     revision: u32,
     events: &'a [u32],
     /// The instance's slot and key; none for the master.
-    slot: Option<(&'a Slot, u64)>,
+    slot: Option<(&'a Slot, u64, Reference)>,
 }
 
 impl Block<'_> {
@@ -234,7 +261,7 @@ impl Block<'_> {
             return;
         }
         let channels = &mut channels[..used];
-        if let Some((slot, key)) = self.slot {
+        if let Some((slot, key, reference)) = self.slot {
             // A track can change workers. Keep its state with the slot and never wait.
             let Ok(mut state) = slot.state.try_lock() else {
                 return;
@@ -246,7 +273,7 @@ impl Block<'_> {
                 .as_ref()
                 .is_none_or(|s| s.revision != self.revision || s.rate != self.rate)
             {
-                *state = Some(Instance::new(self.revision, self.rate));
+                *state = Some(Instance::new(self.revision, self.rate, reference));
             }
             if let Some(instance) = state.as_mut() {
                 instance.process(channels, self.frames, self.events);
@@ -292,10 +319,10 @@ pub unsafe extern "C" fn repl_pad_gain_process(
         }
         (None, revision)
     } else if instance >= 0 {
-        let Some((slot, key)) = find(instance) else {
+        let Some((slot, key, reference)) = find(instance) else {
             return;
         };
-        (Some((slot, key)), revision_of(key))
+        (Some((slot, key, reference)), revision_of(key))
     } else {
         return;
     };

@@ -14,6 +14,8 @@ type ReadPadGain = unsafe extern "C" fn(i32) -> f32;
 #[derive(Clone, Copy)]
 pub struct PadGain {
     pub set: SetPadGain,
+    /// The instances of browsed patches.
+    pub set_patches: SetPadGain,
     pub read: ReadPadGain,
 }
 
@@ -25,7 +27,9 @@ thread_local! {
 
 pub fn connect_pad_gain(gain: Option<PadGain>) {
     if let Some(previous) = PAD_GAIN.replace(gain) {
-        unsafe { (previous.set)(std::ptr::null(), 0) };
+        for set in [previous.set, previous.set_patches] {
+            unsafe { set(std::ptr::null(), 0) };
+        }
     }
 }
 
@@ -149,14 +153,18 @@ fn dispatch(input: &Value) -> Result<Value, String> {
         "catalogs.ready" => Ok(json!(
             crate::patch_catalog::idle() && crate::effect_catalog::idle()
         )),
-        "audio.setPadAutoGain" => {
+        api @ ("audio.setPadAutoGain" | "audio.setPatchAutoGain") => {
             let instances: Vec<i32> =
                 serde_json::from_value(input["instances"].clone()).map_err(|e| e.to_string())?;
             let gain = PAD_GAIN.get().ok_or("Pad auto gain is not loaded")?;
-            if unsafe { (gain.set)(instances.as_ptr(), instances.len()) } {
+            let set = match api {
+                "audio.setPadAutoGain" => gain.set,
+                _ => gain.set_patches,
+            };
+            if unsafe { set(instances.as_ptr(), instances.len()) } {
                 Ok(Value::Null)
             } else {
-                Err("Expected up to 16 distinct pad instance IDs".into())
+                Err("Expected up to 16 distinct instance IDs".into())
             }
         }
         // A script that blocks the control thread for long (an E2E cell) marks its own passes.

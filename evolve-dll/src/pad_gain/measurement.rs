@@ -15,6 +15,15 @@ const SIGNAL_TO_BACKGROUND: f64 = 10.0; // 20 dB
 const TARGET_PEAK: f64 = 0.251188643150958; // -12 dBFS
 const MAX_GAIN: f64 = 7.943282347242816; // +18 dB
 
+/// What the gain brings to the target peak.
+#[derive(Clone, Copy)]
+pub(super) enum Reference {
+    /// Each onset by itself, only ever raised: a pad.
+    Onset,
+    /// The loudest since the patch was chosen, raised or lowered: its notes keep their balance.
+    Loudest,
+}
+
 #[derive(Default)]
 struct Onset {
     peak: f64,
@@ -54,10 +63,13 @@ pub(super) struct Measurement {
     held_count: u32,
     signal_floor: f64,
     onset: Option<Onset>,
+    reference: Reference,
+    /// The highest peak of any onset so far.
+    loudest: f64,
 }
 
 impl Measurement {
-    pub(super) fn new(rate: f64) -> Self {
+    pub(super) fn new(rate: f64, reference: Reference) -> Self {
         Self {
             attack_frames: (rate * ATTACK_SECONDS).ceil() as usize,
             level_limit: (rate * LEVEL_LIMIT_SECONDS).ceil() as usize,
@@ -67,6 +79,8 @@ impl Measurement {
             held_count: 0,
             signal_floor: MIN_SIGNAL,
             onset: None,
+            reference,
+            loudest: 0.0,
         }
     }
 
@@ -140,7 +154,11 @@ impl Measurement {
                 MIN_SIGNAL
             };
         }
-        let gain_for = |peak: f64| (TARGET_PEAK / peak).clamp(1.0, MAX_GAIN);
+        let lowest = match self.reference {
+            Reference::Onset => 1.0,
+            Reference::Loudest => 0.0,
+        };
+        let gain_for = |peak: f64| (TARGET_PEAK / peak).clamp(lowest, MAX_GAIN);
         let Some(onset) = self.onset.as_mut() else {
             return applied_gain.min(gain_for(peak));
         };
@@ -170,7 +188,11 @@ impl Measurement {
                 onset.window_frames = 0;
             }
         }
-        let ceiling = gain_for(onset.peak);
+        self.loudest = self.loudest.max(onset.peak);
+        let ceiling = gain_for(match self.reference {
+            Reference::Onset => onset.peak,
+            Reference::Loudest => self.loudest,
+        });
         // Only a held note that stopped growing can loosen the ceiling. A fading one keeps
         // its peak, and even an unfinished glide stops growing at note-off.
         if self.held_count > 0

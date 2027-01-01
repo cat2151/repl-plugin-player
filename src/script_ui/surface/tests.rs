@@ -135,7 +135,11 @@ fn pad_gain_meter_tracks_the_selected_instance_and_checkbox() {
             _ => f32::NAN,
         }
     }
-    crate::script_api::connect_pad_gain(Some(crate::script_api::PadGain { set, read }));
+    crate::script_api::connect_pad_gain(Some(crate::script_api::PadGain {
+        set,
+        set_patches: set,
+        read,
+    }));
     register(&json!({"id":"test", "width":200, "height":100, "regions":[
         {"rect":[0, 0, 200, 100], "color":[40, 50, 60]}
     ], "header":{"checkbox":"auto gain", "checked":true, "padGainMeter":true}}))

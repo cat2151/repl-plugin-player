@@ -166,7 +166,10 @@ repl.audio = {
     isProcessing: function() { return __replCall('audio.isProcessing', {}); },
     // Auto gain for these live pad instances. One that was on already keeps its gain, and an
     // empty list turns it off.
-    setPadAutoGain: function(instances) { return __replCall('audio.setPadAutoGain', {instances}); }
+    setPadAutoGain: function(instances) { return __replCall('audio.setPadAutoGain', {instances}); },
+    // The same for the instances of browsed patches, a list of its own. They are raised or
+    // lowered by the loudest sound since they joined, so their notes keep their balance.
+    setPatchAutoGain: function(instances) { return __replCall('audio.setPatchAutoGain', {instances}); }
 };
 (() => {
     const task = 'microphone recording';
